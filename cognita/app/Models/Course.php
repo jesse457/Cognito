@@ -83,6 +83,24 @@ class Course extends Model
         return $this->hasMany(CourseMaterial::class);
     }
 
+    /** The concepts that make up this course's knowledge graph. @return HasMany<KnowledgeNode, $this> */
+    public function knowledgeNodes(): HasMany
+    {
+        return $this->hasMany(KnowledgeNode::class)->orderBy('position')->orderBy('id');
+    }
+
+    /** The relationships between this course's concepts. @return HasMany<KnowledgeEdge, $this> */
+    public function knowledgeEdges(): HasMany
+    {
+        return $this->hasMany(KnowledgeEdge::class);
+    }
+
+    /** Final assessments generated for this course. @return HasMany<CourseAssessment, $this> */
+    public function assessments(): HasMany
+    {
+        return $this->hasMany(CourseAssessment::class);
+    }
+
     public function isPublished(): bool
     {
         return $this->status === CourseStatus::Published;

@@ -24,6 +24,7 @@ function navFor(user: AuthUser): NavEntry[] {
             ['People', routes.admin.users, section(routes.admin.users)],
             ['Courses', routes.admin.courses, section(routes.admin.courses)],
             ['Classes', routes.admin.classrooms, section(routes.admin.classrooms)],
+            ['Moderation', routes.admin.moderation.index, section(routes.admin.moderation.index)],
         ];
     }
 

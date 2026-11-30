@@ -7,6 +7,8 @@ namespace App\Models;
 use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use Bavix\Wallet\Interfaces\Wallet;
+use Bavix\Wallet\Traits\HasWallet;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -14,10 +16,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-class User extends Authenticatable
+class User extends Authenticatable implements Wallet
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, HasWallet, Notifiable;
 
     /** @var list<string> */
     protected $fillable = [
@@ -75,6 +77,12 @@ class User extends Authenticatable
         return $this->hasMany(AttendanceRecord::class);
     }
 
+    /** Collections this instructor earned. @return HasMany<PaymentTransaction, $this> */
+    public function paymentTransactions(): HasMany
+    {
+        return $this->hasMany(PaymentTransaction::class, 'instructor_id');
+    }
+
     /** Questions this user asked in their classes. @return HasMany<Question, $this> */
     public function questions(): HasMany
     {
@@ -111,6 +119,18 @@ class User extends Authenticatable
     public function joinedGroups(): BelongsToMany
     {
         return $this->belongsToMany(Group::class, 'group_members')->withPivot('joined_at')->withTimestamps();
+    }
+
+    /** What this student knows across their course concepts. @return HasMany<StudentKnowledgeState, $this> */
+    public function knowledgeStates(): HasMany
+    {
+        return $this->hasMany(StudentKnowledgeState::class);
+    }
+
+    /** Final course assessments this student has taken. @return HasMany<CourseAssessment, $this> */
+    public function courseAssessments(): HasMany
+    {
+        return $this->hasMany(CourseAssessment::class);
     }
 
     // ---------------------------------------------------------------------

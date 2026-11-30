@@ -57,7 +57,7 @@ class QuestionSearch
                 ->whereHasMorph(
                     'embeddable',
                     [Answer::class],
-                    fn (Builder $query) => $query->whereHas(
+                    fn (Builder $query) => $query->visible()->whereHas(
                         'question',
                         fn (Builder $question) => $this->scope($question, $groupId),
                     ),
@@ -176,9 +176,7 @@ class QuestionSearch
                 ->whereHasMorph(
                     'embeddable',
                     [Question::class],
-                    fn (Builder $query) => $question->group_id === null
-                        ? $query->whereNull('group_id')
-                        : $query->where('group_id', $question->group_id),
+                    fn (Builder $query) => $this->scope($query, $question->group_id),
                 )
                 ->nearestNeighbors('embedding', $embedding->embedding, Distance::Cosine)
                 ->with('embeddable')
@@ -211,6 +209,8 @@ class QuestionSearch
     /** @param  Builder<Question>  $query */
     private function scope(Builder $query, ?int $groupId): void
     {
+        $query->visible();
+
         if ($groupId !== null) {
             $query->where('group_id', $groupId);
         }

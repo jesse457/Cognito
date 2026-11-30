@@ -7,8 +7,10 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreAnswerRequest;
 use App\Http\Requests\VoteRequest;
 use App\Models\Answer;
+use App\Models\ModerationFlag;
 use App\Models\Question;
 use App\Models\User;
+use App\Services\ContentModerator;
 use App\Services\PostMediaStore;
 use App\Services\VoteCaster;
 use Illuminate\Http\JsonResponse;
@@ -27,6 +29,7 @@ class AnswerController extends Controller
         StoreAnswerRequest $request,
         Question $question,
         PostMediaStore $mediaStore,
+        ContentModerator $moderator,
     ): RedirectResponse {
         /** @var User $user */
         $user = $request->user();
@@ -42,6 +45,15 @@ class AnswerController extends Controller
         ]);
 
         $mediaStore->attach($answer, $data['media'] ?? [], $user);
+
+        $flag = $moderator->moderate($answer);
+
+        if ($flag?->decision === ModerationFlag::DECISION_HIDE) {
+            return to_route('questions.show', ['question' => $question->getKey()])->with(
+                'error',
+                'Your answer was hidden while a moderator reviews it.',
+            );
+        }
 
         return to_route('questions.show', ['question' => $question->getKey()])
             ->with('success', 'Answer posted. Thanks for helping a classmate.');

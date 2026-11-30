@@ -16,6 +16,12 @@ export const routes = {
         course: (id: number) => `/community/courses/${id}`,
         lesson: (id: number) => `/community/lessons/${id}`,
         lessonProgress: (id: number) => `/community/lessons/${id}/progress`,
+        lessonTutor: (id: number) => `/community/lessons/${id}/tutor`,
+        assessment: {
+            show: (courseId: number) => `/community/courses/${courseId}/assessment`,
+            submit: (courseId: number) => `/community/courses/${courseId}/assessment`,
+            retake: (courseId: number) => `/community/courses/${courseId}/assessment/retake`,
+        },
         groups: {
             index: '/community/groups',
             store: '/community/groups',
@@ -30,12 +36,20 @@ export const routes = {
         users: '/admin/users',
         courses: '/admin/courses',
         classrooms: '/admin/classrooms',
+        moderation: {
+            index: '/admin/moderation',
+            update: (id: number) => `/admin/moderation/${id}`,
+            destroy: (id: number) => `/admin/moderation/${id}`,
+        },
         user: (id: number) => `/admin/users/${id}`,
         userRole: (id: number) => `/admin/users/${id}/role`,
     },
 
     instructor: {
         dashboard: '/instructor',
+        payouts: '/instructor/payouts',
+        payoutsWithdraw: '/instructor/payouts/withdraw',
+        payoutsOnboarding: '/instructor/payouts/onboarding',
         courses: '/instructor/courses',
         course: (id: number) => `/instructor/courses/${id}`,
         courseSections: (id: number) => `/instructor/courses/${id}/sections`,
@@ -72,8 +86,15 @@ export const routes = {
         materials: '/my-classes/materials',
         courses: '/my-classes/courses',
         course: (id: number) => `/my-classes/courses/${id}`,
+        coursePaymentStart: (id: number) => `/my-classes/courses/${id}/payment`,
         lesson: (id: number) => `/my-classes/lessons/${id}`,
         lessonProgress: (id: number) => `/my-classes/lessons/${id}/progress`,
+        lessonTutor: (id: number) => `/my-classes/lessons/${id}/tutor`,
+        assessment: {
+            show: (courseId: number) => `/my-classes/courses/${courseId}/assessment`,
+            submit: (courseId: number) => `/my-classes/courses/${courseId}/assessment`,
+            retake: (courseId: number) => `/my-classes/courses/${courseId}/assessment/retake`,
+        },
     },
 
     courseMaterial: (id: number) => `/course-materials/${id}`,

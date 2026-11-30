@@ -50,7 +50,7 @@ export default function Stat({
                 ) : null}
             </div>
 
-            <p className={cn('stat-value', tone === 'live' && 'text-live')}>{value}</p>
+            <p className={cn('stat-value text-center', tone === 'live' && 'text-live')}>{value}</p>
 
             {hint !== undefined ? <p className="meta leading-snug">{hint}</p> : null}
         </div>
@@ -63,7 +63,7 @@ export default function Stat({
     return (
         <Link
             href={href}
-            className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand justify-center"
         >
             {tile}
         </Link>

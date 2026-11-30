@@ -30,6 +30,12 @@ class PostMediaController extends Controller
 
         abort_if($question === null, 404);
 
+        abort_if($media->hidden_at !== null, 404);
+
+        if ($mediable instanceof Answer) {
+            abort_if($mediable->hidden_at !== null, 404);
+        }
+
         $this->authorize('view', $question);
 
         abort_unless(str_starts_with($media->mime, 'image/'), 404);

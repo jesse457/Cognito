@@ -39,7 +39,13 @@ export function shellFor(name: string): (page: ReactNode) => ReactNode {
         return withCommunity;
     }
 
-    const LEARNING_PAGES = ['Student/Courses', 'Student/Course', 'Student/Lesson', 'Instructor/Curriculum'];
+    const LEARNING_PAGES = [
+        'Student/Courses',
+        'Student/Course',
+        'Student/Lesson',
+        'Student/Assessment',
+        'Instructor/Curriculum',
+    ];
 
     if (LEARNING_PAGES.includes(name)) {
         return withCommunity;

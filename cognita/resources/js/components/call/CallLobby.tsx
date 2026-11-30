@@ -117,14 +117,25 @@ export default function CallLobby({
                     </div>
 
                     <div className="mt-5 flex flex-col gap-2">
+                        {payment.checkout_url !== null ? (
+                            <button
+                                type="button"
+                                onClick={() => router.post(payment.checkout_url!, {}, { preserveScroll: true })}
+                                className="join-button w-full"
+                            >
+                                Pay {payment.price_label} by card
+                                <ArrowRight size={16} weight="bold" aria-hidden="true" />
+                            </button>
+                        ) : null}
+
                         {payment.payment_url !== null ? (
                             <a
                                 href={payment.payment_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="join-button w-full"
+                                className={payment.checkout_url !== null ? 'btn btn-outline w-full' : 'join-button w-full'}
                             >
-                                Pay {payment.price_label}
+                                Pay via payment link
                                 <ArrowRight size={16} weight="bold" aria-hidden="true" />
                             </a>
                         ) : null}

@@ -8,9 +8,11 @@ use App\Http\Requests\StoreQuestionRequest;
 use App\Http\Requests\VoteRequest;
 use App\Models\Answer;
 use App\Models\Group;
+use App\Models\ModerationFlag;
 use App\Models\PostMedia;
 use App\Models\Question;
 use App\Models\User;
+use App\Services\ContentModerator;
 use App\Services\PostMediaStore;
 use App\Services\QuestionSearch;
 use App\Services\VoteCaster;
@@ -59,7 +61,7 @@ class QuestionController extends Controller
         $term = trim((string) $request->query('q', ''));
         $myGroupIds = $user->joinedGroups()->pluck('groups.id')->map(static fn ($id): int => (int) $id)->all();
 
-        $base = Question::query();
+        $base = Question::query()->visible();
 
         switch ($scope) {
             case 'general':
@@ -116,12 +118,15 @@ class QuestionController extends Controller
         $listedIds = array_values(array_unique([...$semanticIds, ...$keywordIds]));
 
         $postsQuery = (clone $base)
-            ->with(['user:id,name', 'group:id,name', 'media'])
-            ->withCount(['answers', 'media'])
+            ->with(['user:id,name', 'group:id,name', 'media' => fn ($query) => $query->visible()])
+            ->withCount([
+                'answers' => fn ($query) => $query->visible(),
+                'media' => fn ($query) => $query->visible(),
+            ])
             ->withSum('votes', 'value')
-            ->withExists(['answers as has_accepted_answer' => fn ($query) => $query->where('is_accepted', true)])
+            ->withExists(['answers as has_accepted_answer' => fn ($query) => $query->visible()->where('is_accepted', true)])
             ->with(['votes' => fn ($query) => $query->where('user_id', $user->getKey())])
-            ->when($sort === 'unanswered', fn ($query) => $query->whereDoesntHave('answers'));
+            ->when($sort === 'unanswered', fn ($query) => $query->whereDoesntHave('answers', fn ($inner) => $inner->visible()));
 
         if ($semanticIds !== []) {
             $postsQuery
@@ -189,7 +194,10 @@ class QuestionController extends Controller
             ],
             'stats' => [
                 'posts' => (clone $base)->count(),
-                'answers' => Answer::query()->whereHas('question', $this->scopeClosure($scope, $groupId, $myGroupIds))->count(),
+                'answers' => Answer::query()
+                    ->visible()
+                    ->whereHas('question', $this->scopeClosure($scope, $groupId, $myGroupIds))
+                    ->count(),
                 'solved' => (clone $base)->whereHas('answers', fn ($query) => $query->where('is_accepted', true))->count(),
                 'unanswered' => (clone $base)->whereDoesntHave('answers')->count(),
                 'mine' => (clone $base)->where('user_id', $user->getKey())->count(),
@@ -239,14 +247,19 @@ class QuestionController extends Controller
         $question->load([
             'user:id,name',
             'group:id,name,description,creator_id',
-            'media',
+            'media' => fn ($query) => $query->visible(),
             'votes' => fn ($query) => $query->where('user_id', $user->getKey()),
-        ])->loadCount('answers')->loadSum('votes', 'value');
+        ])->loadCount(['answers' => fn ($query) => $query->visible()])->loadSum('votes', 'value');
 
         $isAuthor = (int) $question->user_id === (int) $user->getKey();
 
         $answers = $question->answers()
-            ->with(['user:id,name', 'media', 'votes' => fn ($query) => $query->where('user_id', $user->getKey())])
+            ->visible()
+            ->with([
+                'user:id,name',
+                'media' => fn ($query) => $query->visible(),
+                'votes' => fn ($query) => $query->where('user_id', $user->getKey()),
+            ])
             ->withSum('votes', 'value')
             ->orderByDesc('is_accepted')
             ->orderByRaw('votes_sum_value desc nulls last')
@@ -276,6 +289,7 @@ class QuestionController extends Controller
 
         if ($relatedQuestions->isEmpty()) {
             $relatedQuestions = Question::query()
+                ->visible()
                 ->when(
                     $question->group_id === null,
                     fn ($query) => $query->whereNull('group_id'),
@@ -288,7 +302,7 @@ class QuestionController extends Controller
         }
 
         $relatedQuestions = EloquentCollection::make($relatedQuestions->all())
-            ->loadCount('answers')
+            ->loadCount(['answers' => fn ($query) => $query->visible()])
             ->loadSum('votes', 'value');
 
         return Inertia::render('Community/Post', [
@@ -332,8 +346,11 @@ class QuestionController extends Controller
         ]);
     }
 
-    public function store(StoreQuestionRequest $request, PostMediaStore $mediaStore): RedirectResponse
-    {
+    public function store(
+        StoreQuestionRequest $request,
+        PostMediaStore $mediaStore,
+        ContentModerator $moderator,
+    ): RedirectResponse {
         /** @var User $user */
         $user = $request->user();
 
@@ -360,6 +377,15 @@ class QuestionController extends Controller
         ]);
 
         $mediaStore->attach($post, $data['media'] ?? [], $user);
+
+        $flag = $moderator->moderate($post);
+
+        if ($flag?->decision === ModerationFlag::DECISION_HIDE) {
+            return to_route('questions.index')->with(
+                'error',
+                'Your post was hidden while a moderator reviews it. Send a friendlier version if you think this was a mistake.',
+            );
+        }
 
         return to_route('questions.show', ['question' => $post])
             ->with('success', $group === null
@@ -403,6 +429,8 @@ class QuestionController extends Controller
     private function scopeClosure(string $scope, ?int $groupId, array $myGroupIds): callable
     {
         return static function ($query) use ($scope, $groupId, $myGroupIds): void {
+            $query->visible();
+
             match ($scope) {
                 'general' => $query->whereNull('group_id'),
                 'group' => $query->where('group_id', $groupId),

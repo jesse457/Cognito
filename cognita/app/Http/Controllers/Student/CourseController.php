@@ -4,19 +4,25 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Student;
 
+use App\Enums\AssessmentStatus;
 use App\Enums\CourseStatus;
 use App\Enums\LessonProgressStatus;
 use App\Enums\LessonStatus;
 use App\Enums\LiveSessionStatus;
+use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\CallSession;
 use App\Models\Classroom;
 use App\Models\Course;
+use App\Models\CourseAssessment;
 use App\Models\CourseMaterial;
 use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\LessonProgress;
 use App\Models\User;
+use App\Services\CourseAssessmentService;
+use App\Services\KnowledgeGraph;
+use App\Services\LessonCompletion;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +35,12 @@ use Inertia\Response;
 /** The self-paced side of a student's courses: outline, lessons and progress. */
 class CourseController extends Controller
 {
+    public function __construct(
+        private LessonCompletion $completion,
+        private KnowledgeGraph $graph,
+        private CourseAssessmentService $assessments,
+    ) {}
+
     public function index(Request $request): Response
     {
         /** @var User $student */
@@ -48,13 +60,21 @@ class CourseController extends Controller
             ->map(static fn ($id): int => (int) $id)
             ->all();
 
+        $unpaidEnrollments = Enrollment::query()
+            ->where('student_id', $student->getKey())
+            ->whereIn('payment_status', [PaymentStatus::Unpaid->value, PaymentStatus::Pending->value])
+            ->whereHas('classroom', fn ($query) => $query->whereNotNull('course_id'))
+            ->with('classroom:id,course_id')
+            ->get()
+            ->keyBy(static fn (Enrollment $enrollment): int => (int) ($enrollment->classroom?->course_id ?? 0));
+
         $progressRows = LessonProgress::query()
             ->where('user_id', $student->getKey())
             ->get(['lesson_id', 'status'])
             ->keyBy('lesson_id');
 
         $rows = $courses
-            ->map(static function (Course $course) use ($student, $enrolledCourseIds, $progressRows): array {
+            ->map(static function (Course $course) use ($student, $enrolledCourseIds, $progressRows, $unpaidEnrollments): array {
                 $lessonIds = $course->sections->flatMap->lessons->pluck('id');
                 $completed = $lessonIds->filter(
                     static fn ($id): bool => $progressRows->get($id)?->isCompleted() === true,
@@ -66,6 +86,9 @@ class CourseController extends Controller
                     ->first(fn (Lesson $lesson): bool => $progressRows->get($lesson->getKey())?->isCompleted() !== true);
 
                 $owned = (int) $course->instructor_id === (int) $student->getKey();
+                $paymentEnrollment = $course->requiresPayment()
+                    ? $unpaidEnrollments->get((int) $course->getKey())
+                    : null;
 
                 return [
                     'id' => (int) $course->getKey(),
@@ -76,6 +99,10 @@ class CourseController extends Controller
                     'lessons_count' => (int) $course->lessons_count,
                     'is_paid' => $course->requiresPayment(),
                     'price_label' => $course->requiresPayment() ? $course->priceLabel() : null,
+                    'payment_status' => $paymentEnrollment?->payment_status->value,
+                    'payment_url' => $paymentEnrollment?->classroom === null
+                        ? null
+                        : route('student.payment.show', ['classroom' => $paymentEnrollment->classroom_id]),
                     'enrolled' => $enrolled,
                     'owned' => $owned,
                     'progress' => [
@@ -115,7 +142,9 @@ class CourseController extends Controller
         $enrollment = Enrollment::query()
             ->where('student_id', $student->getKey())
             ->whereHas('classroom', fn ($query) => $query->where('course_id', $course->getKey()))
+            ->with('classroom')
             ->first();
+        $classroom = $enrollment?->classroom;
         $enrolled = $enrollment !== null;
         $owned = (int) $course->instructor_id === (int) $student->getKey();
         $hasAccess = Gate::forUser($student)->allows('viewContent', $course);
@@ -140,6 +169,19 @@ class CourseController extends Controller
             ->flatMap->lessons
             ->first(fn (Lesson $lesson): bool => ! $progress->get($lesson->getKey())?->isCompleted());
 
+        $assessment = null;
+        $knowledge = null;
+
+        if ($hasAccess || $owned) {
+            $assessment = $this->assessments->forStudent($student, $course);
+
+            if ($assessment === null && $this->assessments->courseCompleted($student, $course)) {
+                $assessment = $this->assessments->ensureFor($student, $course);
+            }
+
+            $knowledge = $this->graph->overviewFor($student, $course);
+        }
+
         return Inertia::render('Student/Course', [
             'enrolled' => $enrolled,
             'owned' => $owned,
@@ -151,6 +193,13 @@ class CourseController extends Controller
                 'instructions' => $course->payment_instructions,
                 'payment_url' => $course->payment_url,
                 'status' => $enrollment?->payment_status->value ?? null,
+                'classroom_id' => $classroom?->getKey(),
+                'page_url' => $classroom === null
+                    ? null
+                    : route('student.payment.show', ['classroom' => $classroom->getKey()]),
+                'course_payment_url' => $course->requiresPayment()
+                    ? route('student.course.payment.start', ['course' => $course->getKey()])
+                    : null,
             ],
             'course' => [
                 'id' => (int) $course->getKey(),
@@ -169,7 +218,7 @@ class CourseController extends Controller
                     ? route('community.lessons.show', ['lesson' => $continueLesson->getKey()])
                     : null,
             ],
-            'sections' => $hasAccess
+            'sections' => $hasAccess || $owned
                 ? $course->sections
                     ->map(fn ($section): array => [
                         'id' => (int) $section->getKey(),
@@ -193,6 +242,8 @@ class CourseController extends Controller
                     ->all()
                 : [],
             'sessions' => $hasAccess ? $this->sessions($course) : [],
+            'knowledge' => $knowledge,
+            'assessment' => $assessment === null ? null : $this->assessmentSummary($assessment),
         ]);
     }
 
@@ -227,6 +278,12 @@ class CourseController extends Controller
         $previous = $index !== false && $index > 0 ? $ordered->get($index - 1) : null;
         $next = $index !== false ? $ordered->get($index + 1) : null;
 
+        $courseProgress = $this->completion->courseProgress($student, $course);
+        $knowledge = $this->graph->overviewFor($student, $course, $lesson);
+        $assessment = $this->assessments->courseCompleted($student, $course)
+            ? $this->assessments->ensureFor($student, $course)
+            : null;
+
         return Inertia::render('Student/Lesson', [
             'lesson' => [
                 'id' => (int) $lesson->getKey(),
@@ -246,7 +303,13 @@ class CourseController extends Controller
                 'progress' => $progress->status->value,
                 'completed' => $progress->isCompleted(),
                 'completed_at' => $progress->completed_at?->toDateString(),
+                'watched_seconds' => (int) $progress->watched_seconds,
+                'required_seconds' => $this->completion->requiredSeconds($lesson),
             ],
+            'course_progress' => $courseProgress,
+            'knowledge' => $knowledge,
+            'assessment' => $assessment === null ? null : $this->assessmentSummary($assessment),
+            'tutor_url' => route('community.lessons.tutor', ['lesson' => $lesson->getKey()]),
             'previous' => $previous === null ? null : [
                 'id' => (int) $previous->getKey(),
                 'title' => $previous->title,
@@ -276,17 +339,17 @@ class CourseController extends Controller
             'watched_seconds' => ['nullable', 'integer', 'min:0', 'max:86400'],
         ]);
 
-        $status = LessonProgressStatus::from($data['status']);
-
-        $progress = LessonProgress::query()->updateOrCreate(
-            ['user_id' => $student->getKey(), 'lesson_id' => $lesson->getKey()],
-            [
-                'status' => $status,
-                'watched_seconds' => (int) ($data['watched_seconds'] ?? 0),
-                'last_viewed_at' => now(),
-                'completed_at' => $status->isCompleted() ? now() : null,
-            ],
+        $result = $this->completion->record(
+            $student,
+            $lesson,
+            (int) ($data['watched_seconds'] ?? 0),
+            LessonProgressStatus::from($data['status']),
         );
+
+        /** @var LessonProgress $progress */
+        $progress = $result['progress'];
+        /** @var CourseAssessment|null $assessment */
+        $assessment = $result['assessment'];
 
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
             return response()->json([
@@ -294,11 +357,47 @@ class CourseController extends Controller
                     'status' => $progress->status->value,
                     'completed' => $progress->isCompleted(),
                     'completed_at' => $progress->completed_at?->toIso8601String(),
+                    'auto_completed' => $result['auto_completed'],
+                    'just_completed' => $result['just_completed'],
+                    'course_completed' => $result['course_completed'],
+                    'assessment_status' => $assessment?->status->value,
+                    'assessment_url' => $assessment !== null && $assessment->status !== AssessmentStatus::Failed
+                        ? route('community.assessment.show', ['course' => $assessment->course_id])
+                        : null,
                 ],
             ]);
         }
 
-        return back()->with('success', $status->isCompleted() ? 'Lesson marked complete.' : 'Lesson progress saved.');
+        $message = match (true) {
+            $result['auto_completed'] => 'Lesson completed automatically.',
+            $result['just_completed'] => 'Lesson marked complete.',
+            default => 'Lesson progress saved.',
+        };
+
+        if ($result['course_completed']) {
+            $message .= ' Your final assessment is ready.';
+        }
+
+        return back()->with('success', $message);
+    }
+
+    /** @return array<string, mixed> */
+    private function assessmentSummary(CourseAssessment $assessment): array
+    {
+        return [
+            'status' => $assessment->status->value,
+            'status_label' => $assessment->status->label(),
+            'available' => $assessment->isReady() || $assessment->isCompleted(),
+            'ready' => $assessment->isReady(),
+            'completed' => $assessment->isCompleted(),
+            'passed' => $assessment->passed(),
+            'score' => $assessment->score,
+            'percent' => $assessment->percent,
+            'total' => $assessment->total_questions,
+            'weaknesses_count' => count($assessment->weaknesses ?? []),
+            'summary' => $assessment->summary,
+            'url' => route('community.assessment.show', ['course' => $assessment->course_id]),
+        ];
     }
 
     /**

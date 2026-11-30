@@ -18,6 +18,10 @@ class QuestionPolicy
 
     public function view(User $actor, Question $question): bool
     {
+        if ($question->hidden_at !== null) {
+            return false;
+        }
+
         return $this->viewAny($actor);
     }
 

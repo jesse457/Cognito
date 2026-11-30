@@ -128,13 +128,7 @@ export function AccountMenu({ user }: { user: AuthUser }): ReactNode {
 
     const links = [
         { label: 'Your profile', href: routes.profile, icon: UserCircle },
-        { label: 'Dashboard', href: dashboardHref, icon: HouseLine },
-        ...(user.role === 'admin'
-            ? []
-            : [
-                { label: 'Community', href: routes.questions.index, icon: ChatsCircle },
-                { label: 'Courses', href: routes.community.courses, icon: Books },
-            ]),
+       
     ];
 
     return (

@@ -27,7 +27,10 @@ class GroupController extends Controller
         return Inertia::render('Community/Groups', [
             'groups' => Group::query()
                 ->with('creator:id,name')
-                ->withCount(['members', 'questions'])
+                ->withCount([
+                    'members',
+                    'questions' => fn ($query) => $query->visible(),
+                ])
                 ->withExists(['members as joined' => fn ($query) => $query->where('user_id', $user->getKey())])
                 ->orderByDesc('created_at')
                 ->get()
@@ -55,14 +58,21 @@ class GroupController extends Controller
         $user = $request->user();
 
         $group->load(['creator:id,name'])
-            ->loadCount(['members', 'questions']);
+            ->loadCount([
+                'members',
+                'questions' => fn ($query) => $query->visible(),
+            ]);
 
         $posts = Question::query()
+            ->visible()
             ->where('group_id', $group->getKey())
             ->with(['user:id,name'])
-            ->withCount(['answers', 'media'])
+            ->withCount([
+                'answers' => fn ($query) => $query->visible(),
+                'media' => fn ($query) => $query->visible(),
+            ])
             ->withSum('votes', 'value')
-            ->withExists(['answers as has_accepted_answer' => fn ($query) => $query->where('is_accepted', true)])
+            ->withExists(['answers as has_accepted_answer' => fn ($query) => $query->visible()->where('is_accepted', true)])
             ->orderByDesc('created_at')
             ->paginate(10)
             ->withQueryString()

@@ -11,6 +11,7 @@ use App\Http\Controllers\Instructor\CurriculumController;
 use App\Http\Controllers\Instructor\DashboardController;
 use App\Http\Controllers\Instructor\MaterialController;
 use App\Http\Controllers\Instructor\PaymentController;
+use App\Http\Controllers\Instructor\PayoutController;
 use App\Http\Controllers\Instructor\StudentController;
 use Illuminate\Support\Facades\Route;
 
@@ -23,6 +24,11 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::get('/', DashboardController::class)->name('dashboard');
+
+// Earnings and withdrawals ---------------------------------------------------
+Route::get('payouts', [PayoutController::class, 'index'])->name('payouts');
+Route::post('payouts/withdraw', [PayoutController::class, 'withdraw'])->name('payouts.withdraw');
+Route::post('payouts/onboarding', [PayoutController::class, 'onboarding'])->name('payouts.onboarding');
 
 // Courses -------------------------------------------------------------------
 Route::get('courses', [CourseController::class, 'index'])->name('courses.index');

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Database\Factories\QuestionFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -33,6 +34,7 @@ class Question extends Model
         'title',
         'body',
         'tags',
+
     ];
 
     /**
@@ -42,7 +44,14 @@ class Question extends Model
     {
         return [
             'tags' => 'array',
+            'hidden_at' => 'datetime',
         ];
+    }
+
+    /** Posts a learner is allowed to see: everything the moderator left up. */
+    public function scopeVisible(Builder $query): void
+    {
+        $query->whereNull('hidden_at');
     }
 
     /** @return BelongsTo<Group, $this> */

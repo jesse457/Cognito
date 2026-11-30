@@ -229,7 +229,7 @@ class CurriculumTest extends TestCase
         $this->assertDatabaseMissing('lesson_progress', ['lesson_id' => $lesson->getKey()]);
     }
 
-    public function test_a_student_can_browse_a_course_without_opening_its_content(): void
+    public function test_a_student_can_study_a_free_course_without_enrolling(): void
     {
         [$course] = $this->courseWithClassroom();
         $lesson = $this->lesson($course);
@@ -241,23 +241,28 @@ class CurriculumTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Course')
                 ->where('enrolled', false)
-                ->where('can_access', false)
-                ->where('access_reason', 'enroll')
-                ->where('sections', [])
-                ->where('progress.total', 0)
+                ->where('can_access', true)
+                ->where('access_reason', null)
+                ->where('sections.0.lessons.0.id', $lesson->getKey())
+                ->where('progress.total', 1)
             );
 
         $this->actingAs($outsider)
             ->get(route('community.lessons.show', ['lesson' => $lesson->getKey()]))
-            ->assertForbidden();
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('lesson.content', $lesson->content));
 
         $this->actingAs($outsider)
             ->post(route('community.lessons.progress', ['lesson' => $lesson->getKey()]), [
                 'status' => LessonProgressStatus::InProgress->value,
                 'watched_seconds' => 600,
             ])
-            ->assertForbidden();
+            ->assertRedirect();
 
-        $this->assertDatabaseMissing('lesson_progress', ['lesson_id' => $lesson->getKey()]);
+        $this->assertDatabaseHas('lesson_progress', [
+            'user_id' => $outsider->getKey(),
+            'lesson_id' => $lesson->getKey(),
+            'status' => LessonProgressStatus::Completed->value,
+        ]);
     }
 }

@@ -23,8 +23,25 @@ import { cn, pluralize } from '@/lib/utils';
 import type { EnrolledCourse, StudentClassroom, StudySession, StudyStats } from '@/types';
 import LearningPanel, { type LearningView } from '@/components/dashboard/LearningPanel';
 
+interface AccountOverview {
+    name: string;
+    email: string;
+    initials: string;
+    role_label: string;
+    status_label: string;
+    member_since: string;
+    posts: number;
+    answers: number;
+    groups: number;
+    lessons_completed: number;
+    sessions_all_time: number;
+    total_posts_platform: number;
+    total_members_platform: number;
+}
+
 interface StudentHomeProps {
     learning: LearningView;
+    overview: AccountOverview;
     stats: StudyStats;
     courses: EnrolledCourse[];
     classrooms: StudentClassroom[];
@@ -40,7 +57,7 @@ interface StudentHomeProps {
  * up to, and the last few calls the student was in — each one a click away from
  * the room it belongs to.
  */
-export default function StudentHome({ learning, stats, courses, classrooms, recent }: StudentHomeProps) {
+export default function StudentHome({ learning, overview, courses, classrooms, recent }: StudentHomeProps) {
     const form = useForm({ key: '' });
 
     const live = classrooms.filter((classroom) => classroom.live);
@@ -56,7 +73,7 @@ export default function StudentHome({ learning, stats, courses, classrooms, rece
 
             <header className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                    <h1 className="page-title">My classes</h1>
+                    <h1 className="page-title">Welcome {overview.name}</h1>
                     <p className="page-sub">
                         Every class you joined with a key lives here. Open one to join its group call and the shared
                         board; your attendance is recorded while you are in the call.
@@ -70,42 +87,40 @@ export default function StudentHome({ learning, stats, courses, classrooms, rece
                         All classes
                         <ArrowRight size={13} weight="bold" aria-hidden="true" />
                     </Link>
-                    <Link
+                    {/* <Link
                         href={routes.student.attendance}
                         className="flex items-center gap-1 text-[12.5px] font-medium text-ink-muted transition-colors hover:text-ink"
                     >
                         Attendance
                         <ArrowRight size={13} weight="bold" aria-hidden="true" />
-                    </Link>
+                    </Link> */}
                 </div>
             </header>
 
             <section aria-label="Your classes at a glance" className="kpi-row grid-cols-2 xl:grid-cols-4">
                 <Stat
-                    label="Classes"
-                    value={stats.classes}
-                    hint={
-                        stats.courses === 0
-                            ? 'Joined with a class key'
-                            : `in ${pluralize(stats.courses, 'course')}`
+                    label="Posts"
+                    value={overview.posts}
+                    hint={"Posts from the last 30 days"
                     }
                     icon={Notebook}
                 />
                 <Stat
-                    label="Live now"
-                    value={stats.live}
-                    hint={stats.live === 0 ? 'No room is open' : pluralize(stats.live, 'room') + ' open'}
-                    tone={stats.live > 0 ? 'live' : 'neutral'}
+                    label="Replies"
+                    value={overview.posts}
+                    hint={"Replies to post from the last 30 days"}
                     icon={Broadcast}
                 />
-                <Stat label="Time in class" value={stats.time_in_class} hint="over the last 7 days" icon={Clock} />
+                <Stat label="Sessions attended" value={overview.sessions_all_time} hint="Live  class calls in the last 30 days" icon={Clock} />
                 <Stat
-                    label="Sessions"
-                    value={stats.sessions}
-                    hint="calls in the last 30 days"
+                    label="Lessons done"
+                    value={overview.lessons_completed}
+                    hint="Course lessons completed"
                     icon={ClockCounterClockwise}
                 />
             </section>
+
+
 
             <LearningPanel learning={learning} title="Your progress and tasks" />
 
@@ -152,59 +167,7 @@ export default function StudentHome({ learning, stats, courses, classrooms, rece
                         </form>
                     </div>
 
-                    <div className="card overflow-hidden">
-                        <div className="card-head">
-                            <div>
-                                <h2 className="section-title">Your courses</h2>
-                                <p className="meta mt-0.5">
-                                    {stats.courses === 0
-                                        ? 'Courses appear when your classes belong to one.'
-                                        : `${pluralize(stats.courses, 'course')} through your classes`}
-                                </p>
-                            </div>
-                            <Link
-                                href={routes.student.courses}
-                                className="flex items-center gap-1 text-[12.5px] font-medium text-ink-muted transition-colors hover:text-ink"
-                            >
-                                All courses
-                                <ArrowRight size={13} weight="bold" aria-hidden="true" />
-                            </Link>
-                        </div>
 
-                        {courses.length === 0 ? (
-                            <EmptyState
-                                title="No courses yet"
-                                body="A class does not need a course, so this stays empty until yours are grouped."
-                            />
-                        ) : (
-                            <ul className="divide-y divide-line">
-                                {courses.map((course) => (
-                                    <li key={course.id} className="flex items-start gap-3 px-5 py-3">
-                                        <GraduationCap
-                                            size={16}
-                                            className="mt-0.5 shrink-0 text-ink-soft"
-                                            aria-hidden="true"
-                                        />
-                                        <div className="min-w-0 flex-1">
-                                            <Link
-                                                href={routes.community.course(course.id)}
-                                                className="block truncate text-[13.5px] font-medium text-ink transition-colors hover:text-brand"
-                                            >
-                                                {course.title}
-                                            </Link>
-                                            <p className="text-[12px] text-ink-muted">
-                                                {pluralize(course.classes, 'class')} ·{' '}
-                                                {pluralize(course.members, 'member')}
-                                            </p>
-                                        </div>
-                                        {course.live ? (
-                                            <LiveChip label="Live" />
-                                        ) : null}
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </div>
 
                     <div className="card p-4">
                         <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
@@ -221,16 +184,6 @@ export default function StudentHome({ learning, stats, courses, classrooms, rece
                 <div className="flex flex-col gap-10 lg:order-1">
                     {live.length > 0 ? (
                         <section aria-labelledby="live-heading" className="flex flex-col gap-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <h2 id="live-heading" className="section-title">
-                                    Live now
-                                </h2>
-                                <p className="meta">
-                                    {stats.in_call > 0
-                                        ? `${pluralize(stats.in_call, 'person', 'people')} in a call right now`
-                                        : 'The room is open'}
-                                </p>
-                            </div>
 
                             <ul className="card divide-y divide-line overflow-hidden">
                                 {live.map((classroom) => (
@@ -245,7 +198,14 @@ export default function StudentHome({ learning, stats, courses, classrooms, rece
                                             </p>
                                         </div>
 
-                                        <Link href={classroom.call_url} className="btn btn-primary btn-sm shrink-0">
+                                        <Link
+                                            href={
+                                                classroom.payment.required && !classroom.payment.can_access
+                                                    ? routes.student.payment(classroom.id)
+                                                    : classroom.call_url
+                                            }
+                                            className="btn btn-primary btn-sm shrink-0"
+                                        >
                                             {classroom.payment.required && !classroom.payment.can_access
                                                 ? 'Pay to join'
                                                 : 'Join call'}
@@ -347,7 +307,11 @@ export default function StudentHome({ learning, stats, courses, classrooms, rece
                                         <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
                                             <KeyChip code={classroom.join_code} compact />
                                             <Link
-                                                href={classroom.call_url}
+                                                href={
+                                                    classroom.payment.required && !classroom.payment.can_access
+                                                        ? routes.student.payment(classroom.id)
+                                                        : classroom.call_url
+                                                }
                                                 className={cn('btn btn-sm', classroom.live ? 'btn-primary' : 'btn-outline')}
                                             >
                                                 <Microphone size={15} aria-hidden="true" />

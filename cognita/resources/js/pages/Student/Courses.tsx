@@ -17,6 +17,19 @@ function CourseBadge({ course }: { course: StudentCourseView }) {
         return <span className="chip chip-mentor">Your course</span>;
     }
 
+    if (course.payment_status === 'pending') {
+        return <span className="chip chip-brand">Payment pending</span>;
+    }
+
+    if (course.payment_status === 'unpaid') {
+        return (
+            <span className="chip chip-brand">
+                <LockKey size={12} aria-hidden="true" />
+                Payment due
+            </span>
+        );
+    }
+
     if (course.enrolled) {
         return <span className="chip chip-live">Enrolled</span>;
     }
@@ -186,9 +199,24 @@ export default function StudentCourses({
                                         </div>
                                     </div>
 
-                                    <Link href={course.continue_url ?? course.url} className="btn btn-primary btn-sm mt-1 w-full justify-center">
-                                        <PlayCircle size={14} aria-hidden="true" />
-                                        {course.owned ? 'Open course' : course.progress.completed > 0 ? 'Continue' : 'Start'}
+                                    <Link
+                                        href={course.payment_url ?? course.continue_url ?? course.url}
+                                        className="btn btn-primary btn-sm mt-1 w-full justify-center"
+                                    >
+                                        {course.payment_url ? (
+                                            <LockKey size={14} aria-hidden="true" />
+                                        ) : (
+                                            <PlayCircle size={14} aria-hidden="true" />
+                                        )}
+                                        {course.payment_url
+                                            ? course.payment_status === 'pending'
+                                                ? 'Payment pending'
+                                                : 'Pay now'
+                                            : course.owned
+                                              ? 'Open course'
+                                              : course.progress.completed > 0
+                                                ? 'Continue'
+                                                : 'Start'}
                                     </Link>
                                 </div>
                             </article>

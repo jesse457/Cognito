@@ -272,6 +272,10 @@ export interface StudentCourseView {
     lessons_count: number;
     is_paid: boolean;
     price_label: string | null;
+    /** Set when this student still owes money for a class in the course. */
+    payment_status: PaymentStatus | null;
+    /** The student's payment page for the unpaid class. */
+    payment_url: string | null;
     enrolled: boolean;
     owned: boolean;
     progress: { completed: number; total: number; percent: number };
@@ -331,6 +335,10 @@ export interface StudentLessonView {
     progress: LessonProgressStatus;
     completed: boolean;
     completed_at: string | null;
+    /** Seconds of study already recorded for this student. */
+    watched_seconds: number;
+    /** Seconds of study needed before the lesson completes itself. */
+    required_seconds: number;
 }
 
 /** The lesson before or after the one being read. */
@@ -338,6 +346,120 @@ export interface LessonNeighbourView {
     id: number;
     title: string;
     url: string;
+}
+
+/* --- Knowledge graph ------------------------------------------------------ */
+
+/** How well one concept is held. */
+export type KnowledgeStatus = 'unseen' | 'learning' | 'mastered' | 'weak';
+
+/** One lesson-sized concept in the student's map. */
+export interface KnowledgeNodeView {
+    id: number;
+    title: string;
+    summary: string;
+    keywords: string[];
+    status: KnowledgeStatus;
+    status_label: string;
+    mastery: number;
+    lesson_id: number | null;
+    lesson_title: string;
+    url: string | null;
+}
+
+/** The whole map, with the rows grouped by status. */
+export interface KnowledgeOverview {
+    counts: {
+        mastered: number;
+        learning: number;
+        weak: number;
+        unseen: number;
+        total: number;
+    };
+    nodes: KnowledgeNodeView[];
+    mastered: KnowledgeNodeView[];
+    learning: KnowledgeNodeView[];
+    weak: KnowledgeNodeView[];
+    current: KnowledgeNodeView | null;
+}
+
+/* --- Final course assessment --------------------------------------------- */
+
+export type AssessmentStatus = 'generating' | 'ready' | 'completed' | 'failed';
+
+/** The compact assessment card shown on the course page. */
+export interface CourseAssessmentSummary {
+    status: AssessmentStatus;
+    status_label: string;
+    available: boolean;
+    ready: boolean;
+    completed: boolean;
+    passed: boolean;
+    score: number | null;
+    percent: number | null;
+    total: number;
+    weaknesses_count: number;
+    summary: string | null;
+    url: string;
+}
+
+/** One question. Correct answers only arrive after submission. */
+export interface AssessmentQuestionView {
+    id: string;
+    prompt: string;
+    options: string[];
+    concept: string | null;
+    lesson_id: number | null;
+    lesson_title: string | null;
+    correct_index?: number;
+    explanation?: string | null;
+    chosen_index?: number | null;
+    correct?: boolean;
+}
+
+/** A concept the assessment found fragile, or one it confirmed. */
+export interface AssessmentConcept {
+    node_id: number | null;
+    lesson_id: number | null;
+    concept: string;
+    lesson_title: string | null;
+    missed?: number;
+    advice?: string;
+}
+
+/** The full assessment page payload. */
+export interface AssessmentView {
+    id: number;
+    status: AssessmentStatus;
+    status_label: string;
+    ready: boolean;
+    completed: boolean;
+    passed: boolean;
+    score: number | null;
+    percent: number | null;
+    total: number;
+    summary: string | null;
+    weaknesses: AssessmentConcept[];
+    strengths: AssessmentConcept[];
+    questions: AssessmentQuestionView[];
+    generated_at: string | null;
+    completed_at: string | null;
+    submit_url: string;
+    retake_url: string;
+    course_url: string;
+}
+
+/** The tutor's answer plus the slice of the graph it used. */
+export interface TutorAnswerView {
+    answer: string;
+    source: 'ai' | 'local';
+    context: {
+        counts: KnowledgeOverview['counts'];
+        current: KnowledgeNodeView | null;
+        weak: KnowledgeNodeView[];
+        mastered: KnowledgeNodeView[];
+        relevant: KnowledgeNodeView[];
+    };
 }
 
 /** How far a student is through paying for a course. */
@@ -358,6 +480,8 @@ export interface PaymentState {
     paid_at: string | null;
     /** Where a student can tell the instructor they have paid. */
     submit_url: string | null;
+    /** Stripe Checkout, when the course price can be paid by card. */
+    checkout_url: string | null;
 }
 
 /**
@@ -495,6 +619,33 @@ export interface StudyStats {
     /** Already formatted: "48 min", "1 h 05 min". */
     time_in_class: string;
     sessions: number;
+}
+
+/** One card payment in the instructor's payout page. */
+export interface PaymentTransactionRow {
+    id: number;
+    reference: string | null;
+    status: string;
+    status_label: string;
+    amount_cents: number;
+    fee_cents: number;
+    net_cents: number;
+    currency: string;
+    student: string;
+    classroom: string | null;
+    created_at: string;
+}
+
+/** A payout Stripe made from the instructor's connected account. */
+export interface PayoutRow {
+    id: number;
+    amount_cents: number;
+    currency: string;
+    status: string;
+    status_label: string;
+    reference: string;
+    created_at: string;
+    paid_at: string | null;
 }
 
 declare module '@inertiajs/react' {

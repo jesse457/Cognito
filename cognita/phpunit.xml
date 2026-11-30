@@ -44,5 +44,12 @@
         <env name="EMBEDDINGS_PROVIDER" value="" force="true"/>
         <env name="EMBEDDINGS_URL" value="" force="true"/>
         <env name="EMBEDDINGS_DIMENSIONS" value="768" force="true"/>
+        <env name="STRIPE_SECRET_KEY" value="sk_test_fake" force="true"/>
+        <env name="STRIPE_WEBHOOK_SECRET" value="whsec_stripe_test" force="true"/>
+        <env name="PAYMENTS_PLATFORM_FEE_PERCENT" value="5" force="true"/>
+        <env name="MODERATION_ENABLED" value="false" force="true"/>
+        <env name="STUDY_AI_ENABLED" value="false" force="true"/>
+        <env name="OPENAI_COMPATIBLE_API_KEY" value="" force="true"/>
+        <env name="INERTIA_SSR_ENABLED" value="false" force="true"/>
     </php>
 </phpunit>

@@ -47,7 +47,7 @@ class CoursePolicy
         return $actor->hasPermission(Permission::ManageCurriculum) && $this->owns($actor, $course);
     }
 
-    /** Lessons, files, video and notes require a membership and, for paid courses, payment. */
+    /** Free courses are open to learners; paid courses need a confirmed membership. */
     public function viewContent(User $actor, Course $course): bool
     {
         if ($actor->isAdmin() || $this->owns($actor, $course)) {
@@ -58,9 +58,13 @@ class CoursePolicy
             return false;
         }
 
+        if (! $course->requiresPayment()) {
+            return true;
+        }
+
         $enrollment = $this->enrollmentFor($actor, $course);
 
-        return $enrollment !== null && (! $course->requiresPayment() || $enrollment->isPaid());
+        return $enrollment !== null && $enrollment->isPaid();
     }
 
     public function learn(User $actor, Course $course): bool

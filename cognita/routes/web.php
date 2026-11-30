@@ -14,6 +14,7 @@ use App\Http\Controllers\JoinController;
 use App\Http\Controllers\LiveCallController;
 use App\Http\Controllers\PollController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\WelcomeController;
 use Illuminate\Support\Facades\Route;
 
@@ -38,6 +39,9 @@ Route::get('/', WelcomeController::class)->name('welcome');
 // The class-key door works before sign-in: the key is remembered and applied
 // once the student has an account.
 Route::post('join', [JoinController::class, 'store'])->middleware('throttle:20,1')->name('join.store');
+
+// Stripe signs every payment notification; nobody is signed in here.
+Route::post('webhooks/stripe', StripeWebhookController::class)->name('webhooks.stripe');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('login', [AuthController::class, 'showLogin'])->name('login');

@@ -32,7 +32,8 @@ class CoursePayments
      *     payment_instructions: string|null,
      *     reference: string|null,
      *     paid_at: string|null,
-     *     submit_url: string|null
+     *     submit_url: string|null,
+     *     checkout_url: string|null
      * }
      */
     public function stateFor(Classroom $classroom, ?User $student): array
@@ -56,6 +57,12 @@ class CoursePayments
             'paid_at' => $enrollment?->paid_at?->toIso8601String(),
             'submit_url' => $required && $student !== null && ! $status->isPaid()
                 ? route('student.payment.store', ['classroom' => $classroom->getKey()])
+                : null,
+            'checkout_url' => $required
+                && $student !== null
+                && ! $status->isPaid()
+                && (int) ($course?->price_cents ?? 0) > 0
+                ? route('student.payment.checkout', ['classroom' => $classroom->getKey()])
                 : null,
         ];
     }

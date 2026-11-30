@@ -36,10 +36,13 @@ return new class extends Migration
         $this->callSessions();
         $this->sessionMaterials();
         $this->attendanceRecords();
+        $this->payments();
+        $this->payouts();
         $this->groups();
         $this->questions();
         $this->polls();
         $this->callSeats();
+        $this->moderation_flags();
         $this->postMedia();
         $this->postEmbeddings();
     }
@@ -58,6 +61,8 @@ return new class extends Migration
         Schema::dropIfExists('questions');
         Schema::dropIfExists('group_members');
         Schema::dropIfExists('groups');
+        Schema::dropIfExists('payouts');
+        Schema::dropIfExists('payment_transactions');
         Schema::dropIfExists('attendance_records');
         Schema::dropIfExists('session_materials');
         Schema::dropIfExists('call_sessions');
@@ -70,6 +75,7 @@ return new class extends Migration
         Schema::dropIfExists('lessons');
         Schema::dropIfExists('sections');
         Schema::dropIfExists('courses');
+        Schema::dropIfExists('moderation_flags');
         Schema::dropIfExists('sessions');
         Schema::dropIfExists('users');
     }
@@ -86,6 +92,9 @@ return new class extends Migration
             $table->rememberToken();
             $table->string('role')->default(UserRole::Student->value)->index();
             $table->string('status', 16)->default('active')->index();
+            $table->string('stripe_account_id')->nullable()->index();
+            $table->boolean('stripe_charges_enabled')->default(false);
+            $table->boolean('stripe_payouts_enabled')->default(false);
             $table->timestamps();
         });
 
@@ -208,6 +217,59 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['classroom_id', 'student_id']);
+        });
+    }
+
+    /**
+     * Money that actually moved.
+     *
+     * An enrolment is the access decision; this table is the money trail. A
+     * successful collection unlocks the room. Card money goes straight to the
+     * instructor's Stripe account; Stripe pays their bank out on its schedule,
+     * so the platform never holds a withdrawable balance of its own.
+     */
+    private function payments(): void
+    {
+        Schema::create('payment_transactions', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('enrollment_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('classroom_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('student_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('instructor_id')->constrained('users')->cascadeOnDelete();
+            $table->string('reference')->nullable()->index();
+            $table->string('merchant_reference')->unique();
+            $table->unsignedInteger('amount_cents');
+            $table->unsignedInteger('fee_cents')->default(0);
+            $table->unsignedInteger('net_cents');
+            $table->string('currency', 3);
+            $table->string('status', 16)->default('pending')->index();
+            $table->json('payload')->nullable();
+            $table->timestamps();
+
+            $table->index(['instructor_id', 'status']);
+        });
+    }
+
+    /**
+     * Money the platform has sent to an instructor.
+     *
+     * Card sales are collected on the platform account. A row here is one
+     * withdrawal transferred to the instructor's connected Stripe account, so
+     * the available balance is simply sales minus these rows.
+     */
+    private function payouts(): void
+    {
+        Schema::create('payouts', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('instructor_id')->constrained('users')->cascadeOnDelete();
+            $table->unsignedInteger('amount_cents');
+            $table->string('currency', 3);
+            $table->string('status', 16)->default('pending')->index();
+            $table->string('reference')->nullable()->index();
+            $table->timestamp('paid_at')->nullable();
+            $table->timestamps();
+
+            $table->index(['instructor_id', 'created_at']);
         });
     }
 
@@ -352,6 +414,7 @@ return new class extends Migration
             $table->string('title', 160);
             $table->text('body');
             $table->json('tags')->nullable();
+            $table->timestamp('hidden_at')->nullable();
             $table->timestamps();
 
             $table->index(['group_id', 'created_at']);
@@ -363,6 +426,7 @@ return new class extends Migration
             $table->foreignId('question_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->text('body');
+            $table->timestamp('hidden_at')->nullable();
             $table->boolean('is_accepted')->default(false);
             $table->timestamps();
 
@@ -430,6 +494,36 @@ return new class extends Migration
         });
     }
 
+    /**
+     * One AI verdict per community post, kept as queue item and audit trail.
+     *
+     * `decision` is what the model said; `status` is what an administrator did
+     * about it. High-risk posts are hidden immediately, so the queue is a
+     * review of something the community can no longer see.
+     */
+    private function moderation_flags(): void
+    {
+        Schema::create('moderation_flags', function (Blueprint $table): void {
+            $table->id();
+            $table->string('moderatable_type');
+            $table->unsignedBigInteger('moderatable_id');
+            $table->unsignedTinyInteger('risk')->default(0);
+            $table->string('decision', 16);
+            $table->string('status', 16)->default('pending')->index();
+            $table->json('labels')->nullable();
+            $table->json('reasons')->nullable();
+            $table->json('snapshot')->nullable();
+            $table->string('engine', 16)->default('ai');
+            $table->string('provider')->nullable();
+            $table->foreignId('reviewed_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('reviewed_at')->nullable();
+            $table->text('review_note')->nullable();
+            $table->timestamps();
+
+            $table->index(['moderatable_type', 'moderatable_id']);
+        });
+    }
+
     /** Who is in a room right now: one seat per person per class. */
     private function callSeats(): void
     {
@@ -455,6 +549,7 @@ return new class extends Migration
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->string('name');
             $table->string('path');
+            $table->timestamp('hidden_at')->nullable();
             $table->string('disk', 32)->default(MediaDisk::name());
             $table->string('mime', 100);
             $table->unsignedBigInteger('size')->default(0);

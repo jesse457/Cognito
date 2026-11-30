@@ -59,6 +59,42 @@ class CourseCatalogueTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_a_student_can_study_a_published_free_course_without_joining(): void
+    {
+        $owner = User::factory()->instructor()->create();
+        $student = User::factory()->student()->create();
+        $course = Course::factory()->create([
+            'instructor_id' => $owner->getKey(),
+            'status' => CourseStatus::Published,
+        ]);
+        $section = Section::query()->create([
+            'course_id' => $course->getKey(),
+            'title' => 'Week 1',
+            'position' => 1,
+        ]);
+        $lesson = $section->lessons()->create([
+            'title' => 'An introduction',
+            'type' => LessonType::Article,
+            'status' => LessonStatus::Published,
+            'content' => 'Read this first.',
+            'position' => 1,
+        ]);
+
+        $this->actingAs($student)
+            ->get(route('community.courses.show', ['course' => $course]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('can_access', true)
+                ->where('access_reason', null)
+                ->has('sections', 1)
+            );
+
+        $this->actingAs($student)
+            ->get(route('community.lessons.show', ['lesson' => $lesson]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('lesson.content', 'Read this first.'));
+    }
+
     public function test_a_student_sees_their_own_courses_flagged_in_the_catalogue(): void
     {
         $student = User::factory()->student()->create();

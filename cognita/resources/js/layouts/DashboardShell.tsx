@@ -13,6 +13,7 @@ import {
     SquaresFour,
     Student,
     UsersThree,
+    Wallet,
     X,
 } from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
@@ -56,6 +57,7 @@ function navFor(user: AuthUser): NavGroup[] {
                     ['Students', routes.instructor.students, Student, section(routes.instructor.students)],
                     ['Attendance', routes.instructor.attendance, CalendarCheck, section(routes.instructor.attendance)],
                     ['My courses', routes.instructor.courses, Books, section(routes.instructor.courses)],
+                    ['Payouts', routes.instructor.payouts, Wallet, section(routes.instructor.payouts)],
                 ],
             },
             community,

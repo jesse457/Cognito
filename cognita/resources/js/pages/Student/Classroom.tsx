@@ -111,7 +111,11 @@ export default function StudentClassroom({
                         All classes
                     </Link>
                     <Link
-                        href={classroom.call_url}
+                        href={
+                            payment.required && !payment.can_access
+                                ? routes.student.payment(classroom.id)
+                                : classroom.call_url
+                        }
                         className={cn('btn', session_state === 'live' || session_state === 'waiting' ? 'btn-primary' : 'btn-outline')}
                     >
                         <Microphone size={16} aria-hidden="true" />
@@ -169,14 +173,25 @@ export default function StudentClassroom({
                                     ) : null}
 
                                     <div className="mt-3 flex flex-wrap gap-2">
+                                        {payment.checkout_url ? (
+                                            <Button
+                                                size="sm"
+                                                onClick={() =>
+                                                    router.post(payment.checkout_url!, {}, { preserveScroll: true })
+                                                }
+                                            >
+                                                Pay {payment.price_label} by card
+                                                <ArrowRight size={14} weight="bold" aria-hidden="true" />
+                                            </Button>
+                                        ) : null}
                                         {payment.payment_url ? (
                                             <a
                                                 href={payment.payment_url}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="btn btn-primary btn-sm"
+                                                className="btn btn-outline btn-sm"
                                             >
-                                                Pay {payment.price_label}
+                                                Pay via payment link
                                                 <ArrowRight size={14} weight="bold" aria-hidden="true" />
                                             </a>
                                         ) : null}

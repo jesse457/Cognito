@@ -53,7 +53,7 @@ export default function CommunityShell({ children }: { children: ReactNode }) {
 
     return (
         <div className="flex min-h-[100dvh] flex-col bg-canvas">
-            <div className="h-1 w-full bg-brand" aria-hidden="true" />
+            <div className=" w-full " aria-hidden="true" />
             <SkipLink />
 
             <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-md">

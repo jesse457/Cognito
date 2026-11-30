@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowRight, Books, ChalkboardTeacher, ChatsCircle, GraduationCap } from '@phosphor-icons/react';
+import { ArrowRight, Books, ChalkboardTeacher, ChatsCircle, GraduationCap, ShieldCheck } from '@phosphor-icons/react';
 import Avatar from '@/components/ui/Avatar';
 import RoleChip from '@/components/ui/RoleChip';
 import Stat from '@/components/ui/Stat';
@@ -14,7 +14,24 @@ interface AdminDashboardProps {
         admins: number;
         courses: number;
         classrooms: number;
+        posts: number;
+        answers: number;
+        groups: number;
+        photos: number;
+        sessions: number;
+        new_users: number;
+        hidden_posts: number;
     };
+    moderation: { pending: number; hidden: number; reviews_today: number };
+    recentFlags: Array<{
+        id: number;
+        kind: string;
+        risk: number;
+        decision: string;
+        title: string;
+        author: string;
+        created_at: string;
+    }>;
     recentUsers: Array<{
         id: number;
         name: string;
@@ -24,7 +41,7 @@ interface AdminDashboardProps {
     }>;
 }
 
-export default function AdminDashboard({ counts, recentUsers }: AdminDashboardProps) {
+export default function AdminDashboard({ counts, moderation, recentFlags, recentUsers }: AdminDashboardProps) {
     return (
         <>
             <Head title="Overview" />
@@ -56,8 +73,23 @@ export default function AdminDashboard({ counts, recentUsers }: AdminDashboardPr
                 />
             </section>
 
+            <section className="kpi-row grid-cols-2 sm:grid-cols-3 xl:grid-cols-6" aria-label="Community at a glance">
+                <Stat label="Posts" value={counts.posts} hint={pluralize(counts.answers, 'answer')} />
+                <Stat label="Groups" value={counts.groups} hint="Learner-made spaces" />
+                <Stat label="Photos" value={counts.photos} hint="Shared in the community" />
+                <Stat label="Classes held" value={counts.sessions} hint="Rooms opened all time" />
+                <Stat label="New this week" value={counts.new_users} hint="Accounts created in 7 days" />
+                <Stat
+                    label="Hidden"
+                    value={counts.hidden_posts}
+                    hint="Posts kept out of the feed"
+                    tone={counts.hidden_posts > 0 ? 'live' : 'neutral'}
+                />
+            </section>
+
             <section className="grid items-start gap-6 lg:grid-cols-[1fr_360px]">
-                <div className="card">
+                <div className="flex flex-col gap-6">
+                    <div className="card">
                     <div className="card-head">
                         <div>
                             <h2 className="section-title">Newest accounts</h2>
@@ -83,7 +115,64 @@ export default function AdminDashboard({ counts, recentUsers }: AdminDashboardPr
                     </ul>
                 </div>
 
+                <div className="card">
+                    <div className="card-head">
+                        <div>
+                            <h2 className="section-title">Needs review</h2>
+                            <p className="meta mt-0.5">
+                                {pluralize(moderation.pending, 'flag')} waiting · {moderation.hidden} hidden ·{' '}
+                                {moderation.reviews_today} reviewed today
+                            </p>
+                        </div>
+                        <Link href={routes.admin.moderation.index} className="btn btn-quiet btn-sm">
+                            Open queue
+                            <ArrowRight size={14} weight="bold" aria-hidden="true" />
+                        </Link>
+                    </div>
+
+                    {recentFlags.length === 0 ? (
+                        <p className="px-4 py-6 text-[13px] text-ink-muted">
+                            Nothing to review. The community looks calm.
+                        </p>
+                    ) : (
+                        <ul className="divide-y divide-line">
+                            {recentFlags.map((flag) => (
+                                <li key={flag.id} className="flex items-center gap-3 px-4 py-2.5">
+                                    <span
+                                        className={
+                                            flag.decision === 'hide' ? 'chip chip-danger' : 'chip chip-warn'
+                                        }
+                                    >
+                                        risk {flag.risk}
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate text-[13.5px] font-medium text-ink">{flag.title}</p>
+                                        <p className="truncate text-[12px] text-ink-muted">
+                                            {flag.author} · {flag.created_at}
+                                        </p>
+                                    </div>
+                                    <span className="meta">{flag.kind}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+                </div>
+
                 <div className="flex flex-col gap-3">
+                    <Link href={routes.admin.moderation.index} className="card flex items-center gap-3 p-4 transition hover:border-line-strong">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-soft text-brand">
+                            <ShieldCheck size={17} aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                            <span className="block text-[13.5px] font-medium text-ink">Moderation</span>
+                            <span className="block text-[12px] text-ink-muted">
+                                {pluralize(moderation.pending, 'flag')} to review
+                            </span>
+                        </span>
+                        <ArrowRight size={15} className="text-ink-soft" aria-hidden="true" />
+                    </Link>
+
                     <Link href={routes.admin.users} className="card flex items-center gap-3 p-4 transition hover:border-line-strong">
                         <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-soft text-brand">
                             <ChatsCircle size={17} aria-hidden="true" />

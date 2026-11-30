@@ -24,6 +24,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // every page.
         $middleware->web(append: [HandleInertiaRequests::class]);
 
+        // Payment webhooks authenticate with their provider's signature.
+        $middleware->validateCsrfTokens(except: ['webhooks/*']);
+
         // .dev/lan-forward serves the app over HTTPS so a phone on the LAN gets a
         // secure origin (no secure origin, no microphone). Without this the app
         // reads the proxy's plain-HTTP hop and hands the browser http:// asset

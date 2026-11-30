@@ -262,7 +262,11 @@ export default function StudentClassrooms({ filters, stats, courses, classrooms 
                                             <ArrowRight size={13} weight="bold" aria-hidden="true" />
                                         </Link>
                                         <Link
-                                            href={classroom.call_url}
+                                            href={
+                                                classroom.payment.required && !classroom.payment.can_access
+                                                    ? routes.student.payment(classroom.id)
+                                                    : classroom.call_url
+                                            }
                                             className={cn('btn btn-sm', classroom.live ? 'btn-primary' : 'btn-quiet')}
                                         >
                                             <Microphone size={15} weight="duotone" aria-hidden="true" />

@@ -13,7 +13,9 @@ class AnswerPolicy
 {
     public function view(User $actor, Answer $answer): bool
     {
-        return $answer->question !== null && app(QuestionPolicy::class)->view($actor, $answer->question);
+        return $answer->hidden_at === null
+            && $answer->question !== null
+            && app(QuestionPolicy::class)->view($actor, $answer->question);
     }
 
     public function create(User $actor, Question $question): bool

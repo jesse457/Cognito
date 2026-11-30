@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 
 /** One self-paced lesson inside a section. */
@@ -66,6 +67,12 @@ class Lesson extends Model
     public function materials(): HasMany
     {
         return $this->hasMany(CourseMaterial::class);
+    }
+
+    /** The concept this lesson contributes to the course graph. @return HasOne<KnowledgeNode, $this> */
+    public function knowledgeNode(): HasOne
+    {
+        return $this->hasOne(KnowledgeNode::class);
     }
 
     /** @param  Builder<Lesson>  $query */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Database\Factories\AnswerFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -35,7 +36,14 @@ class Answer extends Model
     {
         return [
             'is_accepted' => 'boolean',
+            'hidden_at' => 'datetime',
         ];
+    }
+
+    /** Answers a learner is allowed to see. */
+    public function scopeVisible(Builder $query): void
+    {
+        $query->whereNull('hidden_at');
     }
 
     /** @return BelongsTo<Question, $this> */
