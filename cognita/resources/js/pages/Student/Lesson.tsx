@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowLeft,
     ArrowRight,
@@ -15,7 +15,7 @@ import {
     PlayCircle,
     Sparkle,
 } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import AssessmentCard from '@/components/learning/AssessmentCard';
 import LessonNotes from '@/components/learning/LessonNotes';
 import LessonOutline from '@/components/learning/LessonOutline';
@@ -95,6 +95,18 @@ export default function StudentLesson({
     const [tab, setTab] = useState<LessonTab>('lesson');
     const [outlineOpen, setOutlineOpen] = useState(false);
     const [activeMedia, setActiveMedia] = useState(0);
+
+    useEffect(() => {
+        if (!assessment.preparing || assessment.available) {
+            return;
+        }
+
+        const timer = window.setInterval(() => {
+            router.reload({ only: ['assessment'] });
+        }, 3000);
+
+        return () => window.clearInterval(timer);
+    }, [assessment.available, assessment.preparing]);
 
     const Glyph = LESSON_ICONS[lesson.type] ?? Article;
     const embed = embedUrl(lesson.video_url);

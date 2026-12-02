@@ -281,11 +281,14 @@ return new class extends Migration
             $table->id();
             $table->foreignId('lesson_assessment_id')->constrained('lesson_assessments')->cascadeOnDelete();
             $table->unsignedInteger('position')->default(0);
+            $table->string('type', 24)->default('multiple_choice');
             $table->text('prompt');
-            $table->json('options');
-            $table->unsignedTinyInteger('correct_index');
+            $table->json('options')->nullable();
+            $table->unsignedTinyInteger('correct_index')->nullable();
             $table->string('concept');
             $table->text('explanation')->nullable();
+            $table->text('model_answer')->nullable();
+            $table->json('key_points')->nullable();
             $table->timestamps();
 
             $table->index(['lesson_assessment_id', 'position']);
@@ -300,6 +303,7 @@ return new class extends Migration
             $table->unsignedTinyInteger('percent')->default(0);
             $table->boolean('passed')->default(false)->index();
             $table->json('answers')->nullable();
+            $table->json('feedback')->nullable();
             $table->timestamp('completed_at')->nullable();
             $table->timestamps();
 

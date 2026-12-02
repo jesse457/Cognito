@@ -18,10 +18,15 @@ class StudyAssistantController extends Controller
     {
         $this->authorize('view', $lesson);
 
-        /** @var array{question: string} $data */
+        /** @var array{question: string, history?: list<array{role: string, text: string}>} $data */
         $data = $request->validate([
             'question' => ['required', 'string', 'min:2', 'max:1000'],
+            'history' => ['sometimes', 'array', 'max:8'],
+            'history.*.role' => ['required_with:history', 'string', 'in:student,tutor'],
+            'history.*.text' => ['required_with:history', 'string', 'min:1', 'max:2000'],
         ]);
+
+        $history = $data['history'] ?? [];
 
         $course = $lesson->section?->course;
 
@@ -31,8 +36,8 @@ class StudyAssistantController extends Controller
         $student = $request->user();
 
         if (str_contains((string) $request->header('Accept'), 'text/event-stream')) {
-            return response()->stream(function () use ($assistant, $student, $course, $lesson, $data): void {
-                foreach ($assistant->streamAnswer($student, $course, $lesson, $data['question']) as $event) {
+            return response()->stream(function () use ($assistant, $student, $course, $lesson, $data, $history): void {
+                foreach ($assistant->streamAnswer($student, $course, $lesson, $data['question'], $history) as $event) {
                     $payload = json_encode($event, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
                     if ($payload === false) {
@@ -55,7 +60,7 @@ class StudyAssistantController extends Controller
         }
 
         return response()->json([
-            'data' => $assistant->answer($student, $course, $lesson, $data['question']),
+            'data' => $assistant->answer($student, $course, $lesson, $data['question'], $history),
         ]);
     }
 }

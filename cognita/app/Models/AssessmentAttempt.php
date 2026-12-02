@@ -19,6 +19,7 @@ class AssessmentAttempt extends Model
         'percent',
         'passed',
         'answers',
+        'feedback',
         'completed_at',
     ];
 
@@ -30,6 +31,7 @@ class AssessmentAttempt extends Model
             'percent' => 'integer',
             'passed' => 'boolean',
             'answers' => 'array',
+            'feedback' => 'array',
             'completed_at' => 'datetime',
         ];
     }

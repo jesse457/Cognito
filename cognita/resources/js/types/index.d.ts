@@ -360,24 +360,32 @@ export interface LessonNeighbourView {
 /** The compact assessment card shown on the lesson and course pages. */
 export interface LessonAssessmentSummary {
     available: boolean;
+    preparing: boolean;
     passed: boolean;
     attempted: boolean;
     score: number | null;
     total: number;
     percent: number | null;
     pass_percent: number;
-    url: string;
+    url: string | null;
 }
 
-/** One question. Correct answers only arrive after submission. */
+export type AssessmentQuestionType = 'multiple_choice' | 'essay';
+
+/** One question. Correct answers only arrive after a passing submission. */
 export interface AssessmentQuestionView {
     id: number;
+    type: AssessmentQuestionType;
     prompt: string;
     options: string[];
     concept: string | null;
     correct_index?: number;
     explanation?: string | null;
+    model_answer?: string | null;
+    key_points?: string[] | null;
+    feedback?: string | null;
     chosen_index?: number | null;
+    chosen_text?: string | null;
     correct?: boolean;
 }
 
@@ -385,6 +393,7 @@ export interface AssessmentQuestionView {
 export interface AssessmentView {
     id: number;
     title: string;
+    preparing: boolean;
     pass_percent: number;
     questions: AssessmentQuestionView[];
     attempt: {
@@ -392,6 +401,7 @@ export interface AssessmentView {
         total: number;
         percent: number;
         passed: boolean;
+        answer_key_visible: boolean;
         completed_at: string | null;
     } | null;
 }
@@ -400,11 +410,13 @@ export interface AssessmentView {
 export interface TutorAnswerView {
     answer: string;
     source: 'ai' | 'local';
+    notice: string | null;
     context: {
         counts: { weak: number; mastered: number };
         current: { title: string; summary: string } | null;
         weak: Array<{ concept: string; mastery: number; lesson_id: number | null; status_label: string }>;
         mastered: Array<{ concept: string; mastery: number; lesson_id: number | null; status_label: string }>;
+        resources: string[];
     };
 }
 

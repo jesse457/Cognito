@@ -21,8 +21,8 @@ class LessonAssessmentController extends Controller
     {
         $this->authorize('update', $lesson);
 
-        $this->assessments->generate($lesson);
+        $this->assessments->queueGeneration($lesson, refresh: true);
 
-        return back()->with('success', 'Lesson assessment generated.');
+        return back()->with('success', 'Lesson assessment generation queued.');
     }
 }

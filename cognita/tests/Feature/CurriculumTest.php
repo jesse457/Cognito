@@ -143,7 +143,8 @@ class CurriculumTest extends TestCase
                 ->where('sections.0.lessons.0.id', $lesson->getKey())
                 ->where('sections.0.lessons.0.unlocked', true)
                 ->where('sections.0.lessons.0.url', route('student.lessons.show', ['lesson' => $lesson->getKey()]))
-                ->where('assessment.available', true)
+                ->where('assessment.available', false)
+                ->where('assessment.preparing', true)
             );
 
         $progress = LessonProgress::query()
@@ -161,12 +162,16 @@ class CurriculumTest extends TestCase
         $lesson = $this->lesson($course);
 
         $this->actingAs($student)
+            ->get(route('student.lessons.show', ['lesson' => $lesson->getKey()]))
+            ->assertOk();
+
+        $this->actingAs($student)
             ->get(route('student.lessons.assessment.show', ['lesson' => $lesson->getKey()]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Assessment')
                 ->where('assessment.title', 'What is momentum? check')
-                ->has('assessment.questions', 3)
+                ->has('assessment.questions', 5)
             );
 
         $assessment = $lesson->assessment()->with('questions')->firstOrFail();

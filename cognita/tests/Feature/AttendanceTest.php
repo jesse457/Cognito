@@ -132,13 +132,13 @@ class AttendanceTest extends TestCase
         $first = AttendanceRecord::query()->firstOrFail();
         $joined = $first->joined_at;
 
-        $this->travel(2)->minutes();
+        $this->travelTo($joined->copy()->addMinutes(2));
 
         $this->actingAs($student)
             ->postJson("/classes/{$classroom->id}/call/attendance/{$first->id}/leave")
             ->assertOk();
 
-        $this->travel(3)->minutes();
+        $this->travelTo($joined->copy()->addMinutes(5));
 
         $this->actingAs($student)->postJson("/classes/{$classroom->id}/call/token")->assertOk();
 

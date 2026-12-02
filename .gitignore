@@ -43,3 +43,9 @@ DISK-REPORT.md
 cleanup-windows.ps1
 cleanup-wsl.sh
 compact-vhdx.ps1
+
+# Scratch files dropped in the repository root by tooling runs
+/*.pid
+/session-*.md
+/payload.json
+/False

@@ -23,6 +23,7 @@ use App\Services\CoursePayments;
 use App\Services\LessonAssessmentService;
 use App\Services\LessonCompletion;
 use App\Support\LessonText;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -223,7 +224,11 @@ class CourseController extends Controller
         );
 
         $progress = $this->completion->viewed($student, $lesson);
-        $assessment = $this->assessments->ensureFor($lesson);
+        $assessment = $this->assessments->existingFor($lesson);
+
+        if ($assessment === null) {
+            $this->assessments->queueGeneration($lesson);
+        }
 
         $ordered = $this->access->orderedLessons($course);
         $index = $ordered->search(fn (Lesson $item): bool => (int) $item->getKey() === (int) $lesson->getKey());
@@ -296,8 +301,11 @@ class CourseController extends Controller
             'Finish the previous lesson before taking this assessment.',
         );
 
-        $assessment = $this->assessments->ensureFor($lesson);
-        $attempt = $assessment->latestAttemptFor($student);
+        $assessment = $this->assessments->existingFor($lesson);
+
+        if ($assessment === null) {
+            $this->assessments->queueGeneration($lesson);
+        }
 
         return Inertia::render('Student/Assessment', [
             'lesson' => [
@@ -310,7 +318,9 @@ class CourseController extends Controller
                 'title' => $course->title,
                 'url' => route('student.courses.show', ['course' => $course->getKey()]),
             ],
-            'assessment' => $this->presentAssessment($assessment, $attempt),
+            'assessment' => $assessment === null
+                ? $this->preparingAssessment($lesson)
+                : $this->presentAssessment($assessment, $assessment->latestAttemptFor($student)),
             'submit_url' => route('student.lessons.assessment.submit', ['lesson' => $lesson->getKey()]),
         ]);
     }
@@ -332,13 +342,29 @@ class CourseController extends Controller
             'Finish the previous lesson before taking this assessment.',
         );
 
-        /** @var array{answers: array<string|int, int|null>} $data */
+        /** @var array{answers: array<string|int, int|string|null>} $data */
         $data = $request->validate([
             'answers' => ['required', 'array'],
-            'answers.*' => ['nullable', 'integer', 'min:0', 'max:9'],
+            'answers.*' => ['nullable', function (string $attribute, mixed $value, Closure $fail): void {
+                if ($value === null) {
+                    return;
+                }
+
+                if (! is_int($value) && ! (is_string($value) && mb_strlen($value) <= 5000)) {
+                    $fail('The :attribute must be an option number or a short essay answer.');
+                }
+            }],
         ]);
 
-        $assessment = $this->assessments->ensureFor($lesson);
+        $assessment = $this->assessments->existingFor($lesson);
+
+        if ($assessment === null) {
+            $this->assessments->queueGeneration($lesson);
+
+            return to_route('student.lessons.show', ['lesson' => $lesson->getKey()])
+                ->with('error', 'The check is still being prepared. Try again in a moment.');
+        }
+
         $attempt = $this->assessments->submit($student, $assessment, $data['answers']);
 
         return to_route('student.lessons.assessment.show', ['lesson' => $lesson->getKey()])
@@ -346,17 +372,32 @@ class CourseController extends Controller
                 $attempt->passed ? 'success' : 'error',
                 $attempt->passed
                     ? 'Passed. The next lesson is now open.'
-                    : 'Not quite yet. Review the feedback and try again.',
+                    : 'Not quite yet. Review the lesson and try again.',
             );
     }
 
     /** @return array<string, mixed> */
-    private function assessmentSummary(LessonAssessment $assessment, User $student): array
+    private function assessmentSummary(?LessonAssessment $assessment, User $student): array
     {
+        if ($assessment === null) {
+            return [
+                'available' => false,
+                'preparing' => true,
+                'passed' => false,
+                'attempted' => false,
+                'score' => null,
+                'total' => 0,
+                'percent' => null,
+                'pass_percent' => (int) config('study.assessment.pass_percent', 70),
+                'url' => null,
+            ];
+        }
+
         $attempt = $assessment->latestAttemptFor($student);
 
         return [
             'available' => true,
+            'preparing' => false,
             'passed' => $assessment->passedBy($student),
             'attempted' => $attempt !== null,
             'score' => $attempt?->score,
@@ -368,24 +409,62 @@ class CourseController extends Controller
     }
 
     /** @return array<string, mixed> */
+    private function preparingAssessment(Lesson $lesson): array
+    {
+        return [
+            'id' => 0,
+            'title' => $lesson->title.' check',
+            'preparing' => true,
+            'pass_percent' => (int) config('study.assessment.pass_percent', 70),
+            'questions' => [],
+            'attempt' => null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
     private function presentAssessment(LessonAssessment $assessment, ?AssessmentAttempt $attempt): array
     {
+        $answerKeyVisible = $attempt?->passed === true;
+        $feedback = $attempt !== null && is_array($attempt->feedback) ? $attempt->feedback : [];
+
         $questions = $assessment->questions
-            ->map(function ($question) use ($attempt): array {
+            ->map(function ($question) use ($attempt, $answerKeyVisible, $feedback): array {
                 $row = [
                     'id' => (int) $question->getKey(),
+                    'type' => $question->type->value,
                     'prompt' => $question->prompt,
-                    'options' => $question->options,
+                    'options' => $question->options ?? [],
                     'concept' => $question->concept,
                 ];
 
-                if ($attempt !== null) {
-                    $chosen = $attempt->answers[(string) $question->getKey()] ?? null;
+                if ($attempt === null) {
+                    return $row;
+                }
 
-                    $row['chosen_index'] = $chosen;
+                $key = (string) $question->getKey();
+                $chosen = ($attempt->answers ?? [])[$key] ?? null;
+
+                if ($question->isEssay()) {
+                    $row['chosen_text'] = is_string($chosen) ? $chosen : null;
+                } else {
+                    $row['chosen_index'] = is_numeric($chosen) ? (int) $chosen : null;
+                }
+
+                if (! $answerKeyVisible) {
+                    return $row;
+                }
+
+                $row['correct'] = $question->isEssay()
+                    ? (bool) ($feedback[$key]['correct'] ?? false)
+                    : (is_numeric($chosen) && (int) $chosen === (int) $question->correct_index);
+                $row['explanation'] = $question->explanation;
+
+                if ($question->isEssay()) {
+                    $row['model_answer'] = $question->model_answer;
+                    $row['key_points'] = $question->key_points ?? [];
+                    $row['feedback'] = $feedback[$key]['feedback'] ?? null;
+                } else {
                     $row['correct_index'] = (int) $question->correct_index;
-                    $row['correct'] = $chosen !== null && (int) $chosen === (int) $question->correct_index;
-                    $row['explanation'] = $question->explanation;
                 }
 
                 return $row;
@@ -396,6 +475,7 @@ class CourseController extends Controller
         return [
             'id' => (int) $assessment->getKey(),
             'title' => $assessment->title,
+            'preparing' => false,
             'pass_percent' => (int) $assessment->pass_percent,
             'questions' => $questions,
             'attempt' => $attempt === null ? null : [
@@ -403,6 +483,7 @@ class CourseController extends Controller
                 'total' => $attempt->total,
                 'percent' => $attempt->percent,
                 'passed' => $attempt->passed,
+                'answer_key_visible' => $answerKeyVisible,
                 'completed_at' => $attempt->completed_at?->toIso8601String(),
             ],
         ];

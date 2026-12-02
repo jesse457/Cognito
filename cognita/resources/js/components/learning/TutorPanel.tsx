@@ -30,7 +30,7 @@ interface Message {
     role: "student" | "tutor";
     text: string;
     source?: "ai" | "local";
-    context?: { weak: number; mastered: number };
+    context?: TutorAnswerView["context"];
 }
 
 interface StarterPrompt {
@@ -82,7 +82,7 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
         {
             id: 0,
             role: "tutor",
-            text: `Ask me anything about “${lessonTitle}”. I use your assessment history, so I will start from what you already know and point out what is worth reviewing.`,
+            text: `Ask me anything about “${lessonTitle}”. I use this lesson's material and your assessment history, so I will start from what you already know and point out what is worth reviewing.`,
             source: "local",
         },
     ]);
@@ -130,6 +130,14 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
             return;
         }
 
+        const history = messages
+            .filter((message) => message.id !== 0)
+            .slice(-8)
+            .map(({ role, text: messageText }) => ({
+                role,
+                text: messageText.slice(0, 2000),
+            }));
+
         setQuestion("");
         setPending(true);
         setStreamText("");
@@ -144,7 +152,7 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
         let notice: string | null = null;
 
         try {
-            await streamJson<TutorStreamEvent>(url, { question: text }, (event) => {
+            await streamJson<TutorStreamEvent>(url, { question: text, history }, (event) => {
                 if (event.type === "delta") {
                     answer += event.text;
                     setStreamText(answer);
@@ -178,7 +186,7 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
                           role: "tutor" as const,
                           text: answer,
                           source,
-                          context: context?.counts,
+                          context,
                       },
                   ]),
             ...(notice === null
@@ -320,14 +328,24 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
                                                 ? "Course AI"
                                                 : "Study note"}
                                         </span>
-                                        {context && context.weak > 0 ? (
+                                        {context && context.counts.weak > 0 ? (
                                             <span className="chip chip-warn">
-                                                {context.weak} to review
+                                                {context.counts.weak} to review
                                             </span>
                                         ) : null}
-                                        {context && context.mastered > 0 ? (
+                                        {context && context.counts.mastered > 0 ? (
                                             <span className="chip chip-live">
-                                                {context.mastered} mastered
+                                                {context.counts.mastered} mastered
+                                            </span>
+                                        ) : null}
+                                        {context && context.resources.length > 0 ? (
+                                            <span
+                                                className="chip"
+                                                title={context.resources.join(", ")}
+                                            >
+                                                <BookOpenText size={11} aria-hidden="true" />
+                                                {context.resources.length} source
+                                                {context.resources.length === 1 ? "" : "s"}
                                             </span>
                                         ) : null}
                                     </div>
