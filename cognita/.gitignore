@@ -1,5 +1,10 @@
 *.log
 .DS_Store
+/.agents
+/.claude
+/.mcp.json
+/AGENTS.md
+/opencode.json
 .env
 .env.backup
 .env.production
