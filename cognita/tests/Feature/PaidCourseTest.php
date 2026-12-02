@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Enums\LessonStatus;
 use App\Enums\LessonType;
+use App\Enums\PaymentStatus;
 use App\Models\Classroom;
 use App\Models\Course;
 use App\Models\CourseMaterial;
@@ -44,8 +45,8 @@ class PaidCourseTest extends TestCase
         $this->join($student, $classroom);
 
         $this->assertDatabaseHas('enrollments', [
-            'classroom_id' => $classroom->id,
-            'student_id' => $student->id,
+            'course_id' => $course->getKey(),
+            'student_id' => $student->getKey(),
             'payment_status' => 'unpaid',
             'amount_paid_cents' => 0,
         ]);
@@ -100,7 +101,7 @@ class PaidCourseTest extends TestCase
             ->assertRedirect();
 
         $enrollment = Enrollment::query()
-            ->where('classroom_id', $classroom->id)
+            ->where('course_id', $course->getKey())
             ->where('student_id', $student->id)
             ->firstOrFail();
 
@@ -133,13 +134,13 @@ class PaidCourseTest extends TestCase
         $this->openRoom($classroom);
 
         $this->actingAs($student)
-            ->post(route('student.payment.store', ['classroom' => $classroom->id]), [
+            ->post(route('student.payment.store', ['course' => $course]), [
                 'payment_reference' => 'BANK-4821',
             ])
             ->assertRedirect();
 
         $enrollment = Enrollment::query()
-            ->where('classroom_id', $classroom->id)
+            ->where('course_id', $course->getKey())
             ->where('student_id', $student->id)
             ->firstOrFail();
 
@@ -170,9 +171,11 @@ class PaidCourseTest extends TestCase
         $classroom = Classroom::factory()->forCourse($course)->create();
         $student = User::factory()->student()->create();
 
-        Enrollment::factory()->paid(4900)->create([
-            'classroom_id' => $classroom->id,
-            'student_id' => $student->id,
+        $this->membershipFor($student, $classroom);
+        $this->enrollFor($student, $classroom, [
+            'payment_status' => PaymentStatus::Paid,
+            'amount_paid_cents' => 4900,
+            'paid_at' => now(),
         ]);
 
         $this->openRoom($classroom);
@@ -189,7 +192,7 @@ class PaidCourseTest extends TestCase
             ->assertRedirect();
 
         $enrollment = Enrollment::query()
-            ->where('classroom_id', $classroom->id)
+            ->where('course_id', $course->getKey())
             ->where('student_id', $student->id)
             ->firstOrFail();
 
@@ -208,11 +211,8 @@ class PaidCourseTest extends TestCase
         $classroom = Classroom::factory()->forCourse($course)->create();
         $student = User::factory()->student()->create();
 
-        Enrollment::factory()->create([
-            'classroom_id' => $classroom->id,
-            'student_id' => $student->id,
-            'payment_status' => 'pending',
-        ]);
+        $this->membershipFor($student, $classroom);
+        $this->enrollFor($student, $classroom, ['payment_status' => PaymentStatus::Pending]);
 
         $otherInstructor = User::factory()->instructor()->create();
         $payload = ['payment_status' => 'paid'];
@@ -233,7 +233,7 @@ class PaidCourseTest extends TestCase
             ->assertForbidden();
 
         $enrollment = Enrollment::query()
-            ->where('classroom_id', $classroom->id)
+            ->where('course_id', $course->getKey())
             ->where('student_id', $student->id)
             ->firstOrFail();
 
@@ -250,7 +250,7 @@ class PaidCourseTest extends TestCase
         $this->openRoom($classroom);
 
         $this->assertDatabaseHas('enrollments', [
-            'classroom_id' => $classroom->id,
+            'course_id' => $course->getKey(),
             'student_id' => $student->id,
             'payment_status' => 'free',
         ]);
@@ -335,22 +335,24 @@ class PaidCourseTest extends TestCase
         $this->join($student, $classroom);
 
         $this->actingAs($student)
-            ->get(route('community.courses.show', ['course' => $course]))
+            ->get(route('student.courses.show', ['course' => $course]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('can_access', false)
-                ->where('access_reason', 'payment')
-                ->where('sections', [])
+                ->where('sections.0.title', 'Week 1')
+                ->where('sections.0.lessons.0.title', 'The first lesson')
+                ->where('sections.0.lessons.0.unlocked', false)
+                ->where('sections.0.lessons.0.url', null)
             );
 
         $this->actingAs($student)
-            ->get(route('community.lessons.show', ['lesson' => $lesson]))
+            ->get(route('student.lessons.show', ['lesson' => $lesson]))
             ->assertForbidden();
         $this->actingAs($student)
             ->get(route('course-materials.show', ['material' => $material]))
             ->assertForbidden();
 
-        $enrollment = $classroom->enrollmentFor($student);
+        $enrollment = $course->enrollmentFor($student);
         $this->actingAs($course->instructor()->firstOrFail())
             ->patch(route('instructor.classes.students.payment', [
                 'classroom' => $classroom,
@@ -360,15 +362,17 @@ class PaidCourseTest extends TestCase
         $this->assertTrue($enrollment->fresh()->isPaid());
 
         $this->actingAs($student)
-            ->get(route('community.courses.show', ['course' => $course]))
+            ->get(route('student.courses.show', ['course' => $course]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('can_access', true)
                 ->where('sections.0.lessons.0.title', 'The first lesson')
+                ->where('sections.0.lessons.0.unlocked', true)
+                ->where('sections.0.lessons.0.url', route('student.lessons.show', ['lesson' => $lesson]))
             );
 
         $this->actingAs($student)
-            ->get(route('community.lessons.show', ['lesson' => $lesson]))
+            ->get(route('student.lessons.show', ['lesson' => $lesson]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('lesson.content', 'Paid lesson content.')

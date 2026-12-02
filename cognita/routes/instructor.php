@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Instructor\AssignmentController;
 use App\Http\Controllers\Instructor\AttendanceController;
 use App\Http\Controllers\Instructor\AttendanceExportController;
 use App\Http\Controllers\Instructor\ClassroomController;
@@ -9,6 +10,7 @@ use App\Http\Controllers\Instructor\CourseController;
 use App\Http\Controllers\Instructor\CourseMaterialController;
 use App\Http\Controllers\Instructor\CurriculumController;
 use App\Http\Controllers\Instructor\DashboardController;
+use App\Http\Controllers\Instructor\LessonAssessmentController;
 use App\Http\Controllers\Instructor\MaterialController;
 use App\Http\Controllers\Instructor\PaymentController;
 use App\Http\Controllers\Instructor\PayoutController;
@@ -56,12 +58,37 @@ Route::patch('lessons/{lesson}', [CurriculumController::class, 'updateLesson'])
 Route::delete('lessons/{lesson}', [CurriculumController::class, 'destroyLesson'])
     ->whereNumber('lesson')
     ->name('lessons.destroy');
+Route::post('lessons/{lesson}/assessment', [LessonAssessmentController::class, 'store'])
+    ->whereNumber('lesson')
+    ->name('lessons.assessment.store');
 Route::post('courses/{course}/materials', [CourseMaterialController::class, 'store'])
     ->whereNumber('course')
     ->name('courses.materials.store');
 Route::delete('courses/{course}/materials/{material}', [CourseMaterialController::class, 'destroy'])
     ->whereNumber(['course', 'material'])
     ->name('courses.materials.destroy');
+
+// Assignments ---------------------------------------------------------------
+Route::get('assignments', [AssignmentController::class, 'index'])->name('assignments.index');
+Route::post('assignments', [AssignmentController::class, 'store'])->name('assignments.store');
+Route::get('assignments/{assignment}', [AssignmentController::class, 'show'])
+    ->whereNumber('assignment')
+    ->name('assignments.show');
+Route::get('assignments/{assignment}/brief', [AssignmentController::class, 'brief'])
+    ->whereNumber('assignment')
+    ->name('assignments.brief');
+Route::patch('assignments/{assignment}', [AssignmentController::class, 'update'])
+    ->whereNumber('assignment')
+    ->name('assignments.update');
+Route::delete('assignments/{assignment}', [AssignmentController::class, 'destroy'])
+    ->whereNumber('assignment')
+    ->name('assignments.destroy');
+Route::get('assignments/{assignment}/submissions/{submission}/file', [AssignmentController::class, 'file'])
+    ->whereNumber(['assignment', 'submission'])
+    ->name('assignments.submissions.file');
+Route::patch('assignments/{assignment}/submissions/{submission}', [AssignmentController::class, 'grade'])
+    ->whereNumber(['assignment', 'submission'])
+    ->name('assignments.submissions.grade');
 
 // Classes -------------------------------------------------------------------
 Route::get('classes', [ClassroomController::class, 'index'])->name('classes.index');

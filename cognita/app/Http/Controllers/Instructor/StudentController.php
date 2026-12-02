@@ -53,9 +53,9 @@ class StudentController extends Controller
 
         $students = User::query()
             ->where('role', UserRole::Student->value)
-            ->whereHas('enrollments', fn ($query) => $query->whereIn('classroom_id', $scopeIds))
+            ->whereHas('classroomMemberships', fn ($query) => $query->whereIn('classroom_id', $scopeIds))
             ->with([
-                'enrollments' => fn ($query) => $query->whereIn('classroom_id', $ids)->with('classroom:id,name'),
+                'classroomMemberships' => fn ($query) => $query->whereIn('classroom_id', $ids)->with('classroom:id,name'),
             ])
             ->when($term !== '', fn ($query) => $query->where(
                 fn ($search) => $search
@@ -93,9 +93,9 @@ class StudentController extends Controller
             'stats' => [
                 'students' => User::query()
                     ->where('role', UserRole::Student->value)
-                    ->whereHas('enrollments', fn ($query) => $query->whereIn('classroom_id', $ids))
+                    ->whereHas('classroomMemberships', fn ($query) => $query->whereIn('classroom_id', $ids))
                     ->count(),
-                'seats' => (int) $classrooms->sum('enrollments_count'),
+                'seats' => (int) $classrooms->sum('memberships_count'),
                 'in_call' => count($presentNow),
                 'active_week' => AttendanceRecord::query()
                     ->whereIn('classroom_id', $ids)
@@ -107,7 +107,7 @@ class StudentController extends Controller
                 ->map(static fn (Classroom $classroom): array => [
                     'id' => (int) $classroom->getKey(),
                     'name' => $classroom->name,
-                    'members' => (int) $classroom->enrollments_count,
+                    'members' => (int) $classroom->memberships_count,
                 ])
                 ->values()
                 ->all(),
@@ -123,12 +123,12 @@ class StudentController extends Controller
                         'name' => (string) $student->name,
                         'email' => (string) $student->email,
                         'initials' => $student->initials(),
-                        'classes' => $student->enrollments
-                            ->map(static fn ($enrollment): array => [
-                                'id' => (int) $enrollment->classroom_id,
-                                'name' => (string) $enrollment->classroom?->name,
+                        'classes' => $student->classroomMemberships
+                            ->map(static fn ($membership): array => [
+                                'id' => (int) $membership->classroom_id,
+                                'name' => (string) $membership->classroom?->name,
                                 'url' => route('instructor.classes.show', [
-                                    'classroom' => $enrollment->classroom_id,
+                                    'classroom' => $membership->classroom_id,
                                 ]),
                             ])
                             ->values()

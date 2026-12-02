@@ -35,11 +35,10 @@ class ProfileController extends Controller
                 'courses_teaching' => Course::query()->where('instructor_id', $user->getKey())->count(),
                 'courses_studying' => Enrollment::query()
                     ->where('student_id', $user->getKey())
-                    ->distinct('classroom_id')
-                    ->count('classroom_id'),
+                    ->count(),
                 'classes' => $user->isInstructor()
                     ? Classroom::query()->where('instructor_id', $user->getKey())->count()
-                    : Classroom::query()->whereHas('enrollments', fn ($query) => $query->where('student_id', $user->getKey()))->count(),
+                    : Classroom::query()->whereHas('memberships', fn ($query) => $query->where('student_id', $user->getKey()))->count(),
                 'posts' => Question::query()->where('user_id', $user->getKey())->count(),
             ],
         ]);

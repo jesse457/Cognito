@@ -28,9 +28,13 @@ return new class extends Migration
         $this->users();
         $this->courses();
         $this->curriculum();
+        $this->lessonAssessments();
         $this->courseMaterials();
         $this->classrooms();
-        $this->enrollments();
+        $this->courseEnrollments();
+        $this->classroomMemberships();
+        $this->studentWeaknesses();
+        $this->assignments();
         $this->classDocuments();
         $this->classBoards();
         $this->callSessions();
@@ -68,9 +72,16 @@ return new class extends Migration
         Schema::dropIfExists('call_sessions');
         Schema::dropIfExists('class_documents');
         Schema::dropIfExists('class_boards');
+        Schema::dropIfExists('assignment_submissions');
+        Schema::dropIfExists('assignments');
+        Schema::dropIfExists('student_weaknesses');
+        Schema::dropIfExists('classroom_memberships');
         Schema::dropIfExists('enrollments');
         Schema::dropIfExists('classrooms');
         Schema::dropIfExists('course_materials');
+        Schema::dropIfExists('assessment_attempts');
+        Schema::dropIfExists('assessment_questions');
+        Schema::dropIfExists('lesson_assessments');
         Schema::dropIfExists('lesson_progress');
         Schema::dropIfExists('lessons');
         Schema::dropIfExists('sections');
@@ -202,18 +213,42 @@ return new class extends Migration
         });
     }
 
-    /** A student's membership of one class. */
-    private function enrollments(): void
+    /**
+     * A student's place in a course.
+     *
+     * This is the access decision for the whole learning platform: no lesson
+     * opens without an active row here. A free course starts `free`; a paid
+     * course starts `unpaid` and only becomes `paid` when the instructor or
+     * Stripe confirms the money.
+     */
+    private function courseEnrollments(): void
     {
         Schema::create('enrollments', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('classroom_id')->constrained('classrooms')->cascadeOnDelete();
+            $table->foreignId('course_id')->constrained('courses')->cascadeOnDelete();
             $table->foreignId('student_id')->constrained('users')->cascadeOnDelete();
-            $table->timestamp('joined_at')->useCurrent();
+            $table->string('status', 16)->default('active')->index();
             $table->string('payment_status', 16)->default('free')->index();
             $table->unsignedInteger('amount_paid_cents')->default(0);
             $table->timestamp('paid_at')->nullable();
             $table->string('payment_reference')->nullable();
+            $table->timestamp('enrolled_at')->useCurrent();
+            $table->timestamp('completed_at')->nullable();
+            $table->timestamps();
+
+            $table->unique(['course_id', 'student_id']);
+            $table->index(['student_id', 'status']);
+        });
+    }
+
+    /** A student's membership of one class, for calls, boards and assignments. */
+    private function classroomMemberships(): void
+    {
+        Schema::create('classroom_memberships', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('classroom_id')->constrained('classrooms')->cascadeOnDelete();
+            $table->foreignId('student_id')->constrained('users')->cascadeOnDelete();
+            $table->timestamp('joined_at')->useCurrent();
             $table->timestamps();
 
             $table->unique(['classroom_id', 'student_id']);
@@ -221,19 +256,140 @@ return new class extends Migration
     }
 
     /**
+     * One assessment per lesson.
+     *
+     * The instructor can author it; when they do not, the AI writes it from the
+     * lesson body. `source` records who wrote the paper so the UI can say so.
+     */
+    private function lessonAssessments(): void
+    {
+        Schema::create('lesson_assessments', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('lesson_id')->unique()->constrained('lessons')->cascadeOnDelete();
+            $table->foreignId('course_id')->constrained('courses')->cascadeOnDelete();
+            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('title');
+            $table->string('type', 16)->default('quiz');
+            $table->string('source', 16)->default('ai');
+            $table->unsignedTinyInteger('pass_percent')->default(70);
+            $table->timestamps();
+
+            $table->index(['course_id', 'type']);
+        });
+
+        Schema::create('assessment_questions', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('lesson_assessment_id')->constrained('lesson_assessments')->cascadeOnDelete();
+            $table->unsignedInteger('position')->default(0);
+            $table->text('prompt');
+            $table->json('options');
+            $table->unsignedTinyInteger('correct_index');
+            $table->string('concept');
+            $table->text('explanation')->nullable();
+            $table->timestamps();
+
+            $table->index(['lesson_assessment_id', 'position']);
+        });
+
+        Schema::create('assessment_attempts', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('lesson_assessment_id')->constrained('lesson_assessments')->cascadeOnDelete();
+            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+            $table->unsignedSmallInteger('score')->default(0);
+            $table->unsignedSmallInteger('total')->default(0);
+            $table->unsignedTinyInteger('percent')->default(0);
+            $table->boolean('passed')->default(false)->index();
+            $table->json('answers')->nullable();
+            $table->timestamp('completed_at')->nullable();
+            $table->timestamps();
+
+            $table->index(['user_id', 'lesson_assessment_id']);
+        });
+    }
+
+    /**
+     * What each student still finds hard, one row per concept.
+     *
+     * Written by every assessment attempt and read by the tutor, so the AI
+     * adapts to the actual student rather than a generic course level.
+     */
+    private function studentWeaknesses(): void
+    {
+        Schema::create('student_weaknesses', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('course_id')->constrained('courses')->cascadeOnDelete();
+            $table->foreignId('lesson_id')->nullable()->constrained('lessons')->nullOnDelete();
+            $table->string('concept', 160);
+            $table->unsignedTinyInteger('mastery')->default(0);
+            $table->unsignedSmallInteger('attempts')->default(0);
+            $table->unsignedSmallInteger('correct')->default(0);
+            $table->timestamp('last_assessed_at')->nullable();
+            $table->timestamps();
+
+            $table->unique(['user_id', 'course_id', 'concept']);
+            $table->index(['user_id', 'course_id', 'mastery']);
+        });
+    }
+
+    /** Work an instructor sets for one class, with a due date and a score. */
+    private function assignments(): void
+    {
+        Schema::create('assignments', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('classroom_id')->constrained('classrooms')->cascadeOnDelete();
+            $table->foreignId('course_id')->nullable()->constrained('courses')->nullOnDelete();
+            $table->foreignId('lesson_id')->nullable()->constrained('lessons')->nullOnDelete();
+            $table->foreignId('created_by')->constrained('users')->cascadeOnDelete();
+            $table->string('title');
+            $table->text('description')->nullable();
+            $table->text('instructions')->nullable();
+            $table->string('file_path')->nullable();
+            $table->string('file_name')->nullable();
+            $table->string('mime_type')->nullable();
+            $table->unsignedBigInteger('size')->default(0);
+            $table->timestamp('due_at')->nullable();
+            $table->unsignedSmallInteger('max_points')->default(100);
+            $table->timestamps();
+
+            $table->index(['classroom_id', 'due_at']);
+        });
+
+        Schema::create('assignment_submissions', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('assignment_id')->constrained('assignments')->cascadeOnDelete();
+            $table->foreignId('student_id')->constrained('users')->cascadeOnDelete();
+            $table->text('body')->nullable();
+            $table->string('file_path')->nullable();
+            $table->string('file_name')->nullable();
+            $table->string('mime_type')->nullable();
+            $table->unsignedBigInteger('size')->default(0);
+            $table->string('status', 16)->default('submitted')->index();
+            $table->unsignedSmallInteger('grade')->nullable();
+            $table->text('feedback')->nullable();
+            $table->timestamp('submitted_at')->nullable();
+            $table->timestamp('graded_at')->nullable();
+            $table->foreignId('graded_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamps();
+
+            $table->unique(['assignment_id', 'student_id']);
+        });
+    }
+
+    /**
      * Money that actually moved.
      *
-     * An enrolment is the access decision; this table is the money trail. A
-     * successful collection unlocks the room. Card money goes straight to the
-     * instructor's Stripe account; Stripe pays their bank out on its schedule,
-     * so the platform never holds a withdrawable balance of its own.
+     * A course enrolment is the access decision; this table is the money
+     * trail. A successful collection unlocks the course. Card money goes
+     * straight to the instructor's Stripe account; Stripe pays their bank out
+     * on its schedule, so the platform never holds a withdrawable balance.
      */
     private function payments(): void
     {
         Schema::create('payment_transactions', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('enrollment_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('classroom_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('course_id')->constrained()->cascadeOnDelete();
             $table->foreignId('student_id')->constrained('users')->cascadeOnDelete();
             $table->foreignId('instructor_id')->constrained('users')->cascadeOnDelete();
             $table->string('reference')->nullable()->index();

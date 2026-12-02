@@ -6,7 +6,6 @@ namespace Tests\Feature;
 
 use App\Models\CallSession;
 use App\Models\Classroom;
-use App\Models\Enrollment;
 use App\Models\User;
 use App\Services\BoardSessions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,11 +24,7 @@ class LiveEditingTest extends TestCase
 
     private function membership(User $student, Classroom $classroom): void
     {
-        Enrollment::query()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'joined_at' => now(),
-        ]);
+        $this->membershipFor($student, $classroom);
     }
 
     public function test_students_can_follow_the_teachers_page(): void

@@ -113,7 +113,7 @@ export default function StudentClassroom({
                     <Link
                         href={
                             payment.required && !payment.can_access
-                                ? routes.student.payment(classroom.id)
+                                ? (payment.payment_page_url ?? classroom.call_url)
                                 : classroom.call_url
                         }
                         className={cn('btn', session_state === 'live' || session_state === 'waiting' ? 'btn-primary' : 'btn-outline')}

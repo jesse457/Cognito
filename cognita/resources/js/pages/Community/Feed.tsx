@@ -371,7 +371,7 @@ export default function Feed({ filters, stats, groups, posts, search }: FeedProp
                         <p className="mt-1 text-[12.5px] leading-relaxed text-ink-muted">
                             Browse free and paid courses, open their materials and follow your progress.
                         </p>
-                        <Link href={routes.community.courses} className="btn btn-outline btn-sm mt-3 w-full">
+                        <Link href={routes.student.courses} className="btn btn-outline btn-sm mt-3 w-full">
                             Course library
                         </Link>
                     </div>

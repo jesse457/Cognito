@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Classroom;
-use App\Models\Enrollment;
+use App\Models\ClassroomMembership;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -37,7 +37,7 @@ class JoinClassTest extends TestCase
             ->post('/join', ['key' => 'phy-101'])
             ->assertRedirect(route('call.show', ['classroom' => $classroom->id]));
 
-        $this->assertDatabaseHas('enrollments', [
+        $this->assertDatabaseHas('classroom_memberships', [
             'classroom_id' => $classroom->id,
             'student_id' => $student->id,
         ]);
@@ -51,7 +51,7 @@ class JoinClassTest extends TestCase
         $this->actingAs($student)->post('/join', ['key' => 'KEY123']);
         $this->actingAs($student)->post('/join', ['key' => 'KEY123']);
 
-        $this->assertSame(1, Enrollment::query()->count());
+        $this->assertSame(1, ClassroomMembership::query()->count());
     }
 
     public function test_an_unknown_key_is_rejected(): void
@@ -62,7 +62,7 @@ class JoinClassTest extends TestCase
             ->post('/join', ['key' => 'NOPE99'])
             ->assertSessionHasErrors('key');
 
-        $this->assertSame(0, Enrollment::query()->count());
+        $this->assertSame(0, ClassroomMembership::query()->count());
     }
 
     public function test_a_guest_key_is_remembered_until_they_sign_in(): void
@@ -81,7 +81,7 @@ class JoinClassTest extends TestCase
         $this->get('/dashboard')
             ->assertRedirect(route('call.show', ['classroom' => $classroom->id]));
 
-        $this->assertDatabaseHas('enrollments', [
+        $this->assertDatabaseHas('classroom_memberships', [
             'classroom_id' => $classroom->id,
             'student_id' => $student->id,
         ]);
@@ -106,7 +106,7 @@ class JoinClassTest extends TestCase
 
         $student = User::query()->where('email', 'new@cognita.test')->firstOrFail();
 
-        $this->assertDatabaseHas('enrollments', [
+        $this->assertDatabaseHas('classroom_memberships', [
             'classroom_id' => $classroom->id,
             'student_id' => $student->id,
         ]);

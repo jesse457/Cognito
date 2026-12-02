@@ -41,9 +41,10 @@ export default function CommunityShell({ children }: { children: ReactNode }) {
     }, [page.url]);
 
     const feedActive = path === routes.questions.index || path.startsWith('/questions/');
-    const coursesActive = path.startsWith('/community/courses') || path.startsWith('/community/lessons');
+    const coursesActive = path.startsWith('/student/courses') || path.startsWith('/student/lessons') || path.startsWith('/instructor/courses');
     const groupsActive = path.startsWith('/community/groups');
     const dashboardHref = user?.role === 'instructor' ? routes.instructor.dashboard : routes.student.home;
+    const coursesHref = user?.role === 'instructor' ? routes.instructor.courses : routes.student.courses;
 
     function search(event: FormEvent): void {
         event.preventDefault();
@@ -62,7 +63,7 @@ export default function CommunityShell({ children }: { children: ReactNode }) {
 
                     <nav className="ml-3 hidden items-center gap-1 md:flex" aria-label="Community">
                         {shellLink(routes.questions.index, feedActive, <><ChatsCircle size={15} className="mr-1.5" aria-hidden="true" />Feed</>)}
-                        {shellLink(routes.community.courses, coursesActive, <><Books size={15} className="mr-1.5" aria-hidden="true" />Courses</>)}
+                        {shellLink(coursesHref, coursesActive, <><Books size={15} className="mr-1.5" aria-hidden="true" />Courses</>)}
                         {shellLink(routes.community.groups.index, groupsActive, <><UsersThree size={15} className="mr-1.5" aria-hidden="true" />Groups</>)}
                     </nav>
 
@@ -98,7 +99,7 @@ export default function CommunityShell({ children }: { children: ReactNode }) {
 
                 <nav className="flex items-center gap-1 overflow-x-auto border-t border-line px-3 py-1.5 md:hidden" aria-label="Community sections">
                     {shellLink(routes.questions.index, feedActive, 'Feed')}
-                    {shellLink(routes.community.courses, coursesActive, 'Courses')}
+                    {shellLink(coursesHref, coursesActive, 'Courses')}
                     {shellLink(routes.community.groups.index, groupsActive, 'Groups')}
                     {user ? shellLink(dashboardHref, false, 'Dashboard') : null}
                     <form onSubmit={search} className="ml-auto min-w-[130px]" role="search">

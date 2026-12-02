@@ -17,6 +17,8 @@ interface StatProps {
     href?: string;
     /** Replaces the label colour, for a tile that means something special. */
     labelClassName?: string;
+    /** Optional share of a known total, shown as a hairline bar under the value. */
+    progress?: number;
 }
 
 /**
@@ -38,6 +40,7 @@ export default function Stat({
     tone = 'neutral',
     href,
     labelClassName,
+    progress,
 }: StatProps) {
     const tile = (
         <div className={cn('stat', href !== undefined && 'transition hover:bg-surface-sunken/60')}>
@@ -50,7 +53,23 @@ export default function Stat({
                 ) : null}
             </div>
 
-            <p className={cn('stat-value text-center', tone === 'live' && 'text-live')}>{value}</p>
+            <p className={cn('stat-value leading-none', tone === 'live' && 'text-live')}>{value}</p>
+
+            {progress === undefined ? null : (
+                <div
+                    className="mt-0.5 h-0.5 overflow-hidden rounded-full bg-surface-sunken"
+                    role="progressbar"
+                    aria-valuenow={Math.round(progress)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label={`${label} share`}
+                >
+                    <div
+                        className={cn('h-full rounded-full', tone === 'live' ? 'bg-live' : 'bg-brand')}
+                        style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
+                    />
+                </div>
+            )}
 
             {hint !== undefined ? <p className="meta leading-snug">{hint}</p> : null}
         </div>

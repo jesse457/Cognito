@@ -28,14 +28,14 @@ class RoleAccessTest extends TestCase
         $instructor = User::factory()->instructor()->create();
 
         $this->actingAs($instructor)->get('/admin')->assertForbidden();
-        $this->actingAs($instructor)->get('/my-classes')->assertForbidden();
+        $this->actingAs($instructor)->get('/student')->assertForbidden();
     }
 
     public function test_admins_cannot_reach_teaching_or_student_surfaces(): void
     {
         $admin = User::factory()->admin()->create();
 
-        $this->actingAs($admin)->get('/my-classes')->assertForbidden();
+        $this->actingAs($admin)->get('/student')->assertForbidden();
         $this->actingAs($admin)->get('/instructor')->assertForbidden();
         $this->actingAs($admin)->get('/admin')->assertOk();
     }

@@ -6,7 +6,6 @@ namespace Tests\Feature;
 
 use App\Models\CallSession;
 use App\Models\Classroom;
-use App\Models\Enrollment;
 use App\Models\User;
 use App\Support\MediaDisk;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -27,11 +26,7 @@ class SessionMaterialsTest extends TestCase
 
     private function member(User $student, Classroom $classroom): void
     {
-        Enrollment::query()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'joined_at' => now(),
-        ]);
+        $this->membershipFor($student, $classroom);
     }
 
     private function upload(User $instructor, Classroom $classroom, string $name = 'notes.pdf'): void
@@ -171,7 +166,7 @@ class SessionMaterialsTest extends TestCase
             ->assertOk();
 
         $this->actingAs($student)
-            ->get("/my-classes/classes/{$classroom->id}")
+            ->get("/student/classes/{$classroom->id}")
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Classroom')
@@ -184,7 +179,7 @@ class SessionMaterialsTest extends TestCase
             );
 
         $this->actingAs($student)
-            ->get('/my-classes')
+            ->get('/student')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('classrooms.0.next_session.materials.0.name', 'notes.pdf')

@@ -1,0 +1,237 @@
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { ArrowLeft, CheckCircle, DownloadSimple, Trash } from '@phosphor-icons/react';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import type { ConfirmRequest } from '@/components/ui/ConfirmDialog';
+import { Field, TextArea, TextInput } from '@/components/ui/Field';
+import { cn, formatMoment } from '@/lib/utils';
+import { routes } from '@/lib/routes';
+import { useState } from 'react';
+import type { AssignmentDetailView, AssignmentSubmissionView } from '@/types';
+
+interface AssignmentProps {
+    assignment: AssignmentDetailView;
+    submissions: AssignmentSubmissionView[];
+    update_url: string;
+}
+
+function SubmissionCard({ assignment, submission }: { assignment: AssignmentDetailView; submission: AssignmentSubmissionView }) {
+    const form = useForm({ grade: submission.grade?.toString() ?? '', feedback: submission.feedback ?? '' });
+
+    function grade(): void {
+        if (submission.grade_url) {
+            form.patch(submission.grade_url, { preserveScroll: true });
+        }
+    }
+
+    return (
+        <li className="card overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+                <div>
+                    <p className="text-[13.5px] font-semibold">{submission.student ?? 'Student'}</p>
+                    <p className="meta mt-0.5">{submission.email}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className={cn('chip', submission.status === 'graded' ? 'chip-live' : 'chip-brand')}>
+                        {submission.status === 'graded' ? (
+                            <CheckCircle size={12} weight="fill" aria-hidden="true" />
+                        ) : null}
+                        {submission.status === 'graded' ? `Graded · ${submission.grade}/${assignment.max_points}` : 'Submitted'}
+                    </span>
+                    <span className="meta">{submission.submitted_at ? formatMoment(submission.submitted_at) : ''}</span>
+                </div>
+            </div>
+
+            <div className="flex flex-col gap-3 px-4 py-3">
+                {submission.body ? (
+                    <div>
+                        <p className="eyebrow">Answer</p>
+                        <p className="mt-1 max-w-[75ch] text-[12.5px] leading-relaxed whitespace-pre-wrap text-ink">
+                            {submission.body}
+                        </p>
+                    </div>
+                ) : null}
+                {submission.file_url ? (
+                    <a href={submission.file_url} className="btn btn-outline btn-sm w-fit">
+                        <DownloadSimple size={14} aria-hidden="true" />
+                        {submission.file_name ?? 'Download file'}
+                    </a>
+                ) : null}
+            </div>
+
+            <form
+                onSubmit={(event) => { event.preventDefault(); grade(); }}
+                className="flex flex-col gap-3 border-t border-line bg-surface-sunken/40 px-4 py-3"
+            >
+                <div className="grid gap-3 sm:grid-cols-[140px_minmax(0,1fr)]">
+                    <Field label={`Grade / ${assignment.max_points}`} error={form.errors.grade}>
+                        {(id) => (
+                            <TextInput
+                                id={id}
+                                type="number"
+                                min={0}
+                                max={assignment.max_points}
+                                value={form.data.grade}
+                                onChange={(event) => form.setData('grade', event.target.value)}
+                            />
+                        )}
+                    </Field>
+                    <Field label="Feedback" error={form.errors.feedback}>
+                        {(id) => (
+                            <TextArea
+                                id={id}
+                                rows={2}
+                                value={form.data.feedback}
+                                onChange={(event) => form.setData('feedback', event.target.value)}
+                                placeholder="What went well, and what to improve…"
+                            />
+                        )}
+                    </Field>
+                </div>
+                <button type="submit" disabled={form.processing} className="btn btn-primary btn-sm w-fit">
+                    {submission.status === 'graded' ? 'Update grade' : 'Save grade'}
+                </button>
+            </form>
+        </li>
+    );
+}
+
+export default function InstructorAssignment({ assignment, submissions, update_url: updateUrl }: AssignmentProps) {
+    const form = useForm<{
+        title: string;
+        description: string;
+        instructions: string;
+        due_at: string;
+        max_points: string;
+        file: File | null;
+    }>({
+        title: assignment.title,
+        description: assignment.description ?? '',
+        instructions: assignment.instructions ?? '',
+        due_at: assignment.due_at?.slice(0, 16) ?? '',
+        max_points: assignment.max_points.toString(),
+        file: null,
+    });
+    const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+
+    function update(): void {
+        form.patch(updateUrl, { forceFormData: true, preserveScroll: true });
+    }
+
+    return (
+        <>
+            <Head title={assignment.title} />
+
+            <nav className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
+                <Link href={routes.instructor.assignments} className="hover:text-ink">Assignments</Link>
+                <span aria-hidden="true">/</span>
+                <span className="text-ink">{assignment.title}</span>
+            </nav>
+
+            <header className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0">
+                    <p className="eyebrow">{assignment.classroom ?? 'Class'} · {assignment.course ?? 'Course'}</p>
+                    <h1 className="page-title mt-1.5">{assignment.title}</h1>
+                    <p className="page-sub max-w-[70ch]">
+                        {assignment.description ?? 'Review and grade the work handed in by your students.'}
+                    </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    <span className="chip chip-brand">{submissions.length} submissions</span>
+                    {assignment.file_url ? (
+                        <a href={assignment.file_url} className="btn btn-outline btn-sm">
+                            <DownloadSimple size={14} aria-hidden="true" />
+                            {assignment.file_name ?? 'Brief'}
+                        </a>
+                    ) : null}
+                    {assignment.due_at ? <span className="chip chip-neutral">Due {formatMoment(assignment.due_at)}</span> : null}
+                    <button
+                        type="button"
+                        className="btn btn-outline btn-sm text-danger"
+                        onClick={() => setConfirm({
+                            title: `Delete “${assignment.title}”?`,
+                            description: 'The assignment and its submissions will be removed.',
+                            confirmLabel: 'Delete assignment',
+                            tone: 'danger',
+                            onConfirm: () => router.delete(routes.instructor.assignment(assignment.id)),
+                        })}
+                    >
+                        <Trash size={14} aria-hidden="true" />
+                        Delete
+                    </button>
+                </div>
+            </header>
+
+            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+                <section className="flex flex-col gap-4" aria-labelledby="submissions-heading">
+                    <h2 id="submissions-heading" className="section-title">Submissions</h2>
+                    {submissions.length === 0 ? (
+                        <div className="card p-4 text-[13px] text-ink-muted">No one has submitted yet.</div>
+                    ) : (
+                        <ul className="flex flex-col gap-3">
+                            {submissions.map((submission) => (
+                                <SubmissionCard key={submission.id} assignment={assignment} submission={submission} />
+                            ))}
+                        </ul>
+                    )}
+                </section>
+
+                <aside className="card p-4">
+                    <h2 className="section-title">Edit assignment</h2>
+                    <form onSubmit={(event) => { event.preventDefault(); update(); }} className="mt-4 flex flex-col gap-3">
+                        <Field label="Title" error={form.errors.title}>
+                            {(id) => (
+                                <TextInput id={id} value={form.data.title} onChange={(event) => form.setData('title', event.target.value)} />
+                            )}
+                        </Field>
+                        <Field label="Description" error={form.errors.description}>
+                            {(id) => (
+                                <TextArea id={id} rows={3} value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} />
+                            )}
+                        </Field>
+                        <Field label="Instructions" error={form.errors.instructions}>
+                            {(id) => (
+                                <TextArea id={id} rows={4} value={form.data.instructions} onChange={(event) => form.setData('instructions', event.target.value)} />
+                            )}
+                        </Field>
+                        <div className="grid grid-cols-2 gap-3">
+                            <Field label="Due date" error={form.errors.due_at}>
+                                {(id) => (
+                                    <TextInput id={id} type="datetime-local" value={form.data.due_at} onChange={(event) => form.setData('due_at', event.target.value)} />
+                                )}
+                            </Field>
+                            <Field label="Max points" error={form.errors.max_points}>
+                                {(id) => (
+                                    <TextInput id={id} type="number" min={1} value={form.data.max_points} onChange={(event) => form.setData('max_points', event.target.value)} />
+                                )}
+                            </Field>
+                        </div>
+                        <Field
+                            label={assignment.file_name ? 'Replace brief' : 'Brief (optional)'}
+                            error={form.errors.file}
+                            hint="Up to 10 MB. Students can download it with the assignment."
+                        >
+                            {(id) => (
+                                <input
+                                    key={form.data.file ? 'picked' : 'empty'}
+                                    id={id}
+                                    type="file"
+                                    className="input"
+                                    onChange={(event) => form.setData('file', event.target.files?.[0] ?? null)}
+                                />
+                            )}
+                        </Field>
+                        <button type="submit" disabled={form.processing} className="btn btn-primary w-full justify-center">
+                            Save changes
+                        </button>
+                    </form>
+                    <Link href={routes.instructor.assignments} className="btn btn-quiet mt-4 w-full justify-start">
+                        <ArrowLeft size={15} aria-hidden="true" />
+                        All assignments
+                    </Link>
+                </aside>
+            </div>
+
+            <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
+        </>
+    );
+}

@@ -1,0 +1,274 @@
+import { CheckCircle, ClipboardText, DownloadSimple, Plus, X } from '@phosphor-icons/react';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { postForm } from '@/lib/http';
+import { routes } from '@/lib/routes';
+import { cn, formatMoment, pluralize } from '@/lib/utils';
+import type { ClassAssignmentView } from '@/types';
+
+interface AssignmentsPanelProps {
+    open: boolean;
+    classroomId: number;
+    assignments: ClassAssignmentView[];
+    onClose: () => void;
+    onCreated: (assignment: ClassAssignmentView) => void;
+}
+
+const EMPTY_FORM = {
+    title: '',
+    description: '',
+    instructions: '',
+    due_at: '',
+    max_points: '20',
+    file: null as File | null,
+};
+
+/** Set work without leaving the call; students see it immediately. */
+export default function AssignmentsPanel({
+    open,
+    classroomId,
+    assignments,
+    onClose,
+    onCreated,
+}: AssignmentsPanelProps) {
+    const [form, setForm] = useState(EMPTY_FORM);
+    const [composerOpen, setComposerOpen] = useState(assignments.length === 0);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    if (!open) {
+        return null;
+    }
+
+    function reset(): void {
+        setForm(EMPTY_FORM);
+        setError(null);
+    }
+
+    async function submit(event: FormEvent): Promise<void> {
+        event.preventDefault();
+
+        if (form.title.trim() === '') {
+            setError('Add a title first.');
+
+            return;
+        }
+
+        const body = new FormData();
+        body.append('classroom_id', String(classroomId));
+        body.append('title', form.title.trim());
+        body.append('description', form.description);
+        body.append('instructions', form.instructions);
+        body.append('due_at', form.due_at);
+        body.append('max_points', form.max_points);
+
+        if (form.file !== null) {
+            body.append('file', form.file);
+        }
+
+        setBusy(true);
+        setError(null);
+
+        try {
+            const assignment = await postForm<ClassAssignmentView>(routes.instructor.assignments, body);
+
+            onCreated(assignment);
+            reset();
+            setComposerOpen(false);
+        } catch (caught) {
+            setError(caught instanceof Error ? caught.message : 'The assignment could not be created.');
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return (
+        <aside className="call-panel panel-in" aria-label="Assignments">
+            <div className="flex items-center justify-between border-b border-stage-line px-3 py-2.5">
+                <p className="flex items-center gap-1.5 text-[12px] font-semibold text-stage-ink">
+                    <ClipboardText size={14} aria-hidden="true" />
+                    Assignments
+                    <span className="font-normal text-stage-ink/45">
+                        {assignments.length === 0 ? 'none yet' : pluralize(assignments.length, 'assignment')}
+                    </span>
+                </p>
+                <button
+                    type="button"
+                    onClick={onClose}
+                    className="call-control h-7 min-w-7 px-1"
+                    aria-label="Close assignments"
+                >
+                    <X size={14} aria-hidden="true" />
+                </button>
+            </div>
+
+            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
+                {assignments.length === 0 ? (
+                    <p className="px-1 py-4 text-center text-[12px] leading-relaxed text-stage-ink/40">
+                        No work set yet. Create the first assignment below; students see it in their dashboard.
+                    </p>
+                ) : (
+                    <ul className="flex flex-col gap-2">
+                        {assignments.map((assignment) => (
+                            <li key={assignment.id} className="rounded-xl border border-stage-ink/10 bg-stage-ink/5 p-2.5">
+                                <div className="flex items-start gap-2">
+                                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-stage-ink/10 text-stage-ink/60">
+                                        <ClipboardText size={14} aria-hidden="true" />
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate text-[12px] font-semibold text-stage-ink">
+                                            {assignment.title}
+                                        </p>
+                                        <p className="mt-0.5 text-[10.5px] text-stage-ink/45">
+                                            {[
+                                                assignment.due_at
+                                                    ? `Due ${formatMoment(assignment.due_at)}`
+                                                    : 'No due date',
+                                                `${assignment.graded_count}/${assignment.submissions_count} graded`,
+                                            ].join(' · ')}
+                                        </p>
+                                    </div>
+                                    <span
+                                        className={cn(
+                                            'chip shrink-0',
+                                            assignment.overdue ? 'chip-danger' : 'chip-neutral',
+                                        )}
+                                    >
+                                        {assignment.overdue ? 'Overdue' : `${assignment.max_points} pts`}
+                                    </span>
+                                </div>
+                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                    {assignment.file_url ? (
+                                        <a href={assignment.file_url} className="call-control h-7 px-2 text-[10.5px]">
+                                            <DownloadSimple size={12} aria-hidden="true" />
+                                            Brief
+                                        </a>
+                                    ) : null}
+                                    <a href={assignment.url} className="call-control h-7 px-2 text-[10.5px]">
+                                        Review
+                                    </a>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+
+                {composerOpen ? (
+                    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-2.5 rounded-xl border border-stage-ink/10 p-2.5">
+                        <p className="flex items-center gap-1.5 text-[11px] font-semibold text-stage-ink">
+                            <Plus size={13} aria-hidden="true" />
+                            Set an assignment
+                        </p>
+
+                        <label className="flex flex-col gap-1">
+                            <span className="text-[10px] font-medium text-stage-ink/45">Title</span>
+                            <input
+                                value={form.title}
+                                onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
+                                placeholder="Momentum problem set"
+                                className="rounded-lg border border-stage-ink/15 bg-stage-ink/5 px-2.5 py-1.5 text-[12px] text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none"
+                            />
+                        </label>
+
+                        <label className="flex flex-col gap-1">
+                            <span className="text-[10px] font-medium text-stage-ink/45">Description</span>
+                            <textarea
+                                value={form.description}
+                                onChange={(event) =>
+                                    setForm((current) => ({ ...current, description: event.target.value }))
+                                }
+                                rows={2}
+                                placeholder="What students need to hand in."
+                                className="resize-none rounded-lg border border-stage-ink/15 bg-stage-ink/5 px-2.5 py-1.5 text-[12px] text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none"
+                            />
+                        </label>
+
+                        <label className="flex flex-col gap-1">
+                            <span className="text-[10px] font-medium text-stage-ink/45">Instructions</span>
+                            <textarea
+                                value={form.instructions}
+                                onChange={(event) =>
+                                    setForm((current) => ({ ...current, instructions: event.target.value }))
+                                }
+                                rows={3}
+                                placeholder="Questions and how the work will be marked."
+                                className="resize-none rounded-lg border border-stage-ink/15 bg-stage-ink/5 px-2.5 py-1.5 text-[12px] text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none"
+                            />
+                        </label>
+
+                        <div className="grid grid-cols-2 gap-2">
+                            <label className="flex flex-col gap-1">
+                                <span className="text-[10px] font-medium text-stage-ink/45">Due</span>
+                                <input
+                                    type="datetime-local"
+                                    value={form.due_at}
+                                    onChange={(event) =>
+                                        setForm((current) => ({ ...current, due_at: event.target.value }))
+                                    }
+                                    className="rounded-lg border border-stage-ink/15 bg-stage-ink/5 px-2.5 py-1.5 text-[11px] text-stage-ink focus:border-stage-ink/40 focus:outline-none"
+                                />
+                            </label>
+                            <label className="flex flex-col gap-1">
+                                <span className="text-[10px] font-medium text-stage-ink/45">Max points</span>
+                                <input
+                                    type="number"
+                                    min={1}
+                                    max={1000}
+                                    value={form.max_points}
+                                    onChange={(event) =>
+                                        setForm((current) => ({ ...current, max_points: event.target.value }))
+                                    }
+                                    className="rounded-lg border border-stage-ink/15 bg-stage-ink/5 px-2.5 py-1.5 text-[12px] text-stage-ink focus:border-stage-ink/40 focus:outline-none"
+                                />
+                            </label>
+                        </div>
+
+                        <label className="flex flex-col gap-1">
+                            <span className="text-[10px] font-medium text-stage-ink/45">Brief (optional)</span>
+                            <input
+                                key={form.file ? 'picked' : 'empty'}
+                                type="file"
+                                onChange={(event) =>
+                                    setForm((current) => ({ ...current, file: event.target.files?.[0] ?? null }))
+                                }
+                                className="text-[10.5px] text-stage-ink/60 file:mr-2 file:rounded-full file:border-0 file:bg-stage-ink/10 file:px-2 file:py-1 file:text-[10.5px] file:text-stage-ink/70"
+                            />
+                        </label>
+
+                        {error !== null ? <p className="text-[11px] leading-relaxed text-stage-warn">{error}</p> : null}
+
+                        <div className="flex gap-2">
+                            <button
+                                type="submit"
+                                disabled={busy}
+                                className="call-control call-control-on h-8 flex-1 justify-center px-3 text-[11px]"
+                            >
+                                <CheckCircle size={13} aria-hidden="true" />
+                                {busy ? 'Creating' : 'Create assignment'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    reset();
+                                    setComposerOpen(false);
+                                }}
+                                className="call-control h-8 px-3 text-[11px]"
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </form>
+                ) : (
+                    <button
+                        type="button"
+                        onClick={() => setComposerOpen(true)}
+                        className="call-control h-9 justify-center text-[11.5px]"
+                    >
+                        <Plus size={14} aria-hidden="true" />
+                        New assignment
+                    </button>
+                )}
+            </div>
+        </aside>
+    );
+}

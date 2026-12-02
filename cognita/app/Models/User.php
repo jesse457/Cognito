@@ -65,10 +65,16 @@ class User extends Authenticatable implements Wallet
         return $this->hasMany(Classroom::class, 'instructor_id');
     }
 
-    /** @return HasMany<Enrollment, $this> */
+    /** Courses this student is enrolled in. @return HasMany<Enrollment, $this> */
     public function enrollments(): HasMany
     {
         return $this->hasMany(Enrollment::class, 'student_id');
+    }
+
+    /** Classes this student joined with a key. @return HasMany<ClassroomMembership, $this> */
+    public function classroomMemberships(): HasMany
+    {
+        return $this->hasMany(ClassroomMembership::class, 'student_id');
     }
 
     /** @return HasMany<AttendanceRecord, $this> */
@@ -98,7 +104,7 @@ class User extends Authenticatable implements Wallet
     /** Classes this student joined with a key. @return BelongsToMany<Classroom, $this> */
     public function joinedClassrooms(): BelongsToMany
     {
-        return $this->belongsToMany(Classroom::class, 'enrollments', 'student_id', 'classroom_id')
+        return $this->belongsToMany(Classroom::class, 'classroom_memberships', 'student_id', 'classroom_id')
             ->withPivot('joined_at')
             ->withTimestamps();
     }
@@ -121,16 +127,22 @@ class User extends Authenticatable implements Wallet
         return $this->belongsToMany(Group::class, 'group_members')->withPivot('joined_at')->withTimestamps();
     }
 
-    /** What this student knows across their course concepts. @return HasMany<StudentKnowledgeState, $this> */
-    public function knowledgeStates(): HasMany
+    /** Concepts this student still finds difficult. @return HasMany<StudentWeakness, $this> */
+    public function weaknesses(): HasMany
     {
-        return $this->hasMany(StudentKnowledgeState::class);
+        return $this->hasMany(StudentWeakness::class);
     }
 
-    /** Final course assessments this student has taken. @return HasMany<CourseAssessment, $this> */
-    public function courseAssessments(): HasMany
+    /** Lesson assessments this student has attempted. @return HasMany<AssessmentAttempt, $this> */
+    public function assessmentAttempts(): HasMany
     {
-        return $this->hasMany(CourseAssessment::class);
+        return $this->hasMany(AssessmentAttempt::class);
+    }
+
+    /** Assignments this student has submitted. @return HasMany<AssignmentSubmission, $this> */
+    public function assignmentSubmissions(): HasMany
+    {
+        return $this->hasMany(AssignmentSubmission::class, 'student_id');
     }
 
     // ---------------------------------------------------------------------

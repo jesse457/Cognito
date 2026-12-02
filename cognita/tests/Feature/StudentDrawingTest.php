@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Classroom;
-use App\Models\Enrollment;
+use App\Models\ClassroomMembership;
 use App\Models\User;
 use App\Services\BoardSessions;
 use App\Services\DrawPermissions;
@@ -17,13 +17,9 @@ class StudentDrawingTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function member(User $student, Classroom $classroom): Enrollment
+    private function member(User $student, Classroom $classroom): ClassroomMembership
     {
-        return Enrollment::query()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'joined_at' => now(),
-        ]);
+        return $this->membershipFor($student, $classroom);
     }
 
     public function test_the_instructor_can_select_which_students_may_draw(): void

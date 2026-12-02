@@ -23,10 +23,11 @@ use Illuminate\Support\Facades\Route;
 | Web routes
 |--------------------------------------------------------------------------
 |
-| Three surfaces, one router:
-|   /admin/*       administrators only
-|   /instructor/*  instructors only
-|   /my-classes    students only (their class key is the door)
+| Four surfaces, one router:
+|   /admin/*       administrators manage accounts and review content
+|   /instructor/*  instructors run courses, classes and payouts
+|   /student/*     students study courses and join classes with a key
+|   /community/    feed, course library and learner-made groups
 |
 | The live call and its shared board are open to the instructor and to the
 | students of a class, so they live here rather than inside one surface.
@@ -189,9 +190,19 @@ Route::middleware('auth')->group(function (): void {
         ->name('board.document');
 });
 
+// --- Old bookmarks keep working; the role prefixes are the canonical URLs ---
+foreach (['my-classes' => 'student', 'learn' => 'student', 'teach' => 'instructor'] as $old => $new) {
+    Route::get($old.'/{path?}', function (?string $path = null) use ($new) {
+        $suffix = $path === null || $path === '' ? '' : '/'.$path;
+        $query = request()->getQueryString();
+
+        return redirect('/'.$new.$suffix.($query === null ? '' : '?'.$query), 301);
+    })->where('path', '.*')->name('legacy.'.$old);
+}
+
 // --- Role surfaces ----------------------------------------------------------
 Route::middleware(['auth', 'role:student'])
-    ->prefix('my-classes')
+    ->prefix('student')
     ->name('student.')
     ->group(base_path('routes/student.php'));
 

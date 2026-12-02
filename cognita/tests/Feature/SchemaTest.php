@@ -19,14 +19,12 @@ class SchemaTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_the_schema_has_only_the_base_and_repair_migrations(): void
+    public function test_the_schema_is_written_by_one_product_migration(): void
     {
         $files = glob(database_path('migrations/*.php'));
 
         $this->assertSame([
             '0001_01_01_000000_create_cognita_schema.php',
-            '2026_11_25_000000_repair_legacy_payment_schema.php',
-            '2026_11_30_000000_create_knowledge_graph_and_assessments.php',
         ], array_map('basename', $files));
     }
 
@@ -37,6 +35,13 @@ class SchemaTest extends TestCase
         $this->assertFalse(Schema::hasColumn('call_sessions', 'strokes'));
         $this->assertFalse(Schema::hasColumn('class_boards', 'students_can_annotate'));
         $this->assertFalse(Schema::hasColumn('enrollments', 'can_draw'));
+
+        // Enrollment is a course decision; class membership is a separate row.
+        $this->assertFalse(Schema::hasColumn('enrollments', 'classroom_id'));
+        $this->assertFalse(Schema::hasColumn('payment_transactions', 'classroom_id'));
+        $this->assertTrue(Schema::hasColumn('payment_transactions', 'course_id'));
+        $this->assertFalse(Schema::hasTable('knowledge_nodes'));
+        $this->assertFalse(Schema::hasTable('course_assessments'));
 
         // The PDF lives in the class library; the board only points at it.
         $this->assertFalse(Schema::hasColumn('class_boards', 'document_path'));
@@ -100,11 +105,13 @@ class SchemaTest extends TestCase
             'post_media',
             'post_embeddings',
             'moderation_flags',
-            'knowledge_nodes',
-            'knowledge_edges',
-            'student_knowledge_states',
-            'course_assessments',
-            'course_assessment_answers',
+            'classroom_memberships',
+            'lesson_assessments',
+            'assessment_questions',
+            'assessment_attempts',
+            'student_weaknesses',
+            'assignments',
+            'assignment_submissions',
         ] as $table) {
             $this->assertTrue(Schema::hasTable($table), "The table `{$table}` is missing.");
         }

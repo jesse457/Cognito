@@ -7,23 +7,25 @@ namespace App\Services;
 use App\Ai\Agents\StudentTutorAgent;
 use App\Models\Course;
 use App\Models\Lesson;
+use App\Models\StudentWeakness;
 use App\Models\User;
 use App\Support\LessonText;
+use Generator;
 use Illuminate\Support\Str;
+use Laravel\Ai\Streaming\Events\Error as StreamError;
+use Laravel\Ai\Streaming\Events\TextDelta;
 use Throwable;
 
 /**
- * Answers a student's question with their own knowledge graph in the prompt.
+ * Answers a student's question with their own weakness history in the prompt.
  *
- * The graph decides what the student already knows, what is fragile and which
- * lesson is in front of them. When no AI provider is configured the same
- * context is turned into a grounded local study note, so the tutor never
- * becomes a dead button.
+ * The weakness rows say which concepts the student has missed before; the
+ * current lesson says what they are looking at now. When no AI provider is
+ * configured the same context becomes a grounded local study note.
  */
 class StudyAssistant
 {
     public function __construct(
-        private KnowledgeGraph $graph,
         private LearningAi $ai,
     ) {}
 
@@ -36,7 +38,7 @@ class StudyAssistant
      */
     public function answer(User $student, Course $course, ?Lesson $lesson, string $question): array
     {
-        $context = $this->graph->contextFor($student, $course, $lesson, $question);
+        $context = $this->contextFor($student, $course, $lesson);
         $answer = null;
         $source = 'local';
 
@@ -45,7 +47,7 @@ class StudyAssistant
                 $response = (new StudentTutorAgent(
                     studentName: $student->name,
                     courseTitle: $course->title,
-                    graphContext: $this->formatContext($context),
+                    learningContext: $this->formatContext($context),
                 ))->prompt(
                     $question,
                     provider: $this->ai->provider(),
@@ -69,12 +71,135 @@ class StudyAssistant
         return [
             'answer' => $answer,
             'source' => $source,
-            'context' => [
-                'counts' => $context['counts'],
-                'current' => $context['lesson'],
-                'weak' => array_slice($context['weak'], 0, 3),
-                'mastered' => array_slice($context['mastered'], 0, 3),
-                'relevant' => array_slice($context['relevant'], 0, 4),
+            'context' => $this->viewContext($context),
+        ];
+    }
+
+    /**
+     * Stream the tutor's answer as compact events for the browser.
+     *
+     * Each event is one of: start, delta, notice, done. If the provider fails
+     * before producing text, the same grounded local answer is streamed instead.
+     *
+     * @return Generator<int, array<string, mixed>>
+     */
+    public function streamAnswer(User $student, Course $course, ?Lesson $lesson, string $question): Generator
+    {
+        $context = $this->contextFor($student, $course, $lesson);
+        $answer = '';
+        $source = 'local';
+        $notice = null;
+
+        yield ['type' => 'start'];
+
+        if ($this->ai->enabled()) {
+            try {
+                $stream = (new StudentTutorAgent(
+                    studentName: $student->name,
+                    courseTitle: $course->title,
+                    learningContext: $this->formatContext($context),
+                ))->stream(
+                    $question,
+                    provider: $this->ai->provider(),
+                    model: $this->ai->model(),
+                    timeout: $this->ai->timeout(),
+                );
+
+                foreach ($stream as $event) {
+                    if ($event instanceof TextDelta) {
+                        $answer .= $event->delta;
+                        $source = 'ai';
+
+                        yield ['type' => 'delta', 'text' => $event->delta];
+                    } elseif ($event instanceof StreamError) {
+                        $notice = $event->message;
+                    }
+                }
+            } catch (Throwable $exception) {
+                report($exception);
+
+                if ($answer !== '') {
+                    $notice = 'The answer was interrupted before it finished.';
+                }
+            }
+        }
+
+        if ($answer === '') {
+            $source = 'local';
+            $answer = $this->fallbackAnswer($context, $question);
+
+            foreach (str_split($answer, 160) as $chunk) {
+                yield ['type' => 'delta', 'text' => $chunk];
+            }
+        }
+
+        if ($notice !== null) {
+            yield ['type' => 'notice', 'message' => $notice];
+        }
+
+        yield [
+            'type' => 'done',
+            'source' => $source,
+            'context' => $this->viewContext($context),
+        ];
+    }
+
+    /** @param array<string, mixed> $context */
+    private function viewContext(array $context): array
+    {
+        return [
+            'counts' => $context['counts'],
+            'current' => $context['lesson'],
+            'weak' => array_slice($context['weak'], 0, 3),
+            'mastered' => array_slice($context['mastered'], 0, 3),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function contextFor(User $student, Course $course, ?Lesson $lesson): array
+    {
+        $rows = StudentWeakness::query()
+            ->where('user_id', $student->getKey())
+            ->where('course_id', $course->getKey())
+            ->orderBy('mastery')
+            ->orderByDesc('last_assessed_at')
+            ->limit(12)
+            ->get();
+
+        $weak = $rows
+            ->where('mastery', '<', 70)
+            ->map(fn (StudentWeakness $row): array => [
+                'concept' => $row->concept,
+                'mastery' => (int) $row->mastery,
+                'lesson_id' => $row->lesson_id,
+                'status_label' => 'Needs review',
+            ])
+            ->values()
+            ->all();
+
+        $mastered = $rows
+            ->where('mastery', '>=', 70)
+            ->map(fn (StudentWeakness $row): array => [
+                'concept' => $row->concept,
+                'mastery' => (int) $row->mastery,
+                'lesson_id' => $row->lesson_id,
+                'status_label' => 'Mastered',
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'course' => ['title' => $course->title],
+            'lesson' => $lesson === null ? null : [
+                'title' => $lesson->title,
+                'summary' => LessonText::summary($lesson->content, $lesson->title),
+            ],
+            'lesson_content' => $lesson === null ? null : Str::limit(LessonText::plain($lesson->content), 1600),
+            'weak' => $weak,
+            'mastered' => $mastered,
+            'counts' => [
+                'weak' => count($weak),
+                'mastered' => count($mastered),
             ],
         ];
     }
@@ -89,38 +214,28 @@ class StudyAssistant
         if (is_array($lesson)) {
             $lines[] = 'Current lesson: '.$lesson['title'];
             $lines[] = 'Current lesson summary: '.$lesson['summary'];
-            $lines[] = 'Student status on this concept: '.$lesson['status_label'].' ('.$lesson['mastery'].'% mastery)';
         }
 
         if (filled($context['lesson_content'] ?? null)) {
             $lines[] = 'Current lesson material: '.$context['lesson_content'];
         }
 
-        $lines[] = 'Mastered concepts: '.$this->names($context['mastered']);
+        $lines[] = 'Concepts mastered: '.$this->names($context['mastered']);
         $lines[] = 'Concepts that need review: '.$this->names($context['weak']);
-        $lines[] = 'Concepts still being built: '.$this->names($context['learning']);
-
-        $lines[] = 'Relevant concepts:';
-
-        foreach ($context['relevant'] as $node) {
-            $lines[] = '- '.$node['title'].' ['.$node['status_label'].', '.$node['mastery'].'%]: '.$node['summary'];
-        }
 
         return implode("\n", $lines);
     }
 
-    /**
-     * @param  list<array<string, mixed>>  $nodes
-     */
-    private function names(array $nodes): string
+    /** @param list<array<string, mixed>> $rows */
+    private function names(array $rows): string
     {
-        if ($nodes === []) {
+        if ($rows === []) {
             return 'none yet';
         }
 
         return implode(', ', array_map(
-            static fn (array $node): string => $node['title'].' ('.$node['mastery'].'%)',
-            $nodes,
+            static fn (array $row): string => $row['concept'].' ('.$row['mastery'].'%)',
+            $rows,
         ));
     }
 
@@ -129,14 +244,7 @@ class StudyAssistant
     {
         $lesson = $context['lesson'];
         $lessonTitle = is_array($lesson) ? $lesson['title'] : null;
-        $lessonContent = (string) ($context['lesson_content'] ?? '');
-        $candidates = LessonText::sentences($lessonContent);
-
-        foreach ($context['relevant'] as $node) {
-            foreach (LessonText::sentences((string) $node['summary']) as $sentence) {
-                $candidates[] = $sentence;
-            }
-        }
+        $candidates = LessonText::sentences((string) ($context['lesson_content'] ?? ''));
 
         $best = null;
         $bestScore = 0;
@@ -153,31 +261,29 @@ class StudyAssistant
         $parts = [];
 
         if ($best !== null) {
-            $parts[] = $lessonTitle === null
-                ? $best
-                : 'From "'.$lessonTitle.'": '.$best;
+            $parts[] = $lessonTitle === null ? $best : 'From "'.$lessonTitle.'": '.$best;
         } elseif (is_array($lesson)) {
             $parts[] = '"'.$lesson['title'].'" focuses on '.Str::finish(Str::lower((string) $lesson['summary']), '.').'';
         } else {
-            $parts[] = 'I do not have a lesson open, but I can still use your course knowledge map to help.';
+            $parts[] = 'Open a lesson and I can ground the answer in the material you are studying.';
         }
 
         if ($context['weak'] !== []) {
             $weak = implode(', ', array_map(
-                static fn (array $node): string => $node['title'],
+                static fn (array $row): string => $row['concept'],
                 array_slice($context['weak'], 0, 3),
             ));
 
-            $parts[] = 'Your knowledge map marks '.$weak.' as worth revisiting, so I would review that before moving on.';
+            $parts[] = 'Your assessment history marks '.$weak.' as worth revisiting, so review that before moving on.';
         }
 
         if ($context['mastered'] !== []) {
             $strong = implode(', ', array_map(
-                static fn (array $node): string => $node['title'],
+                static fn (array $row): string => $row['concept'],
                 array_slice($context['mastered'], 0, 2),
             ));
 
-            $parts[] = 'You have already mastered '.$strong.', so try connecting this idea to it.';
+            $parts[] = 'You have already shown strength in '.$strong.', so try connecting this idea to it.';
         }
 
         $parts[] = 'Ask me to explain any concept above with an example, or to check your understanding with a short question.';

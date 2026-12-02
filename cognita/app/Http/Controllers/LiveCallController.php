@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Contracts\RealtimeProvider;
+use App\Models\Assignment;
 use App\Models\CallSession;
 use App\Models\Classroom;
 use App\Models\User;
@@ -57,7 +58,7 @@ class LiveCallController extends Controller
 
         $role = $this->role($user, $classroom);
 
-        $payment = $this->payments->stateFor(
+        $payment = $this->payments->stateForClassroom(
             $classroom,
             $role === 'participant' ? $user : null,
         );
@@ -105,6 +106,7 @@ class LiveCallController extends Controller
             'viewerId' => (int) $user->getKey(),
             'viewerName' => (string) $user->name,
             'students' => $this->students($classroom),
+            'assignments' => $canManageBoard ? $this->assignments($classroom) : [],
             'board' => $state,
             'canEditBoard' => $canManageBoard || $viewerCanDraw,
             'canManageBoard' => $canManageBoard,
@@ -219,6 +221,36 @@ class LiveCallController extends Controller
                 'id' => (int) $student->getKey(),
                 'name' => (string) $student->name,
                 'can_draw' => in_array((int) $student->getKey(), $permissions, true),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function assignments(Classroom $classroom): array
+    {
+        return $classroom->assignments()
+            ->withCount([
+                'submissions',
+                'submissions as graded_count' => fn ($query) => $query->where('status', 'graded'),
+            ])
+            ->orderByRaw('due_at is null')
+            ->orderBy('due_at')
+            ->orderByDesc('id')
+            ->get()
+            ->map(static fn (Assignment $assignment): array => [
+                'id' => (int) $assignment->getKey(),
+                'title' => $assignment->title,
+                'due_at' => $assignment->due_at?->toIso8601String(),
+                'overdue' => $assignment->isOverdue(),
+                'max_points' => (int) $assignment->max_points,
+                'submissions_count' => (int) $assignment->submissions_count,
+                'graded_count' => (int) $assignment->graded_count,
+                'file_name' => $assignment->file_name,
+                'file_url' => $assignment->file_path === null
+                    ? null
+                    : route('instructor.assignments.brief', ['assignment' => $assignment->getKey()]),
+                'url' => route('instructor.assignments.show', ['assignment' => $assignment->getKey()]),
             ])
             ->values()
             ->all();

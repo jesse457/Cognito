@@ -1,6 +1,7 @@
 import {
     ChartBar,
     ChatCircleDots,
+    ClipboardText,
     EyeSlash,
     FlagCheckered,
     HandPalm,
@@ -18,7 +19,7 @@ import {
 import { formatClock } from '@/lib/recording';
 import { cn } from '@/lib/utils';
 
-export type Panel = 'people' | 'comments' | 'polls' | null;
+export type Panel = 'people' | 'comments' | 'polls' | 'assignments' | null;
 
 interface CallControlsProps {
     micEnabled: boolean;
@@ -32,6 +33,9 @@ interface CallControlsProps {
     participantCount: number;
     commentCount: number;
     pollCount: number;
+    assignmentCount: number;
+    /** Instructor only: set work for the class from inside the call. */
+    canAssign: boolean;
     recording: boolean;
     recordingSeconds: number;
     /** Instructor only: this browser can record the lesson locally. */
@@ -63,6 +67,8 @@ export default function CallControls({
     participantCount,
     commentCount,
     pollCount,
+    assignmentCount,
+    canAssign,
     recording,
     recordingSeconds,
     canRecord,
@@ -195,6 +201,20 @@ export default function CallControls({
                     <span className="hidden sm:inline">Polls</span>
                     {pollCount > 0 ? <span className="tabular">{pollCount}</span> : null}
                 </button>
+
+                {canAssign ? (
+                    <button
+                        type="button"
+                        onClick={() => onPanel(panel === 'assignments' ? null : 'assignments')}
+                        className={cn('call-control', panel === 'assignments' && 'call-control-on')}
+                        aria-pressed={panel === 'assignments'}
+                        title="Set work for the class"
+                    >
+                        <ClipboardText size={17} aria-hidden="true" />
+                        <span className="hidden sm:inline">Assign</span>
+                        {assignmentCount > 0 ? <span className="tabular">{assignmentCount}</span> : null}
+                    </button>
+                ) : null}
 
                 <button
                     type="button"

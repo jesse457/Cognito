@@ -1,14 +1,17 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import {
+    Bell,
     Books,
     CalendarCheck,
     CaretLineLeft,
     CaretLineRight,
     ChalkboardTeacher,
     ChatsCircle,
+    ClipboardText,
     FilePdf,
     HouseLine,
     List,
+    ShieldCheck,
     SignOut,
     SquaresFour,
     Student,
@@ -42,10 +45,25 @@ function navFor(user: AuthUser): NavGroup[] {
         heading: 'Community',
         items: [
             ['Feed', routes.questions.index, ChatsCircle, section(routes.questions.index)],
-            ['Courses', routes.community.courses, Books, section(routes.community.courses)],
             ['Groups', routes.community.groups.index, UsersThree, section(routes.community.groups.index)],
         ],
     };
+
+    if (user.role === 'admin') {
+        return [
+            {
+                heading: 'Administration',
+                items: [
+                    ['Overview', routes.admin.dashboard, SquaresFour, exact(routes.admin.dashboard)],
+                    ['People', routes.admin.users, UsersThree, section(routes.admin.users)],
+                    ['Courses', routes.admin.courses, Books, section(routes.admin.courses)],
+                    ['Classes', routes.admin.classrooms, ChalkboardTeacher, section(routes.admin.classrooms)],
+                    ['Moderation', routes.admin.moderation.index, ShieldCheck, section(routes.admin.moderation.index)],
+                ],
+            },
+            community,
+        ];
+    }
 
     if (user.role === 'instructor') {
         return [
@@ -57,6 +75,7 @@ function navFor(user: AuthUser): NavGroup[] {
                     ['Students', routes.instructor.students, Student, section(routes.instructor.students)],
                     ['Attendance', routes.instructor.attendance, CalendarCheck, section(routes.instructor.attendance)],
                     ['My courses', routes.instructor.courses, Books, section(routes.instructor.courses)],
+                    ['Assignments', routes.instructor.assignments, ClipboardText, section(routes.instructor.assignments)],
                     ['Payouts', routes.instructor.payouts, Wallet, section(routes.instructor.payouts)],
                 ],
             },
@@ -69,7 +88,9 @@ function navFor(user: AuthUser): NavGroup[] {
             heading: 'My classroom',
             items: [
                 ['Overview', routes.student.home, HouseLine, exact(routes.student.home)],
+                ['My courses', routes.student.courses, Books, section(routes.student.courses)],
                 ['My classes', routes.student.classrooms, ChalkboardTeacher, section(routes.student.classrooms)],
+                ['Assignments', routes.student.assignments, ClipboardText, section(routes.student.assignments)],
                 ['Attendance', routes.student.attendance, CalendarCheck, section(routes.student.attendance)],
                 ['Materials', routes.student.materials, FilePdf, section(routes.student.materials)],
             ],
@@ -96,7 +117,7 @@ function SidebarNav({
                     {collapsed ? (
                         index > 0 ? <div className="mx-2 my-2 border-t border-line" /> : null
                     ) : (
-                        <p className="px-2.5 pt-3 pb-1.5 text-[10.5px] font-semibold tracking-[0.08em] text-ink-soft uppercase first:pt-1">
+                        <p className="px-2.5 pt-4 pb-1.5 text-[10.5px] font-semibold tracking-[0.08em] text-ink-soft uppercase first:pt-1">
                             {group.heading}
                         </p>
                     )}
@@ -111,11 +132,11 @@ function SidebarNav({
                                 title={collapsed ? label : undefined}
                                 aria-current={active ? 'page' : undefined}
                                 className={cn(
-                                    'group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors',
+                                    'group flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors',
                                     collapsed && 'justify-center px-0',
                                     active
-                                        ? 'bg-brand-soft font-medium text-brand'
-                                        : 'text-ink-muted hover:bg-surface-sunken/60 hover:text-ink',
+                                        ? 'bg-brand font-medium text-brand-ink shadow-brand'
+                                        : 'text-ink-muted hover:bg-surface-sunken hover:text-ink',
                                 )}
                             >
                                 <Glyph
@@ -341,7 +362,7 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
             ) : null}
 
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas/85 px-4 backdrop-blur-md sm:px-6">
+                <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas px-4 sm:px-6">
                     <button
                         type="button"
                         onClick={() => setMobileOpen(true)}
@@ -351,15 +372,24 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
                         <List size={20} aria-hidden="true" />
                     </button>
 
-                    <p className="truncate text-[13.5px] font-medium text-ink">{current?.[0] ?? 'Dashboard'}</p>
+                    <p className="truncate text-[13.5px] font-semibold text-ink">{current?.[0] ?? 'Dashboard'}</p>
 
                     <div className="ml-auto flex items-center gap-1.5">
+                        <Link
+                            href={routes.questions.index}
+                            className="btn btn-quiet btn-icon btn-sm relative"
+                            aria-label="Community feed"
+                            title="Community feed"
+                        >
+                            <Bell size={17} aria-hidden="true" />
+                        </Link>
+                        <span className="mx-0.5 h-5 w-px bg-line" aria-hidden="true" />
                         <AccountMenu user={user} />
                     </div>
                 </header>
 
                 <main id="main" className="flex-1">
-                    <div className="mx-auto w-full max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+                    <div className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
                         <div className="flex flex-col gap-6">
                             <Flash />
                             <ErrorBanner />

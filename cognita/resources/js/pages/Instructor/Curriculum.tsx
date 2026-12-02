@@ -263,6 +263,31 @@ export default function InstructorCurriculum({
                                                         >
                                                             {lesson.status_label}
                                                         </span>
+                                                        {lesson.assessment ? (
+                                                            <button
+                                                                type="button"
+                                                                className="btn btn-quiet btn-sm"
+                                                                title="Write a fresh check for this lesson"
+                                                                onClick={() =>
+                                                                    router.post(lesson.assessment_url, { preserveScroll: true })
+                                                                }
+                                                            >
+                                                                <Exam size={14} aria-hidden="true" />
+                                                                {lesson.assessment.questions_count} Q · {lesson.assessment.pass_percent}%
+                                                            </button>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                className="btn btn-quiet btn-sm"
+                                                                title="Write a check for this lesson"
+                                                                onClick={() =>
+                                                                    router.post(lesson.assessment_url, { preserveScroll: true })
+                                                                }
+                                                            >
+                                                                <Exam size={14} aria-hidden="true" />
+                                                                Add check
+                                                            </button>
+                                                        )}
                                                         <button
                                                             type="button"
                                                             className="btn btn-quiet btn-sm"

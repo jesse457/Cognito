@@ -36,14 +36,13 @@ class StripePayments
     {
         $this->assertConfigured();
 
-        $enrollment->loadMissing(['classroom.course', 'classroom.instructor', 'student']);
+        $enrollment->loadMissing(['course.instructor', 'student']);
 
-        $classroom = $enrollment->classroom;
-        $course = $classroom->course;
-        $instructor = $classroom->instructor ?? $course?->instructor;
+        $course = $enrollment->course;
+        $instructor = $course?->instructor;
 
         if ($course === null || $instructor === null) {
-            throw new RuntimeException('This class is not attached to an instructor who can receive payments.');
+            throw new RuntimeException('This course is not attached to an instructor who can receive payments.');
         }
 
         $amount = (int) $course->price_cents;
@@ -58,7 +57,7 @@ class StripePayments
 
         $transaction = PaymentTransaction::query()->create([
             'enrollment_id' => $enrollment->getKey(),
-            'classroom_id' => $classroom->getKey(),
+            'course_id' => $course->getKey(),
             'student_id' => $enrollment->student_id,
             'instructor_id' => $instructor->getKey(),
             'merchant_reference' => $merchantReference,
@@ -69,7 +68,7 @@ class StripePayments
             'status' => TransactionStatus::Pending,
         ]);
 
-        $return = route('student.payment.show', ['classroom' => $classroom->getKey()]);
+        $return = route('student.payment.show', ['course' => $course->getKey()]);
 
         try {
             $response = Http::withToken((string) config('payments.stripe.secret'))
@@ -85,7 +84,7 @@ class StripePayments
                     'client_reference_id' => (string) $enrollment->getKey(),
                     'customer_email' => $enrollment->student?->email,
                     'metadata[enrollment_id]' => (string) $enrollment->getKey(),
-                    'metadata[classroom_id]' => (string) $classroom->getKey(),
+                    'metadata[course_id]' => (string) $course->getKey(),
                     'metadata[instructor_id]' => (string) $instructor->getKey(),
                     'metadata[merchant_reference]' => $merchantReference,
                 ]);

@@ -7,7 +7,6 @@ namespace Tests\Feature;
 use App\Enums\PollKind;
 use App\Models\CallSession;
 use App\Models\Classroom;
-use App\Models\Enrollment;
 use App\Models\Poll;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -20,11 +19,7 @@ class PollTest extends TestCase
 
     private function enroll(User $student, Classroom $classroom): void
     {
-        Enrollment::query()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'joined_at' => now(),
-        ]);
+        $this->membershipFor($student, $classroom);
     }
 
     private function live(Classroom $classroom, ?User $host = null): CallSession

@@ -6,7 +6,6 @@ namespace Tests\Feature;
 
 use App\Enums\LiveSessionStatus;
 use App\Models\Classroom;
-use App\Models\Enrollment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -25,11 +24,7 @@ class SessionTest extends TestCase
 
     private function membership(User $student, Classroom $classroom): void
     {
-        Enrollment::query()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'joined_at' => now(),
-        ]);
+        $this->membershipFor($student, $classroom);
     }
 
     public function test_an_instructor_can_run_a_session_with_no_course_at_all(): void

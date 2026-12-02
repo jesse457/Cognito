@@ -18,9 +18,8 @@ use Illuminate\Support\Number;
  * A course is a lightweight container: a title, a short description and the
  * instructor who owns it. Classes (and their live group calls) hang off it.
  *
- * A course is free unless its instructor makes it paid. A paid course still
- * accepts the class key, but the live call is locked until the student's
- * enrolment is confirmed paid.
+ * A course is free unless its instructor makes it paid. Students enrol in the
+ * course directly; a paid course stays locked until the payment is confirmed.
  */
 class Course extends Model
 {
@@ -83,22 +82,41 @@ class Course extends Model
         return $this->hasMany(CourseMaterial::class);
     }
 
-    /** The concepts that make up this course's knowledge graph. @return HasMany<KnowledgeNode, $this> */
-    public function knowledgeNodes(): HasMany
+    /** Students with a place in this course. @return HasMany<Enrollment, $this> */
+    public function enrollments(): HasMany
     {
-        return $this->hasMany(KnowledgeNode::class)->orderBy('position')->orderBy('id');
+        return $this->hasMany(Enrollment::class);
     }
 
-    /** The relationships between this course's concepts. @return HasMany<KnowledgeEdge, $this> */
-    public function knowledgeEdges(): HasMany
+    /** The assessment attached to each lesson. @return HasMany<LessonAssessment, $this> */
+    public function lessonAssessments(): HasMany
     {
-        return $this->hasMany(KnowledgeEdge::class);
+        return $this->hasMany(LessonAssessment::class);
     }
 
-    /** Final assessments generated for this course. @return HasMany<CourseAssessment, $this> */
-    public function assessments(): HasMany
+    /** Work set for classes that follow this course. @return HasMany<Assignment, $this> */
+    public function assignments(): HasMany
     {
-        return $this->hasMany(CourseAssessment::class);
+        return $this->hasMany(Assignment::class);
+    }
+
+    /** The student's enrolment row, if they have one. */
+    public function enrollmentFor(User $student): ?Enrollment
+    {
+        if ($this->relationLoaded('enrollments')) {
+            $enrollment = $this->enrollments->firstWhere('student_id', (int) $student->getKey());
+
+            if ($enrollment !== null) {
+                return $enrollment;
+            }
+        }
+
+        return $this->enrollments()->where('student_id', $student->getKey())->first();
+    }
+
+    public function isEnrolledBy(User $student): bool
+    {
+        return $this->enrollmentFor($student)?->grantsAccess() ?? false;
     }
 
     public function isPublished(): bool
@@ -106,7 +124,7 @@ class Course extends Model
         return $this->status === CourseStatus::Published;
     }
 
-    /** Whether this course gates its live rooms behind a payment. */
+    /** Whether this course gates its lessons behind a payment. */
     public function requiresPayment(): bool
     {
         return $this->is_paid;

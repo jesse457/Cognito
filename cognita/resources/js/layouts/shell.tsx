@@ -51,7 +51,7 @@ export function shellFor(name: string): (page: ReactNode) => ReactNode {
         return withCommunity;
     }
 
-    if (name.startsWith('Instructor/') || name.startsWith('Student/')) {
+    if (name.startsWith('Instructor/') || name.startsWith('Student/') || name.startsWith('Admin/')) {
         return withDashboard;
     }
 

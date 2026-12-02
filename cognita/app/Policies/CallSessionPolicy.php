@@ -14,7 +14,7 @@ class CallSessionPolicy
     public function view(User $actor, CallSession $session): bool
     {
         return $this->owner($actor, (int) $session->classroom?->instructor_id)
-            || $session->classroom?->enrollments()->where('student_id', $actor->getKey())->exists() === true;
+            || $session->classroom?->memberships()->where('student_id', $actor->getKey())->exists() === true;
     }
 
     public function schedule(User $actor, Classroom $classroom): bool

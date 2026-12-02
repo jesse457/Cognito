@@ -251,6 +251,14 @@ export interface CurriculumLessonView {
     duration_minutes: number | null;
     position: number;
     materials_count: number;
+    assessment: {
+        id: number;
+        title: string;
+        source: string;
+        pass_percent: number;
+        questions_count: number;
+    } | null;
+    assessment_url: string;
 }
 
 /** One module of a course. */
@@ -272,13 +280,13 @@ export interface StudentCourseView {
     lessons_count: number;
     is_paid: boolean;
     price_label: string | null;
-    /** Set when this student still owes money for a class in the course. */
-    payment_status: PaymentStatus | null;
-    /** The student's payment page for the unpaid class. */
-    payment_url: string | null;
     enrolled: boolean;
-    owned: boolean;
+    can_access: boolean;
+    payment_status: PaymentStatus | null;
+    payment_label: string | null;
     progress: { completed: number; total: number; percent: number };
+    enroll_url: string | null;
+    payment_url: string | null;
     continue_url: string | null;
     url: string;
 }
@@ -292,7 +300,8 @@ export interface StudentLessonRow {
     duration_minutes: number | null;
     progress: LessonProgressStatus;
     completed: boolean;
-    url: string;
+    unlocked: boolean;
+    url: string | null;
 }
 
 /** One module as a student sees it. */
@@ -323,6 +332,8 @@ export interface StudentLessonView {
     type: LessonType;
     type_label: string;
     content: string | null;
+    summary: string;
+    key_terms: string[];
     video_url: string | null;
     duration_minutes: number | null;
     section: string | null;
@@ -335,10 +346,6 @@ export interface StudentLessonView {
     progress: LessonProgressStatus;
     completed: boolean;
     completed_at: string | null;
-    /** Seconds of study already recorded for this student. */
-    watched_seconds: number;
-    /** Seconds of study needed before the lesson completes itself. */
-    required_seconds: number;
 }
 
 /** The lesson before or after the one being read. */
@@ -348,118 +355,138 @@ export interface LessonNeighbourView {
     url: string;
 }
 
-/* --- Knowledge graph ------------------------------------------------------ */
+/* --- Lesson assessments --------------------------------------------------- */
 
-/** How well one concept is held. */
-export type KnowledgeStatus = 'unseen' | 'learning' | 'mastered' | 'weak';
-
-/** One lesson-sized concept in the student's map. */
-export interface KnowledgeNodeView {
-    id: number;
-    title: string;
-    summary: string;
-    keywords: string[];
-    status: KnowledgeStatus;
-    status_label: string;
-    mastery: number;
-    lesson_id: number | null;
-    lesson_title: string;
-    url: string | null;
-}
-
-/** The whole map, with the rows grouped by status. */
-export interface KnowledgeOverview {
-    counts: {
-        mastered: number;
-        learning: number;
-        weak: number;
-        unseen: number;
-        total: number;
-    };
-    nodes: KnowledgeNodeView[];
-    mastered: KnowledgeNodeView[];
-    learning: KnowledgeNodeView[];
-    weak: KnowledgeNodeView[];
-    current: KnowledgeNodeView | null;
-}
-
-/* --- Final course assessment --------------------------------------------- */
-
-export type AssessmentStatus = 'generating' | 'ready' | 'completed' | 'failed';
-
-/** The compact assessment card shown on the course page. */
-export interface CourseAssessmentSummary {
-    status: AssessmentStatus;
-    status_label: string;
+/** The compact assessment card shown on the lesson and course pages. */
+export interface LessonAssessmentSummary {
     available: boolean;
-    ready: boolean;
-    completed: boolean;
     passed: boolean;
+    attempted: boolean;
     score: number | null;
-    percent: number | null;
     total: number;
-    weaknesses_count: number;
-    summary: string | null;
+    percent: number | null;
+    pass_percent: number;
     url: string;
 }
 
 /** One question. Correct answers only arrive after submission. */
 export interface AssessmentQuestionView {
-    id: string;
+    id: number;
     prompt: string;
     options: string[];
     concept: string | null;
-    lesson_id: number | null;
-    lesson_title: string | null;
     correct_index?: number;
     explanation?: string | null;
     chosen_index?: number | null;
     correct?: boolean;
 }
 
-/** A concept the assessment found fragile, or one it confirmed. */
-export interface AssessmentConcept {
-    node_id: number | null;
-    lesson_id: number | null;
-    concept: string;
-    lesson_title: string | null;
-    missed?: number;
-    advice?: string;
-}
-
-/** The full assessment page payload. */
+/** The lesson assessment page payload. */
 export interface AssessmentView {
     id: number;
-    status: AssessmentStatus;
-    status_label: string;
-    ready: boolean;
-    completed: boolean;
-    passed: boolean;
-    score: number | null;
-    percent: number | null;
-    total: number;
-    summary: string | null;
-    weaknesses: AssessmentConcept[];
-    strengths: AssessmentConcept[];
+    title: string;
+    pass_percent: number;
     questions: AssessmentQuestionView[];
-    generated_at: string | null;
-    completed_at: string | null;
-    submit_url: string;
-    retake_url: string;
-    course_url: string;
+    attempt: {
+        score: number;
+        total: number;
+        percent: number;
+        passed: boolean;
+        completed_at: string | null;
+    } | null;
 }
 
-/** The tutor's answer plus the slice of the graph it used. */
+/** The tutor's answer plus the weakness context it used. */
 export interface TutorAnswerView {
     answer: string;
     source: 'ai' | 'local';
     context: {
-        counts: KnowledgeOverview['counts'];
-        current: KnowledgeNodeView | null;
-        weak: KnowledgeNodeView[];
-        mastered: KnowledgeNodeView[];
-        relevant: KnowledgeNodeView[];
+        counts: { weak: number; mastered: number };
+        current: { title: string; summary: string } | null;
+        weak: Array<{ concept: string; mastery: number; lesson_id: number | null; status_label: string }>;
+        mastered: Array<{ concept: string; mastery: number; lesson_id: number | null; status_label: string }>;
     };
+}
+
+/** One frame from the tutor's server-sent answer stream. */
+export type TutorStreamEvent =
+    | { type: 'start' }
+    | { type: 'delta'; text: string }
+    | { type: 'notice'; message: string }
+    | { type: 'done'; source: 'ai' | 'local'; context: TutorAnswerView['context'] };
+
+/** --- Class assignments ------------------------------------------------- */
+
+export interface AssignmentSubmissionView {
+    id: number;
+    student?: string | null;
+    email?: string | null;
+    body: string | null;
+    file_name: string | null;
+    file_url: string | null;
+    status: 'submitted' | 'graded';
+    grade: number | null;
+    feedback: string | null;
+    submitted_at: string | null;
+    graded_at: string | null;
+    grade_url?: string;
+}
+
+export interface StudentAssignmentView {
+    id: number;
+    title: string;
+    description: string | null;
+    classroom: string | null;
+    course: string | null;
+    due_at: string | null;
+    overdue: boolean;
+    max_points: number;
+    submission: AssignmentSubmissionView | null;
+    url: string;
+}
+
+export interface AssignmentDetailView {
+    id: number;
+    title: string;
+    description: string | null;
+    instructions: string | null;
+    classroom: string | null;
+    course: string | null;
+    lesson: string | null;
+    due_at: string | null;
+    overdue: boolean;
+    max_points: number;
+    file_name: string | null;
+    file_url: string | null;
+    url?: string;
+}
+
+export interface InstructorAssignmentView {
+    id: number;
+    title: string;
+    classroom: string | null;
+    course: string | null;
+    due_at: string | null;
+    overdue: boolean;
+    max_points: number;
+    submissions_count: number;
+    graded_count: number;
+    file_name?: string | null;
+    file_url?: string | null;
+    url: string;
+}
+
+export interface ClassAssignmentView {
+    id: number;
+    title: string;
+    due_at: string | null;
+    overdue: boolean;
+    max_points: number;
+    submissions_count: number;
+    graded_count: number;
+    file_name: string | null;
+    file_url: string | null;
+    url: string;
 }
 
 /** How far a student is through paying for a course. */
@@ -468,6 +495,7 @@ export type PaymentStatus = 'free' | 'unpaid' | 'pending' | 'paid';
 /** The payment side of a class, as the call page and class pages see it. */
 export interface PaymentState {
     required: boolean;
+    enrolled: boolean;
     can_access: boolean;
     status: PaymentStatus;
     status_label: string;
@@ -478,6 +506,8 @@ export interface PaymentState {
     payment_instructions: string | null;
     reference: string | null;
     paid_at: string | null;
+    /** The course payment page, where a student can report a payment. */
+    payment_page_url: string | null;
     /** Where a student can tell the instructor they have paid. */
     submit_url: string | null;
     /** Stripe Checkout, when the course price can be paid by card. */
@@ -621,6 +651,33 @@ export interface StudyStats {
     sessions: number;
 }
 
+/** One course in the learning overview. */
+export interface LearningCourseView {
+    id: number;
+    title: string;
+    completed: number;
+    total: number;
+    percent: number;
+    href: string;
+    next_href: string | null;
+}
+
+/** The next action in a course. */
+export interface LearningTask {
+    id: number;
+    kind: 'lesson' | 'course' | 'call';
+    label: string;
+    context: string;
+    href: string;
+}
+
+/** The progress and next actions shared by the student and instructor dashboards. */
+export interface LearningView {
+    courses: LearningCourseView[];
+    tasks: LearningTask[];
+    stats: { courses: number; completed: number; lessons: number; percent: number };
+}
+
 /** One card payment in the instructor's payout page. */
 export interface PaymentTransactionRow {
     id: number;
@@ -632,7 +689,7 @@ export interface PaymentTransactionRow {
     net_cents: number;
     currency: string;
     student: string;
-    classroom: string | null;
+    course: string | null;
     created_at: string;
 }
 

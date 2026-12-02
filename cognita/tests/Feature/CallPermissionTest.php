@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Classroom;
-use App\Models\Enrollment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -18,11 +17,7 @@ class CallPermissionTest extends TestCase
 
     private function membership(User $student, Classroom $classroom): void
     {
-        Enrollment::query()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'joined_at' => now(),
-        ]);
+        $this->membershipFor($student, $classroom);
     }
 
     public function test_the_instructor_can_open_a_students_microphone_for_this_call(): void

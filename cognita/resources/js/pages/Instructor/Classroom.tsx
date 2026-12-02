@@ -20,7 +20,7 @@ import Select from '@/components/ui/Select';
 import LiveChip from '@/components/ui/LiveChip';
 import { routes } from '@/lib/routes';
 import { cn, formatBytes, formatMoment, formatUntil, pluralize } from '@/lib/utils';
-import type { ClassMaterial, ClassSession } from '@/types';
+import type { ClassAssignmentView, ClassMaterial, ClassSession } from '@/types';
 
 interface ClassroomPageProps {
     classroom: {
@@ -65,6 +65,7 @@ interface ClassroomPageProps {
     };
     courses: Array<{ id: number; title: string }>;
     sessions: ClassSession[];
+    assignments: ClassAssignmentView[];
     materials: ClassMaterial[];
 }
 
@@ -80,6 +81,7 @@ export default function InstructorClassroom({
     attendance,
     courses,
     sessions,
+    assignments,
     materials,
 }: ClassroomPageProps) {
     const [confirming, setConfirming] = useState(false);
@@ -98,6 +100,34 @@ export default function InstructorClassroom({
     });
     const upload = useForm({ document: null as File | null });
     const [uploadKey, setUploadKey] = useState(0);
+    const assignmentForm = useForm<{
+        classroom_id: string;
+        title: string;
+        description: string;
+        instructions: string;
+        due_at: string;
+        max_points: string;
+        file: File | null;
+    }>({
+        classroom_id: String(classroom.id),
+        title: '',
+        description: '',
+        instructions: '',
+        due_at: '',
+        max_points: '20',
+        file: null,
+    });
+
+    function createAssignment(event: FormEvent): void {
+        event.preventDefault();
+
+        assignmentForm.post(routes.instructor.assignments, {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () =>
+                assignmentForm.reset('title', 'description', 'instructions', 'due_at', 'max_points', 'file'),
+        });
+    }
 
     function saveSettings(event: FormEvent): void {
         event.preventDefault();
@@ -383,6 +413,159 @@ export default function InstructorClassroom({
                             </ul>
                         )}
                     </section>
+
+                <section className="card" aria-labelledby="assignments-heading">
+                    <div className="card-head">
+                        <div>
+                            <h2 id="assignments-heading" className="section-title">
+                                Assignments
+                            </h2>
+                            <p className="meta mt-0.5">
+                                Set work for this class, attach a brief, and review what students hand in.
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <span className="chip chip-neutral">{pluralize(assignments.length, 'assignment')}</span>
+                            <Link href={routes.instructor.assignments} className="btn btn-quiet btn-sm">
+                                All assignments
+                                <ArrowRight size={14} aria-hidden="true" />
+                            </Link>
+                        </div>
+                    </div>
+
+                    {assignments.length === 0 ? (
+                        <EmptyState
+                            title="No assignments yet"
+                            body="Set the first piece of work below. Students see it as soon as you create it, including during a live class."
+                        />
+                    ) : (
+                        <ul className="divide-y divide-line">
+                            {assignments.map((item) => (
+                                <li key={item.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                                    <div className="min-w-0 flex-1">
+                                        <Link
+                                            href={item.url}
+                                            className="block truncate text-[13.5px] font-medium text-ink hover:text-brand"
+                                        >
+                                            {item.title}
+                                        </Link>
+                                        <p className="meta mt-0.5">
+                                            {[
+                                                item.due_at ? `Due ${formatMoment(item.due_at)}` : 'No due date',
+                                                pluralize(item.submissions_count, 'submission'),
+                                                `${item.graded_count} graded`,
+                                            ].join(' · ')}
+                                        </p>
+                                    </div>
+                                    {item.file_url ? (
+                                        <a
+                                            href={item.file_url}
+                                            className="btn btn-quiet btn-sm"
+                                            title={`Download ${item.file_name ?? 'the brief'}`}
+                                        >
+                                            <DownloadSimple size={14} aria-hidden="true" />
+                                            Brief
+                                        </a>
+                                    ) : null}
+                                    <Link href={item.url} className="btn btn-outline btn-sm">
+                                        Review
+                                        <ArrowRight size={14} aria-hidden="true" />
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+
+                    <form onSubmit={createAssignment} className="flex flex-col gap-3 border-t border-line px-4 py-4">
+                        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_210px_120px]">
+                            <Field label="Title" error={assignmentForm.errors.title}>
+                                {(id) => (
+                                    <TextInput
+                                        id={id}
+                                        value={assignmentForm.data.title}
+                                        onChange={(event) => assignmentForm.setData('title', event.target.value)}
+                                        placeholder="Momentum problem set"
+                                        invalid={Boolean(assignmentForm.errors.title)}
+                                    />
+                                )}
+                            </Field>
+                            <Field label="Due" error={assignmentForm.errors.due_at}>
+                                {(id) => (
+                                    <TextInput
+                                        id={id}
+                                        type="datetime-local"
+                                        value={assignmentForm.data.due_at}
+                                        onChange={(event) => assignmentForm.setData('due_at', event.target.value)}
+                                        invalid={Boolean(assignmentForm.errors.due_at)}
+                                    />
+                                )}
+                            </Field>
+                            <Field label="Max points" error={assignmentForm.errors.max_points}>
+                                {(id) => (
+                                    <TextInput
+                                        id={id}
+                                        type="number"
+                                        min={1}
+                                        max={1000}
+                                        value={assignmentForm.data.max_points}
+                                        onChange={(event) => assignmentForm.setData('max_points', event.target.value)}
+                                        invalid={Boolean(assignmentForm.errors.max_points)}
+                                    />
+                                )}
+                            </Field>
+                        </div>
+                        <Field label="Description" error={assignmentForm.errors.description}>
+                            {(id) => (
+                                <TextArea
+                                    id={id}
+                                    rows={2}
+                                    value={assignmentForm.data.description}
+                                    onChange={(event) => assignmentForm.setData('description', event.target.value)}
+                                    placeholder="What students need to hand in."
+                                    invalid={Boolean(assignmentForm.errors.description)}
+                                />
+                            )}
+                        </Field>
+                        <Field label="Instructions" error={assignmentForm.errors.instructions}>
+                            {(id) => (
+                                <TextArea
+                                    id={id}
+                                    rows={3}
+                                    value={assignmentForm.data.instructions}
+                                    onChange={(event) => assignmentForm.setData('instructions', event.target.value)}
+                                    placeholder="Questions, working requirements, or how the work will be marked."
+                                    invalid={Boolean(assignmentForm.errors.instructions)}
+                                />
+                            )}
+                        </Field>
+                        <Field
+                            label="Brief (optional)"
+                            error={assignmentForm.errors.file}
+                            hint="Up to 10 MB. Attach a worksheet or PDF students can download."
+                        >
+                            {(id) => (
+                                <input
+                                    key={assignmentForm.data.file ? 'picked' : 'empty'}
+                                    id={id}
+                                    type="file"
+                                    className="input w-full text-xs file:mr-3 file:rounded-full file:border-0 file:bg-brand/10 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-brand"
+                                    onChange={(event) =>
+                                        assignmentForm.setData('file', event.target.files?.[0] ?? null)
+                                    }
+                                />
+                            )}
+                        </Field>
+                        <div>
+                            <Button type="submit" variant="primary" disabled={assignmentForm.processing}>
+                                {assignmentForm.processing ? 'Creating' : 'Create assignment'}
+                            </Button>
+                            <p className="hint mt-2">
+                                Students can submit an answer, a file, or both. You can also set work from inside the
+                                live class.
+                            </p>
+                        </div>
+                    </form>
+                </section>
 
                 <section className="card" aria-labelledby="materials-heading">
                     <div className="card-head">

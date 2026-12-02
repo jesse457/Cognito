@@ -49,7 +49,7 @@ class InventoryController extends Controller
         return Inertia::render('Admin/Classrooms', [
             'classrooms' => Classroom::query()
                 ->with(['instructor:id,name', 'course:id,title'])
-                ->withCount('enrollments')
+                ->withCount('memberships')
                 ->orderByDesc('id')
                 ->get()
                 ->map(static fn (Classroom $classroom): array => [
@@ -57,7 +57,7 @@ class InventoryController extends Controller
                     'name' => $classroom->name,
                     'course' => $classroom->course?->title,
                     'instructor' => $classroom->instructor?->name,
-                    'members' => (int) $classroom->enrollments_count,
+                    'members' => (int) $classroom->memberships_count,
                     'created_at' => $classroom->created_at?->toDateString(),
                 ])
                 ->values()

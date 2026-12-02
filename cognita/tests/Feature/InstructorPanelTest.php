@@ -7,7 +7,6 @@ namespace Tests\Feature;
 use App\Models\AttendanceRecord;
 use App\Models\Classroom;
 use App\Models\Course;
-use App\Models\Enrollment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -23,11 +22,7 @@ class InstructorPanelTest extends TestCase
 
     private function enroll(User $student, Classroom $classroom): void
     {
-        Enrollment::query()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'joined_at' => now(),
-        ]);
+        $this->membershipFor($student, $classroom);
     }
 
     private function attend(User $student, Classroom $classroom, string $date, int $minutes = 12, bool $open = false): AttendanceRecord

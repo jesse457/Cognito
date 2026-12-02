@@ -62,7 +62,7 @@ class AttendanceController extends Controller
             ->map(function (Classroom $classroom) use ($records, $liveIds, $date): array {
                 $id = (int) $classroom->getKey();
                 $present = $records->get($id, collect())->pluck('user_id')->unique()->count();
-                $members = (int) $classroom->enrollments_count;
+                $members = (int) $classroom->memberships_count;
                 $absent = max(0, $members - $present);
 
                 return [
@@ -86,7 +86,7 @@ class AttendanceController extends Controller
             ->values()
             ->all();
 
-        $students = (int) $classrooms->sum('enrollments_count');
+        $students = (int) $classrooms->sum('memberships_count');
         $present = (int) array_sum(array_column($rows, 'present'));
         $absent = (int) array_sum(array_column($rows, 'absent'));
 

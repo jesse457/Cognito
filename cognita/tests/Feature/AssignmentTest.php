@@ -1,0 +1,299 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Models\Assignment;
+use App\Models\AssignmentSubmission;
+use App\Models\Classroom;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/** Work an instructor sets for one class, and the student who hands it in. */
+class AssignmentTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function assignmentFor(Classroom $classroom): Assignment
+    {
+        return Assignment::query()->create([
+            'classroom_id' => $classroom->getKey(),
+            'course_id' => $classroom->course_id,
+            'created_by' => $classroom->instructor_id,
+            'title' => 'Momentum worksheet',
+            'description' => 'Answer the three questions.',
+            'instructions' => 'Show your working.',
+            'due_at' => now()->addWeek(),
+            'max_points' => 20,
+        ]);
+    }
+
+    public function test_an_instructor_creates_an_assignment_for_their_class(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->getKey()]);
+
+        $this->actingAs($instructor)
+            ->post(route('instructor.assignments.store'), [
+                'classroom_id' => $classroom->getKey(),
+                'title' => 'Momentum worksheet',
+                'description' => 'Answer the three questions.',
+                'instructions' => 'Show your working.',
+                'max_points' => 20,
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('assignments', [
+            'classroom_id' => $classroom->getKey(),
+            'created_by' => $instructor->getKey(),
+            'title' => 'Momentum worksheet',
+            'max_points' => 20,
+        ]);
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.assignments.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Instructor/Assignments')
+                ->has('assignments', 1)
+                ->where('assignments.0.title', 'Momentum worksheet')
+            );
+    }
+
+    public function test_an_instructor_attaches_a_brief_that_the_class_can_download(): void
+    {
+        Storage::fake('local');
+
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->getKey()]);
+        $student = User::factory()->student()->create();
+        $this->membershipFor($student, $classroom);
+
+        $this->actingAs($instructor)
+            ->post(route('instructor.assignments.store'), [
+                'classroom_id' => $classroom->getKey(),
+                'title' => 'Momentum worksheet',
+                'max_points' => 20,
+                'file' => UploadedFile::fake()->create('worksheet.pdf', 12, 'application/pdf'),
+            ])
+            ->assertRedirect();
+
+        $assignment = Assignment::query()->firstOrFail();
+
+        $this->assertNotNull($assignment->file_path);
+        $this->assertSame('worksheet.pdf', $assignment->file_name);
+        Storage::disk('local')->assertExists($assignment->file_path);
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.classes.show', ['classroom' => $classroom]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('assignments', 1)
+                ->where('assignments.0.file_name', 'worksheet.pdf')
+            );
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.show', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('assignment.file_name', 'worksheet.pdf')
+                ->where('assignment.file_url', route('student.assignments.brief', [
+                    'assignment' => $assignment->getKey(),
+                ]))
+            );
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.brief', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertDownload('worksheet.pdf');
+    }
+
+    public function test_the_live_call_panel_can_create_an_assignment_without_leaving_the_call(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->getKey()]);
+
+        $this->actingAs($instructor)
+            ->postJson(route('instructor.assignments.store'), [
+                'classroom_id' => $classroom->getKey(),
+                'title' => 'Exit ticket',
+                'description' => 'One question before you leave.',
+                'max_points' => 5,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.title', 'Exit ticket')
+            ->assertJsonPath('data.classroom', $classroom->name)
+            ->assertJsonPath('data.url', route('instructor.assignments.show', [
+                'assignment' => Assignment::query()->value('id'),
+            ]));
+
+        $this->assertDatabaseHas('assignments', [
+            'classroom_id' => $classroom->getKey(),
+            'created_by' => $instructor->getKey(),
+            'title' => 'Exit ticket',
+        ]);
+    }
+
+    public function test_an_unsubmitted_assignment_is_a_task_on_the_student_dashboard(): void
+    {
+        $classroom = Classroom::factory()->create();
+        $student = User::factory()->student()->create();
+        $this->membershipFor($student, $classroom);
+        $assignment = $this->assignmentFor($classroom);
+
+        $this->actingAs($student)
+            ->get('/student')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Student/Home')
+                ->has('learning.tasks', 1)
+                ->where('learning.tasks.0.kind', 'assignment')
+                ->where('learning.tasks.0.label', $assignment->title)
+            );
+    }
+
+    public function test_a_student_in_the_class_sees_and_submits_an_assignment(): void
+    {
+        $classroom = Classroom::factory()->create();
+        $student = User::factory()->student()->create();
+        $this->membershipFor($student, $classroom);
+        $assignment = $this->assignmentFor($classroom);
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Student/Assignments')
+                ->has('assignments', 1)
+                ->where('assignments.0.title', 'Momentum worksheet')
+                ->where('stats.total', 1)
+                ->where('stats.submitted', 0)
+            );
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.show', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Student/Assignment')
+                ->where('assignment.title', 'Momentum worksheet')
+                ->where('assignment.instructions', 'Show your working.')
+            );
+
+        $this->actingAs($student)
+            ->post(route('student.assignments.submit', ['assignment' => $assignment]), [
+                'body' => 'Momentum is mass times velocity.',
+            ])
+            ->assertRedirect(route('student.assignments.show', ['assignment' => $assignment]));
+
+        $this->assertDatabaseHas('assignment_submissions', [
+            'assignment_id' => $assignment->getKey(),
+            'student_id' => $student->getKey(),
+            'body' => 'Momentum is mass times velocity.',
+            'status' => 'submitted',
+        ]);
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.show', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('submission.body', 'Momentum is mass times velocity.')
+                ->where('submission.status', 'submitted')
+            );
+    }
+
+    public function test_a_student_outside_the_class_cannot_open_or_submit_the_assignment(): void
+    {
+        $classroom = Classroom::factory()->create();
+        $assignment = $this->assignmentFor($classroom);
+        $outsider = User::factory()->student()->create();
+
+        $this->actingAs($outsider)
+            ->get(route('student.assignments.show', ['assignment' => $assignment]))
+            ->assertForbidden();
+
+        $this->actingAs($outsider)
+            ->post(route('student.assignments.submit', ['assignment' => $assignment]), [
+                'body' => 'Not in this class.',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('assignment_submissions', [
+            'assignment_id' => $assignment->getKey(),
+            'student_id' => $outsider->getKey(),
+        ]);
+    }
+
+    public function test_the_class_instructor_grades_the_submission_and_the_student_sees_it(): void
+    {
+        $classroom = Classroom::factory()->create();
+        $instructor = $classroom->instructor()->firstOrFail();
+        $student = User::factory()->student()->create();
+        $this->membershipFor($student, $classroom);
+        $assignment = $this->assignmentFor($classroom);
+        $submission = AssignmentSubmission::query()->create([
+            'assignment_id' => $assignment->getKey(),
+            'student_id' => $student->getKey(),
+            'body' => 'Momentum is mass times velocity.',
+            'status' => 'submitted',
+            'submitted_at' => now(),
+        ]);
+
+        $this->actingAs($instructor)
+            ->patch(route('instructor.assignments.submissions.grade', [
+                'assignment' => $assignment,
+                'submission' => $submission,
+            ]), [
+                'grade' => 18,
+                'feedback' => 'Clear and correct.',
+            ])
+            ->assertRedirect();
+
+        $submission->refresh();
+
+        $this->assertSame('graded', $submission->status);
+        $this->assertSame(18, $submission->grade);
+        $this->assertSame('Clear and correct.', $submission->feedback);
+        $this->assertSame($instructor->getKey(), $submission->graded_by);
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.show', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('submission.status', 'graded')
+                ->where('submission.grade', 18)
+                ->where('submission.feedback', 'Clear and correct.')
+            );
+    }
+
+    public function test_another_instructor_cannot_grade_the_submission(): void
+    {
+        $classroom = Classroom::factory()->create();
+        $student = User::factory()->student()->create();
+        $this->membershipFor($student, $classroom);
+        $assignment = $this->assignmentFor($classroom);
+        $submission = AssignmentSubmission::query()->create([
+            'assignment_id' => $assignment->getKey(),
+            'student_id' => $student->getKey(),
+            'body' => 'Answer.',
+            'status' => 'submitted',
+            'submitted_at' => now(),
+        ]);
+        $other = User::factory()->instructor()->create();
+
+        $this->actingAs($other)
+            ->patch(route('instructor.assignments.submissions.grade', [
+                'assignment' => $assignment,
+                'submission' => $submission,
+            ]), [
+                'grade' => 20,
+            ])
+            ->assertForbidden();
+
+        $this->assertNull($submission->fresh()->grade);
+        $this->assertSame('submitted', $submission->fresh()->status);
+    }
+}

@@ -1,0 +1,245 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Instructor;
+
+use App\Http\Controllers\Controller;
+use App\Models\Assignment;
+use App\Models\AssignmentSubmission;
+use App\Models\Classroom;
+use App\Models\User;
+use App\Services\AssignmentService;
+use App\Support\MediaDisk;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/** Create, review and grade the work set for a class. */
+class AssignmentController extends Controller
+{
+    public function __construct(
+        private AssignmentService $assignments,
+    ) {}
+
+    public function index(Request $request): Response
+    {
+        /** @var User $instructor */
+        $instructor = $request->user();
+
+        $rows = Assignment::query()
+            ->whereHas('classroom', fn ($query) => $query->where('instructor_id', $instructor->getKey()))
+            ->with(['classroom:id,name', 'course:id,title'])
+            ->withCount([
+                'submissions',
+                'submissions as graded_count' => fn ($query) => $query->where('status', 'graded'),
+            ])
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (Assignment $assignment): array => $this->summary($assignment))
+            ->values()
+            ->all();
+
+        $classrooms = Classroom::query()
+            ->where('instructor_id', $instructor->getKey())
+            ->with('course:id,title')
+            ->orderBy('name')
+            ->get()
+            ->map(static fn (Classroom $classroom): array => [
+                'id' => (int) $classroom->getKey(),
+                'name' => $classroom->name,
+                'course_id' => $classroom->course_id === null ? null : (int) $classroom->course_id,
+                'course' => $classroom->course?->title,
+            ])
+            ->values()
+            ->all();
+
+        return Inertia::render('Instructor/Assignments', [
+            'assignments' => $rows,
+            'classrooms' => $classrooms,
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse|RedirectResponse
+    {
+        /** @var array{classroom_id: int, title: string, description?: string|null, instructions?: string|null, due_at?: string|null, max_points?: int|null} $data */
+        $data = $request->validate([
+            'classroom_id' => ['required', 'integer', 'exists:classrooms,id'],
+            'title' => ['required', 'string', 'max:160'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'instructions' => ['nullable', 'string', 'max:10000'],
+            'due_at' => ['nullable', 'date'],
+            'max_points' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'file' => ['nullable', 'file', 'max:10240'],
+        ]);
+
+        /** @var User $instructor */
+        $instructor = $request->user();
+        $classroom = Classroom::query()->findOrFail($data['classroom_id']);
+
+        $this->authorize('create', [Assignment::class, $classroom]);
+
+        $assignment = $this->assignments->create($instructor, $classroom, $data, $request->file('file'));
+
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            $assignment->load(['classroom:id,name', 'course:id,title']);
+
+            return response()->json(['data' => $this->summary($assignment)]);
+        }
+
+        return back()->with('success', 'Assignment created.');
+    }
+
+    public function show(Request $request, Assignment $assignment): Response
+    {
+        $this->authorize('view', $assignment);
+
+        $assignment->load([
+            'classroom:id,name',
+            'course:id,title',
+            'lesson:id,title',
+            'submissions.student:id,name,email',
+        ]);
+
+        return Inertia::render('Instructor/Assignment', [
+            'assignment' => [
+                'id' => (int) $assignment->getKey(),
+                'title' => $assignment->title,
+                'description' => $assignment->description,
+                'instructions' => $assignment->instructions,
+                'classroom' => $assignment->classroom?->name,
+                'course' => $assignment->course?->title,
+                'lesson' => $assignment->lesson?->title,
+                'due_at' => $assignment->due_at?->toIso8601String(),
+                'overdue' => $assignment->isOverdue(),
+                'max_points' => (int) $assignment->max_points,
+                'file_name' => $assignment->file_name,
+                'file_url' => $assignment->file_path === null
+                    ? null
+                    : route('instructor.assignments.brief', ['assignment' => $assignment->getKey()]),
+            ],
+            'submissions' => $assignment->submissions
+                ->map(fn (AssignmentSubmission $submission): array => [
+                    'id' => (int) $submission->getKey(),
+                    'student' => $submission->student?->name,
+                    'email' => $submission->student?->email,
+                    'body' => $submission->body,
+                    'file_name' => $submission->file_name,
+                    'file_url' => $submission->file_path === null
+                        ? null
+                        : route('instructor.assignments.submissions.file', [
+                            'assignment' => $assignment->getKey(),
+                            'submission' => $submission->getKey(),
+                        ]),
+                    'status' => $submission->status,
+                    'grade' => $submission->grade,
+                    'feedback' => $submission->feedback,
+                    'submitted_at' => $submission->submitted_at?->toIso8601String(),
+                    'graded_at' => $submission->graded_at?->toIso8601String(),
+                    'grade_url' => route('instructor.assignments.submissions.grade', [
+                        'assignment' => $assignment->getKey(),
+                        'submission' => $submission->getKey(),
+                    ]),
+                ])
+                ->values()
+                ->all(),
+            'update_url' => route('instructor.assignments.update', ['assignment' => $assignment->getKey()]),
+        ]);
+    }
+
+    public function update(Request $request, Assignment $assignment): RedirectResponse
+    {
+        $this->authorize('update', $assignment);
+
+        /** @var array{title: string, description?: string|null, instructions?: string|null, due_at?: string|null, max_points?: int|null} $data */
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:160'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'instructions' => ['nullable', 'string', 'max:10000'],
+            'due_at' => ['nullable', 'date'],
+            'max_points' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'file' => ['nullable', 'file', 'max:10240'],
+        ]);
+
+        $this->assignments->update($assignment, $data, $request->file('file'));
+
+        return back()->with('success', 'Assignment updated.');
+    }
+
+    public function destroy(Assignment $assignment): RedirectResponse
+    {
+        $this->authorize('delete', $assignment);
+
+        $this->assignments->deleteHandout($assignment);
+        $assignment->delete();
+
+        return to_route('instructor.assignments.index')->with('success', 'Assignment removed.');
+    }
+
+    public function grade(Request $request, Assignment $assignment, AssignmentSubmission $submission): RedirectResponse
+    {
+        abort_unless((int) $submission->assignment_id === (int) $assignment->getKey(), 404);
+        $this->authorize('grade', $submission);
+
+        /** @var array{grade: int, feedback?: string|null} $data */
+        $data = $request->validate([
+            'grade' => ['required', 'integer', 'min:0', 'max:'.$assignment->max_points],
+            'feedback' => ['nullable', 'string', 'max:5000'],
+        ]);
+
+        /** @var User $instructor */
+        $instructor = $request->user();
+        $this->assignments->grade($instructor, $submission, $data);
+
+        return back()->with('success', 'Submission graded.');
+    }
+
+    public function brief(Assignment $assignment): StreamedResponse
+    {
+        $this->authorize('view', $assignment);
+
+        abort_if($assignment->file_path === null, 404);
+
+        return MediaDisk::of(null)->download(
+            $assignment->file_path,
+            $assignment->file_name ?? 'assignment',
+        );
+    }
+
+    public function file(Request $request, Assignment $assignment, AssignmentSubmission $submission): StreamedResponse
+    {
+        abort_unless((int) $submission->assignment_id === (int) $assignment->getKey(), 404);
+        $this->authorize('view', $submission);
+
+        abort_if($submission->file_path === null, 404);
+
+        return MediaDisk::of(null)->download(
+            $submission->file_path,
+            $submission->file_name ?? 'submission',
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function summary(Assignment $assignment): array
+    {
+        return [
+            'id' => (int) $assignment->getKey(),
+            'title' => $assignment->title,
+            'classroom' => $assignment->classroom?->name,
+            'course' => $assignment->course?->title,
+            'due_at' => $assignment->due_at?->toIso8601String(),
+            'overdue' => $assignment->isOverdue(),
+            'max_points' => (int) $assignment->max_points,
+            'submissions_count' => (int) ($assignment->submissions_count ?? 0),
+            'graded_count' => (int) ($assignment->graded_count ?? 0),
+            'file_name' => $assignment->file_name,
+            'file_url' => $assignment->file_path === null
+                ? null
+                : route('instructor.assignments.brief', ['assignment' => $assignment->getKey()]),
+            'url' => route('instructor.assignments.show', ['assignment' => $assignment->getKey()]),
+        ];
+    }
+}

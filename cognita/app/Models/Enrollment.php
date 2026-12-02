@@ -4,18 +4,20 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\EnrollmentStatus;
 use App\Enums\PaymentStatus;
 use Database\Factories\EnrollmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A student's membership of one class. Created when the class key is accepted.
+ * A student's place in one course.
  *
- * When the class belongs to a paid course the membership also carries the
- * payment state: the key gets a student into the class, and a confirmed payment
- * gets them into its live room.
+ * This is the access decision for the learning platform: every lesson checks
+ * that an active enrolment exists, and paid courses also require the payment
+ * status to reach `paid`.
  */
 class Enrollment extends Model
 {
@@ -24,13 +26,15 @@ class Enrollment extends Model
 
     /** @var list<string> */
     protected $fillable = [
-        'classroom_id',
+        'course_id',
         'student_id',
-        'joined_at',
+        'status',
         'payment_status',
         'amount_paid_cents',
         'paid_at',
         'payment_reference',
+        'enrolled_at',
+        'completed_at',
     ];
 
     /**
@@ -39,23 +43,41 @@ class Enrollment extends Model
     protected function casts(): array
     {
         return [
-            'joined_at' => 'datetime',
+            'status' => EnrollmentStatus::class,
             'payment_status' => PaymentStatus::class,
             'amount_paid_cents' => 'integer',
             'paid_at' => 'datetime',
+            'enrolled_at' => 'datetime',
+            'completed_at' => 'datetime',
         ];
     }
 
-    /** @return BelongsTo<Classroom, $this> */
-    public function classroom(): BelongsTo
+    /** @return BelongsTo<Course, $this> */
+    public function course(): BelongsTo
     {
-        return $this->belongsTo(Classroom::class);
+        return $this->belongsTo(Course::class);
     }
 
     /** @return BelongsTo<User, $this> */
     public function student(): BelongsTo
     {
         return $this->belongsTo(User::class, 'student_id');
+    }
+
+    /** @return HasMany<PaymentTransaction, $this> */
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(PaymentTransaction::class);
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status === EnrollmentStatus::Active;
+    }
+
+    public function isCompleted(): bool
+    {
+        return $this->status === EnrollmentStatus::Completed;
     }
 
     public function isPaid(): bool
@@ -68,14 +90,13 @@ class Enrollment extends Model
         return $this->payment_status === PaymentStatus::Pending;
     }
 
-    /**
-     * Whether this membership opens the live room of its class.
-     *
-     * A free course never asks for money; a paid course only accepts a
-     * membership the instructor has confirmed as paid.
-     */
-    public function grantsLiveAccess(?Course $course): bool
+    /** Whether this enrolment opens the course lessons right now. */
+    public function grantsAccess(): bool
     {
-        return $course === null || ! $course->requiresPayment() || $this->isPaid();
+        if (! $this->isActive() && ! $this->isCompleted()) {
+            return false;
+        }
+
+        return ! $this->course->requiresPayment() || $this->isPaid();
     }
 }

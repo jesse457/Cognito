@@ -83,18 +83,24 @@ class Classroom extends Model
         return $this->belongsTo(User::class, 'instructor_id');
     }
 
-    /** @return HasMany<Enrollment, $this> */
-    public function enrollments(): HasMany
+    /** @return HasMany<ClassroomMembership, $this> */
+    public function memberships(): HasMany
     {
-        return $this->hasMany(Enrollment::class);
+        return $this->hasMany(ClassroomMembership::class);
     }
 
     /** @return BelongsToMany<User, $this> */
     public function students(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'enrollments', 'classroom_id', 'student_id')
+        return $this->belongsToMany(User::class, 'classroom_memberships', 'classroom_id', 'student_id')
             ->withPivot('joined_at')
             ->withTimestamps();
+    }
+
+    /** Work set for this class. @return HasMany<Assignment, $this> */
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(Assignment::class);
     }
 
     /** @return HasOne<ClassBoard, $this> */
@@ -150,32 +156,32 @@ class Classroom extends Model
     public function hasMember(User $student): bool
     {
         if (
-            $this->relationLoaded('enrollments')
-            && $this->enrollments->contains(
-                static fn (Enrollment $enrollment): bool => (int) $enrollment->student_id === (int) $student->getKey(),
+            $this->relationLoaded('memberships')
+            && $this->memberships->contains(
+                static fn (ClassroomMembership $membership): bool => (int) $membership->student_id === (int) $student->getKey(),
             )
         ) {
             return true;
         }
 
-        return $this->enrollments()->where('student_id', $student->getKey())->exists();
+        return $this->memberships()->where('student_id', $student->getKey())->exists();
     }
 
     /** The student's membership row, if they have joined this class. */
-    public function enrollmentFor(User $student): ?Enrollment
+    public function membershipFor(User $student): ?ClassroomMembership
     {
-        if ($this->relationLoaded('enrollments')) {
-            $enrollment = $this->enrollments->firstWhere('student_id', (int) $student->getKey());
+        if ($this->relationLoaded('memberships')) {
+            $membership = $this->memberships->firstWhere('student_id', (int) $student->getKey());
 
-            if ($enrollment !== null) {
-                return $enrollment;
+            if ($membership !== null) {
+                return $membership;
             }
         }
 
-        return $this->enrollments()->where('student_id', $student->getKey())->first();
+        return $this->memberships()->where('student_id', $student->getKey())->first();
     }
 
-    /** Whether this class belongs to a course that charges for its live room. */
+    /** Whether this class belongs to a course that charges for access. */
     public function requiresPayment(): bool
     {
         return $this->course?->requiresPayment() ?? false;
@@ -184,9 +190,11 @@ class Classroom extends Model
     /** Whether this student can enter the live room right now. */
     public function hasPaidAccess(User $student): bool
     {
-        $enrollment = $this->enrollmentFor($student);
+        if (! $this->hasMember($student)) {
+            return false;
+        }
 
-        return $enrollment !== null && $enrollment->grantsLiveAccess($this->course);
+        return $this->course?->enrollmentFor($student)?->grantsAccess() ?? true;
     }
 
     /** The LiveKit room name. Stable for the lifetime of the class. */

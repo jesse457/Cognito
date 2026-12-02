@@ -7,7 +7,6 @@ namespace App\Policies;
 use App\Enums\CourseStatus;
 use App\Enums\Permission;
 use App\Models\Course;
-use App\Models\Enrollment;
 use App\Models\User;
 
 /** Course ownership, learner access and curriculum management. */
@@ -47,7 +46,7 @@ class CoursePolicy
         return $actor->hasPermission(Permission::ManageCurriculum) && $this->owns($actor, $course);
     }
 
-    /** Free courses are open to learners; paid courses need a confirmed membership. */
+    /** Every learner needs an active, paid-up enrollment before content opens. */
     public function viewContent(User $actor, Course $course): bool
     {
         if ($actor->isAdmin() || $this->owns($actor, $course)) {
@@ -58,13 +57,7 @@ class CoursePolicy
             return false;
         }
 
-        if (! $course->requiresPayment()) {
-            return true;
-        }
-
-        $enrollment = $this->enrollmentFor($actor, $course);
-
-        return $enrollment !== null && $enrollment->isPaid();
+        return $course->isEnrolledBy($actor);
     }
 
     public function learn(User $actor, Course $course): bool
@@ -72,16 +65,15 @@ class CoursePolicy
         return $this->viewContent($actor, $course);
     }
 
+    public function enroll(User $actor, Course $course): bool
+    {
+        return $actor->hasPermission(Permission::Learn)
+            && $course->status === CourseStatus::Published
+            && ! $course->isEnrolledBy($actor);
+    }
+
     private function owns(User $actor, Course $course): bool
     {
         return (int) $course->instructor_id === (int) $actor->getKey();
-    }
-
-    private function enrollmentFor(User $actor, Course $course): ?Enrollment
-    {
-        return Enrollment::query()
-            ->where('student_id', $actor->getKey())
-            ->whereHas('classroom', fn ($query) => $query->where('course_id', $course->getKey()))
-            ->first();
     }
 }

@@ -39,6 +39,6 @@ createInertiaApp({
         );
     },
     progress: {
-        color: '#1f4ae0',
+        color: '#00b87c',
     },
 });

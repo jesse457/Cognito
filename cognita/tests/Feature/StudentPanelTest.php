@@ -8,7 +8,6 @@ use App\Models\AttendanceRecord;
 use App\Models\ClassDocument;
 use App\Models\Classroom;
 use App\Models\Course;
-use App\Models\Enrollment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -28,11 +27,7 @@ class StudentPanelTest extends TestCase
 
     private function enroll(User $student, Classroom $classroom): void
     {
-        Enrollment::query()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'joined_at' => now(),
-        ]);
+        $this->membershipFor($student, $classroom);
     }
 
     private function attend(User $student, Classroom $classroom, string $date, int $minutes = 12): AttendanceRecord
@@ -76,7 +71,7 @@ class StudentPanelTest extends TestCase
         $this->document($mine, $instructor, 'Lecture 1.pdf');
 
         $this->actingAs($student)
-            ->get('/my-classes/classes')
+            ->get('/student/classes')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Classrooms')
@@ -95,7 +90,7 @@ class StudentPanelTest extends TestCase
             );
 
         $this->actingAs($student)
-            ->get('/my-classes/classes?q=not+yours')
+            ->get('/student/classes?q=not+yours')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Classrooms')
@@ -116,7 +111,7 @@ class StudentPanelTest extends TestCase
         $this->document($classroom, $instructor, 'Lecture 1.pdf', 12, 4096);
 
         $this->actingAs($student)
-            ->get("/my-classes/classes/{$classroom->id}")
+            ->get("/student/classes/{$classroom->id}")
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Classroom')
@@ -139,7 +134,7 @@ class StudentPanelTest extends TestCase
         $student = User::factory()->student()->create();
 
         $this->actingAs($student)
-            ->get("/my-classes/classes/{$classroom->id}")
+            ->get("/student/classes/{$classroom->id}")
             ->assertForbidden();
     }
 
@@ -159,7 +154,7 @@ class StudentPanelTest extends TestCase
         $this->attend(User::factory()->student()->create(), $classroomA, now()->toDateString(), 99);
 
         $this->actingAs($student)
-            ->get('/my-classes/attendance')
+            ->get('/student/attendance')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Attendance')
@@ -172,7 +167,7 @@ class StudentPanelTest extends TestCase
             );
 
         $this->actingAs($student)
-            ->get('/my-classes/attendance?classroom='.$classroomB->id)
+            ->get('/student/attendance?classroom='.$classroomB->id)
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('filters.classroom', $classroomB->id)
@@ -196,7 +191,7 @@ class StudentPanelTest extends TestCase
         $this->document($other, $instructor, 'Secret.pdf');
 
         $this->actingAs($student)
-            ->get('/my-classes/materials')
+            ->get('/student/materials')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Materials')
@@ -207,7 +202,7 @@ class StudentPanelTest extends TestCase
             );
 
         $this->actingAs($student)
-            ->get('/my-classes/materials?q=experiment')
+            ->get('/student/materials?q=experiment')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('stats.documents', 1)

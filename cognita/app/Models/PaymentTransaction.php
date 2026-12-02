@@ -20,7 +20,7 @@ class PaymentTransaction extends Model
     /** @var list<string> */
     protected $fillable = [
         'enrollment_id',
-        'classroom_id',
+        'course_id',
         'student_id',
         'instructor_id',
         'reference',
@@ -51,10 +51,10 @@ class PaymentTransaction extends Model
         return $this->belongsTo(Enrollment::class);
     }
 
-    /** @return BelongsTo<Classroom, $this> */
-    public function classroom(): BelongsTo
+    /** @return BelongsTo<Course, $this> */
+    public function course(): BelongsTo
     {
-        return $this->belongsTo(Classroom::class);
+        return $this->belongsTo(Course::class);
     }
 
     /** @return BelongsTo<User, $this> */

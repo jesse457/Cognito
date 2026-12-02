@@ -7,7 +7,6 @@ namespace Tests\Feature;
 use App\Models\AttendanceRecord;
 use App\Models\CallSession;
 use App\Models\Classroom;
-use App\Models\Enrollment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -19,11 +18,7 @@ class AttendanceTest extends TestCase
 
     private function membership(User $student, Classroom $classroom): void
     {
-        Enrollment::query()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'joined_at' => now(),
-        ]);
+        $this->membershipFor($student, $classroom);
     }
 
     private function openRoom(Classroom $classroom): CallSession

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Enums\PaymentStatus;
 use App\Enums\TransactionStatus;
-use App\Models\Classroom;
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\PaymentTransaction;
@@ -19,8 +19,8 @@ class StripePaymentTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** @return array{0: Classroom, 1: User, 2: User, 3: Enrollment} */
-    private function paidClassroom(int $priceCents = 4900): array
+    /** @return array{0: Course, 1: User, 2: User, 3: Enrollment} */
+    private function paidCourse(int $priceCents = 4900): array
     {
         $instructor = User::factory()->instructor()->create([
             'stripe_account_id' => 'acct_test',
@@ -32,23 +32,22 @@ class StripePaymentTest extends TestCase
             'instructor_id' => $instructor->getKey(),
         ]);
 
-        $classroom = Classroom::factory()->forCourse($course)->create();
         $student = User::factory()->student()->create();
 
         $enrollment = Enrollment::factory()->create([
-            'classroom_id' => $classroom->getKey(),
+            'course_id' => $course->getKey(),
             'student_id' => $student->getKey(),
-            'payment_status' => 'unpaid',
+            'payment_status' => PaymentStatus::Unpaid,
         ]);
 
-        return [$classroom, $student, $instructor, $enrollment];
+        return [$course, $student, $instructor, $enrollment];
     }
 
-    private function pendingTransaction(Enrollment $enrollment, User $instructor): PaymentTransaction
+    private function pendingTransaction(Enrollment $enrollment, Course $course, User $instructor): PaymentTransaction
     {
         return PaymentTransaction::query()->create([
             'enrollment_id' => $enrollment->getKey(),
-            'classroom_id' => $enrollment->classroom_id,
+            'course_id' => $course->getKey(),
             'student_id' => $enrollment->student_id,
             'instructor_id' => $instructor->getKey(),
             'merchant_reference' => 'card-'.$enrollment->getKey().'-test',
@@ -57,6 +56,23 @@ class StripePaymentTest extends TestCase
             'net_cents' => 4655,
             'currency' => 'USD',
             'status' => TransactionStatus::Pending,
+        ]);
+    }
+
+    private function succeededTransaction(Enrollment $enrollment, Course $course, User $instructor): PaymentTransaction
+    {
+        return PaymentTransaction::query()->create([
+            'enrollment_id' => $enrollment->getKey(),
+            'course_id' => $course->getKey(),
+            'student_id' => $enrollment->student_id,
+            'instructor_id' => $instructor->getKey(),
+            'merchant_reference' => 'card-'.$enrollment->getKey().'-paid',
+            'reference' => 'cs_test_paid',
+            'amount_cents' => 4900,
+            'fee_cents' => 245,
+            'net_cents' => 4655,
+            'currency' => 'USD',
+            'status' => TransactionStatus::Succeeded,
         ]);
     }
 
@@ -69,94 +85,95 @@ class StripePaymentTest extends TestCase
         return "t={$timestamp},v1={$signature}";
     }
 
-    public function test_a_student_can_open_the_payment_page_for_an_unpaid_class(): void
+    public function test_a_student_can_open_the_payment_page_for_an_unpaid_course(): void
     {
-        [$classroom, $student] = $this->paidClassroom();
+        [$course, $student] = $this->paidCourse();
 
         $this->actingAs($student)
-            ->get(route('student.payment.show', ['classroom' => $classroom->getKey()]))
+            ->get(route('student.payment.show', ['course' => $course->getKey()]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Payment')
-                ->where('classroom.id', $classroom->getKey())
-                ->where('course.title', $classroom->course->title)
+                ->where('course.id', $course->getKey())
+                ->where('course.title', $course->title)
                 ->where('payment.status', 'unpaid')
-                ->where('payment.checkout_url', route('student.payment.checkout', ['classroom' => $classroom->getKey()]))
+                ->where('payment.checkout_url', route('student.payment.checkout', ['course' => $course->getKey()]))
                 ->where('checkout_result', null)
             );
 
         $this->actingAs($student)
-            ->get(route('student.payment.show', ['classroom' => $classroom->getKey()]).'?payment=cancelled')
+            ->get(route('student.payment.show', ['course' => $course->getKey()]).'?payment=cancelled')
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where('checkout_result', 'cancelled'));
     }
 
-    public function test_a_paid_course_page_redirects_to_the_payment_page(): void
+    public function test_enrolling_in_a_paid_course_redirects_to_the_payment_page(): void
     {
         $instructor = User::factory()->instructor()->create();
         $course = Course::factory()->paid(7900)->create(['instructor_id' => $instructor->getKey()]);
-        $classroom = Classroom::factory()->forCourse($course)->create();
         $student = User::factory()->student()->create();
 
         $this->actingAs($student)
-            ->get(route('community.courses.show', ['course' => $course->getKey()]))
+            ->get(route('student.courses.show', ['course' => $course->getKey()]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('access_reason', 'enroll')
-                ->where('payment.course_payment_url', route('student.course.payment.start', ['course' => $course->getKey()]))
+                ->where('can_access', false)
+                ->where('payment.enrolled', false)
+                ->where('payment.status', 'unpaid')
+                ->where('enroll_url', route('student.courses.enroll', ['course' => $course->getKey()]))
             );
 
         $this->actingAs($student)
-            ->post(route('student.course.payment.start', ['course' => $course->getKey()]))
-            ->assertRedirect(route('student.payment.show', ['classroom' => $classroom->getKey()]));
+            ->post(route('student.courses.enroll', ['course' => $course->getKey()]))
+            ->assertRedirect(route('student.payment.show', ['course' => $course->getKey()]));
 
         $this->assertDatabaseHas('enrollments', [
-            'classroom_id' => $classroom->getKey(),
+            'course_id' => $course->getKey(),
             'student_id' => $student->getKey(),
             'payment_status' => 'unpaid',
         ]);
     }
 
-    public function test_a_paid_course_without_a_class_creates_one_for_checkout(): void
+    public function test_the_payment_page_creates_an_enrollment_for_an_unpaid_course(): void
     {
-        $instructor = User::factory()->instructor()->create();
-        $course = Course::factory()->paid(7900)->create(['instructor_id' => $instructor->getKey()]);
+        $course = Course::factory()->paid(7900)->create();
         $student = User::factory()->student()->create();
 
+        $this->assertDatabaseCount('enrollments', 0);
         $this->assertDatabaseCount('classrooms', 0);
 
-        $response = $this->actingAs($student)
-            ->post(route('student.course.payment.start', ['course' => $course->getKey()]));
+        $this->actingAs($student)
+            ->get(route('student.payment.show', ['course' => $course->getKey()]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('payment.enrolled', true)
+                ->where('payment.status', 'unpaid')
+            );
 
-        $classroom = Classroom::query()->where('course_id', $course->getKey())->firstOrFail();
-
-        $response->assertRedirect(route('student.payment.show', ['classroom' => $classroom->getKey()]));
-
-        $this->assertSame($course->title, $classroom->name);
-        $this->assertSame((int) $instructor->getKey(), (int) $classroom->instructor_id);
         $this->assertDatabaseHas('enrollments', [
-            'classroom_id' => $classroom->getKey(),
+            'course_id' => $course->getKey(),
             'student_id' => $student->getKey(),
             'payment_status' => 'unpaid',
         ]);
+        $this->assertDatabaseCount('classrooms', 0);
     }
 
-    public function test_the_payment_page_sends_paid_students_back_to_their_class(): void
+    public function test_the_payment_page_sends_paid_students_back_to_their_course(): void
     {
-        [$classroom, $student, , $enrollment] = $this->paidClassroom();
+        [$course, $student, , $enrollment] = $this->paidCourse();
 
         $enrollment->forceFill(['payment_status' => 'paid'])->save();
 
         $this->actingAs($student)
-            ->get(route('student.payment.show', ['classroom' => $classroom->getKey()]))
-            ->assertRedirect(route('student.classes.show', ['classroom' => $classroom->getKey()]));
+            ->get(route('student.payment.show', ['course' => $course->getKey()]))
+            ->assertRedirect(route('student.courses.show', ['course' => $course->getKey()]));
     }
 
     public function test_the_success_return_confirms_a_paid_checkout(): void
     {
-        [$classroom, $student, $instructor, $enrollment] = $this->paidClassroom();
+        [$course, $student, $instructor, $enrollment] = $this->paidCourse();
 
-        $transaction = $this->pendingTransaction($enrollment, $instructor);
+        $transaction = $this->pendingTransaction($enrollment, $course, $instructor);
 
         Http::fake([
             'https://api.stripe.com/v1/checkout/sessions/cs_test_123' => Http::response([
@@ -170,8 +187,8 @@ class StripePaymentTest extends TestCase
         ]);
 
         $this->actingAs($student)
-            ->get(route('student.payment.show', ['classroom' => $classroom->getKey()]).'?payment=success&session_id=cs_test_123')
-            ->assertRedirect(route('student.classes.show', ['classroom' => $classroom->getKey()]));
+            ->get(route('student.payment.show', ['course' => $course->getKey()]).'?payment=success&session_id=cs_test_123')
+            ->assertRedirect(route('student.courses.show', ['course' => $course->getKey()]));
 
         $this->assertTrue($enrollment->fresh()->isPaid());
         $this->assertSame(TransactionStatus::Succeeded, $transaction->fresh()->status);
@@ -186,22 +203,23 @@ class StripePaymentTest extends TestCase
             ]),
         ]);
 
-        [$classroom, $student, $instructor] = $this->paidClassroom();
+        [$course, $student, $instructor, $enrollment] = $this->paidCourse();
 
         $this->actingAs($student)
-            ->get(route('student.classes.show', ['classroom' => $classroom->getKey()]))
+            ->get(route('student.courses.show', ['course' => $course->getKey()]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('payment.required', true)
-                ->where('payment.checkout_url', route('student.payment.checkout', ['classroom' => $classroom->getKey()]))
+                ->where('payment.checkout_url', route('student.payment.checkout', ['course' => $course->getKey()]))
             );
 
         $this->actingAs($student)
-            ->post(route('student.payment.checkout', ['classroom' => $classroom->getKey()]))
+            ->post(route('student.payment.checkout', ['course' => $course->getKey()]))
             ->assertRedirect('https://checkout.stripe.test/cs_test_123');
 
         $this->assertDatabaseHas('payment_transactions', [
-            'enrollment_id' => $classroom->enrollments()->firstOrFail()->getKey(),
+            'enrollment_id' => $enrollment->getKey(),
+            'course_id' => $course->getKey(),
             'instructor_id' => $instructor->getKey(),
             'amount_cents' => 4900,
             'fee_cents' => 245,
@@ -210,14 +228,15 @@ class StripePaymentTest extends TestCase
             'status' => 'pending',
         ]);
 
-        Http::assertSent(function ($request) use ($instructor, $classroom): bool {
+        Http::assertSent(function ($request) use ($instructor, $course): bool {
             parse_str($request->body(), $data);
-            $return = route('student.payment.show', ['classroom' => $classroom->getKey()]);
+            $return = route('student.payment.show', ['course' => $course->getKey()]);
 
             return $request->url() === 'https://api.stripe.com/v1/checkout/sessions'
                 && data_get($data, 'payment_intent_data.transfer_data.destination') === null
                 && data_get($data, 'payment_intent_data.application_fee_amount') === null
                 && (int) data_get($data, 'line_items.0.price_data.unit_amount') === 4900
+                && data_get($data, 'metadata.course_id') === (string) $course->getKey()
                 && data_get($data, 'metadata.instructor_id') === (string) $instructor->getKey()
                 && data_get($data, 'success_url') === $return.'?payment=success&session_id={CHECKOUT_SESSION_ID}'
                 && data_get($data, 'cancel_url') === $return.'?payment=cancelled';
@@ -226,9 +245,9 @@ class StripePaymentTest extends TestCase
 
     public function test_the_webhook_marks_the_enrollment_paid(): void
     {
-        [$classroom, $student, $instructor, $enrollment] = $this->paidClassroom();
+        [$course, $student, $instructor, $enrollment] = $this->paidCourse();
 
-        $transaction = $this->pendingTransaction($enrollment, $instructor);
+        $transaction = $this->pendingTransaction($enrollment, $course, $instructor);
 
         $payload = [
             'id' => 'evt_test',
@@ -271,7 +290,7 @@ class StripePaymentTest extends TestCase
         $this->assertSame(4655, (int) $instructor->fresh()->balanceInt);
 
         $this->actingAs($student)
-            ->get(route('student.classes.show', ['classroom' => $classroom->getKey()]))
+            ->get(route('student.courses.show', ['course' => $course->getKey()]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('payment.can_access', true)
@@ -281,9 +300,9 @@ class StripePaymentTest extends TestCase
 
     public function test_an_invalid_webhook_signature_is_rejected(): void
     {
-        [$classroom, , $instructor, $enrollment] = $this->paidClassroom();
+        [$course, $student, $instructor, $enrollment] = $this->paidCourse();
 
-        $transaction = $this->pendingTransaction($enrollment, $instructor);
+        $transaction = $this->pendingTransaction($enrollment, $course, $instructor);
 
         $this->postJson('/webhooks/stripe', [
             'id' => 'evt_test',
@@ -293,7 +312,7 @@ class StripePaymentTest extends TestCase
 
         $this->assertSame(TransactionStatus::Pending, $transaction->fresh()->status);
         $this->assertFalse($enrollment->fresh()->isPaid());
-        $this->assertFalse($classroom->hasPaidAccess($enrollment->student));
+        $this->assertFalse($course->fresh()->isEnrolledBy($student));
     }
 
     public function test_an_instructor_can_connect_a_stripe_account(): void
@@ -325,22 +344,10 @@ class StripePaymentTest extends TestCase
 
     public function test_the_payout_page_shows_balance_and_withdrawal_history(): void
     {
-        [$classroom, , $instructor, $enrollment] = $this->paidClassroom();
-        $student = User::factory()->student()->create(['name' => 'Ada Lovelace']);
+        [$course, $student, $instructor, $enrollment] = $this->paidCourse();
+        $student->forceFill(['name' => 'Ada Lovelace'])->save();
 
-        PaymentTransaction::query()->create([
-            'enrollment_id' => $enrollment->getKey(),
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'instructor_id' => $instructor->getKey(),
-            'merchant_reference' => 'card-'.$enrollment->getKey().'-paid',
-            'reference' => 'cs_test_paid',
-            'amount_cents' => 4900,
-            'fee_cents' => 245,
-            'net_cents' => 4655,
-            'currency' => 'USD',
-            'status' => TransactionStatus::Succeeded,
-        ]);
+        $this->succeededTransaction($enrollment, $course, $instructor);
 
         $instructor->deposit(4655);
         $instructor->withdraw(1000);
@@ -367,6 +374,7 @@ class StripePaymentTest extends TestCase
                 ->where('totals.currency', 'USD')
                 ->has('transactions', 1)
                 ->where('transactions.0.student', 'Ada Lovelace')
+                ->where('transactions.0.course', $course->title)
                 ->has('payouts', 1)
                 ->where('payouts.0.id', $payout->getKey())
                 ->where('payouts.0.status', 'paid')
@@ -384,22 +392,9 @@ class StripePaymentTest extends TestCase
             'https://api.stripe.com/v1/transfers' => Http::response(['id' => 'tr_test_new']),
         ]);
 
-        [$classroom, , $instructor, $enrollment] = $this->paidClassroom();
-        $student = User::factory()->student()->create();
+        [$course, , $instructor, $enrollment] = $this->paidCourse();
 
-        PaymentTransaction::query()->create([
-            'enrollment_id' => $enrollment->getKey(),
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'instructor_id' => $instructor->getKey(),
-            'merchant_reference' => 'card-'.$enrollment->getKey().'-paid',
-            'amount_cents' => 4900,
-            'fee_cents' => 245,
-            'net_cents' => 4655,
-            'currency' => 'USD',
-            'status' => TransactionStatus::Succeeded,
-        ]);
-
+        $this->succeededTransaction($enrollment, $course, $instructor);
         $instructor->deposit(4655);
 
         $this->actingAs($instructor)
@@ -431,21 +426,9 @@ class StripePaymentTest extends TestCase
     {
         Http::fake();
 
-        [$classroom, , $instructor, $enrollment] = $this->paidClassroom();
-        $student = User::factory()->student()->create();
+        [$course, , $instructor, $enrollment] = $this->paidCourse();
 
-        PaymentTransaction::query()->create([
-            'enrollment_id' => $enrollment->getKey(),
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'instructor_id' => $instructor->getKey(),
-            'merchant_reference' => 'card-'.$enrollment->getKey().'-paid',
-            'amount_cents' => 4900,
-            'fee_cents' => 245,
-            'net_cents' => 4655,
-            'currency' => 'USD',
-            'status' => TransactionStatus::Succeeded,
-        ]);
+        $this->succeededTransaction($enrollment, $course, $instructor);
 
         $instructor->deposit(4655);
         $instructor->withdraw(4655);

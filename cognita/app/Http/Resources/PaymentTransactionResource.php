@@ -24,7 +24,7 @@ class PaymentTransactionResource extends JsonResource
             'net_cents' => (int) $this->net_cents,
             'currency' => $this->currency,
             'student' => $this->student?->name ?? 'Former member',
-            'classroom' => $this->classroom?->name,
+            'course' => $this->course?->title,
             'created_at' => HumanTime::ago($this->created_at),
         ];
     }

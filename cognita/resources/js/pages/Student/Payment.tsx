@@ -17,16 +17,10 @@ import { routes } from '@/lib/routes';
 import type { PaymentState } from '@/types';
 
 interface PaymentPageProps {
-    classroom: {
-        id: number;
-        name: string;
-        course: string;
-        instructor: string | null;
-        url: string;
-    };
     course: {
         id: number;
         title: string;
+        instructor: string | null;
         url: string;
     };
     payment: PaymentState;
@@ -37,12 +31,7 @@ interface PaymentPageProps {
  * One place to pay for a class: card first, then any link or instructions the
  * instructor added, then the manual "I have paid" notice for bank transfers.
  */
-export default function StudentPayment({
-    classroom,
-    course,
-    payment,
-    checkout_result: checkoutResult,
-}: PaymentPageProps) {
+export default function StudentPayment({ course, payment, checkout_result: checkoutResult }: PaymentPageProps) {
     const form = useForm({ payment_reference: payment.reference ?? '' });
     const label = payment.price_label ?? 'this course';
 
@@ -61,10 +50,12 @@ export default function StudentPayment({
             <Head title={`Pay for ${course.title}`} />
 
             <nav className="flex items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
-                <Link href={routes.student.classroom(classroom.id)} className="inline-flex items-center gap-1 hover:text-ink">
+                <Link href={routes.student.courses} className="inline-flex items-center gap-1 hover:text-ink">
                     <ArrowLeft size={13} aria-hidden="true" />
-                    {classroom.name}
+                    Courses
                 </Link>
+                <span aria-hidden="true">/</span>
+                <Link href={course.url} className="hover:text-ink">{course.title}</Link>
                 <span aria-hidden="true">/</span>
                 <span className="text-ink">Payment</span>
             </nav>
@@ -74,8 +65,7 @@ export default function StudentPayment({
                     <p className="eyebrow">Secure checkout</p>
                     <h1 className="page-title mt-1.5">Pay for {course.title}</h1>
                     <p className="page-sub mt-2 max-w-[70ch]">
-                        Your place in {classroom.name} is reserved. Choose how you want to pay; lessons and the live
-                        room unlock once your payment is confirmed.
+                        Your place in the course is reserved. Choose how you want to pay; the lessons unlock once your payment is confirmed.
                     </p>
                 </div>
                 <span
@@ -206,7 +196,7 @@ export default function StudentPayment({
                                     Already paid another way?
                                 </h2>
                                 <p className="meta mt-0.5">
-                                    Tell your instructor so they can check it and unlock the class.
+                                    Tell your instructor so they can check it and unlock the course.
                                 </p>
                             </div>
                             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-sunken text-ink-muted">
@@ -220,8 +210,7 @@ export default function StudentPayment({
                                 <div>
                                     <p className="text-[13px] font-medium text-ink">Payment notice sent</p>
                                     <p className="meta mt-1">
-                                        Your instructor will confirm it from the class roster. The room opens after
-                                        that.
+                                        Your instructor will confirm it from the course roster. The lessons open after that.
                                     </p>
                                 </div>
                             </div>
@@ -267,10 +256,7 @@ export default function StudentPayment({
                         <h2 id="summary-heading" className="mt-1.5 text-[16px] font-semibold text-ink">
                             {course.title}
                         </h2>
-                        <p className="meta mt-1">
-                            {classroom.name}
-                            {classroom.instructor ? ` · ${classroom.instructor}` : ''}
-                        </p>
+                        <p className="meta mt-1">{course.instructor ?? 'Self-paced course'}</p>
 
                         <dl className="mt-4 flex flex-col gap-2 border-t border-line pt-3 text-[13px]">
                             <div className="flex items-center justify-between gap-3">
@@ -289,14 +275,14 @@ export default function StudentPayment({
                                 What unlocks
                             </p>
                             <ul className="mt-2 flex flex-col gap-1.5 text-[12px] text-ink-muted">
-                                <li>Lessons, videos and class notes</li>
-                                <li>The live room and shared board</li>
-                                <li>Files your instructor shares</li>
+                                <li>Every published lesson in the course</li>
+                                <li>Lesson notes, videos and files</li>
+                                <li>Your checks and progress tracking</li>
                             </ul>
                         </div>
 
-                        <Link href={classroom.url} className="btn btn-outline mt-4 w-full justify-center">
-                            Back to class
+                        <Link href={course.url} className="btn btn-outline mt-4 w-full justify-center">
+                            Back to course
                             <ArrowRight size={14} aria-hidden="true" />
                         </Link>
                     </section>

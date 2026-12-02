@@ -7,7 +7,6 @@ namespace Tests\Feature;
 use App\Enums\UserRole;
 use App\Models\Classroom;
 use App\Models\Course;
-use App\Models\Enrollment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -60,10 +59,8 @@ class AdminConsoleTest extends TestCase
         $student = User::factory()->student()->create();
         $classroom = Classroom::factory()->create();
 
-        Enrollment::factory()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-        ]);
+        $this->membershipFor($student, $classroom);
+        $this->enrollFor($student, $classroom);
 
         $this->actingAs($admin)
             ->from('/admin/users')

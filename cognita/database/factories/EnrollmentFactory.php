@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Enums\EnrollmentStatus;
 use App\Enums\PaymentStatus;
-use App\Models\Classroom;
+use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -24,17 +25,19 @@ class EnrollmentFactory extends Factory
     public function definition(): array
     {
         return [
-            'classroom_id' => Classroom::factory(),
+            'course_id' => Course::factory(),
             'student_id' => User::factory()->student(),
-            'joined_at' => now(),
-            'payment_status' => PaymentStatus::Free->value,
+            'status' => EnrollmentStatus::Active,
+            'payment_status' => PaymentStatus::Free,
             'amount_paid_cents' => 0,
             'paid_at' => null,
             'payment_reference' => null,
+            'enrolled_at' => now(),
+            'completed_at' => null,
         ];
     }
 
-    /** A membership the instructor has confirmed as paid. */
+    /** A course the instructor has confirmed as paid. */
     public function paid(int $amountCents = 4900): static
     {
         return $this->state(fn (array $attributes): array => [
@@ -50,6 +53,15 @@ class EnrollmentFactory extends Factory
         return $this->state(fn (array $attributes): array => [
             'payment_status' => PaymentStatus::Pending->value,
             'paid_at' => null,
+        ]);
+    }
+
+    /** An enrolment that has finished every lesson. */
+    public function completed(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'status' => EnrollmentStatus::Completed,
+            'completed_at' => now(),
         ]);
     }
 }

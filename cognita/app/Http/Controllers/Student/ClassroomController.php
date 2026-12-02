@@ -114,14 +114,14 @@ class ClassroomController extends Controller
                         'join_code' => $classroom->join_code,
                         'course' => $classroom->course?->title,
                         'instructor' => $classroom->instructor?->name,
-                        'members' => (int) $classroom->enrollments_count,
+                        'members' => (int) $classroom->memberships_count,
                         'live' => in_array($id, $liveIds, true),
                         'last_attended' => $this->lastAttendedLabel($summary['last_on']),
                         'sessions' => $summary['sessions'],
                         'time_in_class' => HumanTime::duration($summary['seconds']),
                         'days' => $summary['days'],
                         'materials' => (int) ($documents[$id] ?? 0),
-                        'payment' => $this->payments->stateFor($classroom, $student),
+                        'payment' => $this->payments->stateForClassroom($classroom, $student),
                         'call_url' => route('call.show', ['classroom' => $id]),
                         'class_url' => route('student.classes.show', ['classroom' => $id]),
                     ];
@@ -139,7 +139,7 @@ class ClassroomController extends Controller
         $this->authorize('view', $classroom);
 
         $classroom->load(['course:id,title,is_paid,price_cents,currency,payment_url,payment_instructions', 'instructor:id,name']);
-        $classroom->loadCount('enrollments');
+        $classroom->loadCount('memberships');
 
         $records = AttendanceRecord::query()
             ->where('classroom_id', $classroom->getKey())
@@ -188,7 +188,7 @@ class ClassroomController extends Controller
                 'join_code' => $classroom->join_code,
                 'course' => $classroom->course?->title,
                 'instructor' => $classroom->instructor?->name,
-                'members' => (int) $classroom->enrollments_count,
+                'members' => (int) $classroom->memberships_count,
                 'live' => $live,
                 'call_url' => route('call.show', ['classroom' => $classroom->getKey()]),
                 'board' => [
@@ -219,7 +219,7 @@ class ClassroomController extends Controller
                 ->values()
                 ->all(),
             'materials' => $documents,
-            'payment' => $this->payments->stateFor($classroom, $student),
+            'payment' => $this->payments->stateForClassroom($classroom, $student),
             'session_state' => $sessionState,
             'sessions' => $this->sessions($classroom),
         ]);

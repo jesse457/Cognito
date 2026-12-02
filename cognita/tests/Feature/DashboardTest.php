@@ -7,7 +7,6 @@ namespace Tests\Feature;
 use App\Models\AttendanceRecord;
 use App\Models\Classroom;
 use App\Models\Course;
-use App\Models\Enrollment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -26,11 +25,7 @@ class DashboardTest extends TestCase
 
     private function enroll(User $student, Classroom $classroom): void
     {
-        Enrollment::query()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'joined_at' => now(),
-        ]);
+        $this->membershipFor($student, $classroom);
     }
 
     public function test_the_instructor_dashboard_reports_live_rooms_and_the_students_in_them(): void
@@ -136,7 +131,7 @@ class DashboardTest extends TestCase
         ]);
 
         $this->actingAs($student)
-            ->get('/my-classes')
+            ->get('/student')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Home')
@@ -169,7 +164,7 @@ class DashboardTest extends TestCase
         $student = User::factory()->student()->create();
 
         $this->actingAs($student)
-            ->get('/my-classes')
+            ->get('/student')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('stats.classes', 0)

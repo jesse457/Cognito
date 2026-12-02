@@ -48,7 +48,7 @@ export default function Profile({ user, totals }: ProfileProps) {
                 {
                     label: 'Courses',
                     body: 'Browse free and paid courses.',
-                    href: routes.community.courses,
+                    href: routes.student.courses,
                     icon: Books,
                 },
             ]),

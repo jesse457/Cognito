@@ -13,10 +13,6 @@ type AccessFilter = 'all' | 'free' | 'paid';
 type CourseSort = 'title' | 'sections' | 'lessons';
 
 function CourseBadge({ course }: { course: StudentCourseView }) {
-    if (course.owned) {
-        return <span className="chip chip-mentor">Your course</span>;
-    }
-
     if (course.payment_status === 'pending') {
         return <span className="chip chip-brand">Payment pending</span>;
     }
@@ -30,8 +26,12 @@ function CourseBadge({ course }: { course: StudentCourseView }) {
         );
     }
 
-    if (course.enrolled) {
+    if (course.enrolled && course.can_access) {
         return <span className="chip chip-live">Enrolled</span>;
+    }
+
+    if (course.enrolled) {
+        return <span className="chip chip-brand">Payment pending</span>;
     }
 
     return course.is_paid ? (
@@ -118,7 +118,7 @@ export default function StudentCourses({
                         <p className="meta mt-0.5">
                             {mine.length === 0
                                 ? 'Courses you teach or study will appear here.'
-                                : `${pluralize(mine.length, 'course')} you teach or study`}
+                                : `${pluralize(mine.length, 'course')} you are studying`}
                         </p>
                     </div>
                     {user?.role === 'instructor' ? (
@@ -154,10 +154,10 @@ export default function StudentCourses({
                             >
                                 <Link
                                     href={course.url}
-                                    className="relative flex h-28 items-center justify-center overflow-hidden bg-gradient-to-br from-mentor/25 via-brand-soft to-surface-sunken"
+                                    className="relative flex h-28 items-center justify-center overflow-hidden border-b border-line bg-surface-sunken"
                                     aria-label={course.title}
                                 >
-                                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-surface/80 text-mentor shadow-card">
+                                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-surface text-ink-soft">
                                         <Books size={24} aria-hidden="true" />
                                     </span>
                                     <span className="absolute top-2 left-2">
@@ -177,14 +177,14 @@ export default function StudentCourses({
                                     </Link>
 
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-ink-muted">
-                                        <span>{course.owned ? 'Teaching' : course.instructor ?? 'Instructor'}</span>
+                                        <span>{course.instructor ?? 'Instructor'}</span>
                                         <span>{pluralize(course.sections_count, 'section')}</span>
                                         {course.price_label ? <span>{course.price_label}</span> : null}
                                     </div>
 
                                     <div className="mt-auto pt-1">
                                         <div className="flex items-center justify-between text-[11px] text-ink-muted">
-                                            <span>{course.owned ? 'Published lessons' : 'Your progress'}</span>
+                                            <span>'Your progress'</span>
                                             <span className="tabular">{course.progress.percent}%</span>
                                         </div>
                                         <div
@@ -195,7 +195,7 @@ export default function StudentCourses({
                                             aria-valuemin={0}
                                             aria-valuemax={100}
                                         >
-                                            <div className="h-full rounded-full bg-mentor" style={{ width: `${course.progress.percent}%` }} />
+                                            <div className="h-full rounded-full bg-brand" style={{ width: `${course.progress.percent}%` }} />
                                         </div>
                                     </div>
 
@@ -212,11 +212,9 @@ export default function StudentCourses({
                                             ? course.payment_status === 'pending'
                                                 ? 'Payment pending'
                                                 : 'Pay now'
-                                            : course.owned
-                                              ? 'Open course'
-                                              : course.progress.completed > 0
-                                                ? 'Continue'
-                                                : 'Start'}
+                                            : course.progress.completed > 0
+                                              ? 'Continue'
+                                              : 'Start'}
                                     </Link>
                                 </div>
                             </article>
@@ -229,7 +227,7 @@ export default function StudentCourses({
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <h2 id="explore-heading" className="section-title">Explore courses</h2>
-                        <p className="meta mt-0.5">New courses to discover — courses you teach or study are not listed here.</p>
+                        <p className="meta mt-0.5">New courses to discover — courses you have joined are not listed here.</p>
                     </div>
                     {filtering ? (
                         <p className="meta">Showing {visible.length} of {explore.length} courses</p>

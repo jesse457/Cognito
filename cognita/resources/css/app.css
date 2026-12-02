@@ -12,14 +12,14 @@
 |--------------------------------------------------------------------------
 | Cognita design tokens
 |--------------------------------------------------------------------------
-| A studio tool, not a brochure: cool graphite neutrals, one cobalt accent,
-| hairline rules instead of boxed cards, and monospace for anything that is
-| measured (keys, counts, clocks). Everything, including the live call stage,
-| follows the system theme; the stage has its own tokens so the room keeps its
-| identity in both light and dark. The board itself stays a sheet of paper.
+| A bright, friendly workspace: near-white surfaces, one emerald accent,
+| soft hairline rules, and monospace for anything that is measured (keys,
+| counts, clocks). Everything, including the live call stage, follows the
+| system theme; the stage has its own tokens so the room keeps its identity
+| in both light and dark. The board itself stays a sheet of paper.
 |
-| One accent (cobalt), one mentor accent (violet, instructor surfaces only),
-| one neutral family (cool graphite), one radius scale:
+| One accent (emerald), one mentor accent (violet, instructor surfaces only),
+| one neutral family (cool gray), one radius scale:
 | controls 8px, inputs 8px, cards 12px, panels 14px, pills for chips only.
 |
 */
@@ -27,32 +27,32 @@
     --font-sans: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-    --color-canvas: #f1f3f7;
+    --color-canvas: #f5f8f9;
     --color-surface: #ffffff;
-    --color-surface-sunken: #eaedf2;
-    --color-ink: #0b0d12;
-    --color-ink-muted: #4c5563;
-    --color-ink-soft: #6e7787;
-    --color-line: #e3e6ec;
-    --color-line-strong: #ccd2dc;
+    --color-surface-sunken: #f1f5f6;
+    --color-ink: #1d2939;
+    --color-ink-muted: #667085;
+    --color-ink-soft: #98a2b3;
+    --color-line: #e7edf0;
+    --color-line-strong: #d0d9df;
 
-    --color-brand: #1f4ae0;
-    --color-brand-strong: #173ab4;
-    --color-brand-soft: #e8edfd;
+    --color-brand: #00b87c;
+    --color-brand-strong: #009e6a;
+    --color-brand-soft: #e6f8f1;
     --color-brand-ink: #ffffff;
 
-    --color-live: #0d8a52;
-    --color-live-soft: #dff4ea;
+    --color-live: #079455;
+    --color-live-soft: #e7f6ee;
     --color-live-ink: #ffffff;
-    --color-warn: #8d5607;
-    --color-warn-soft: #fbefda;
-    --color-danger: #c0392b;
-    --color-danger-soft: #fbeae8;
+    --color-warn: #b54708;
+    --color-warn-soft: #fef0e0;
+    --color-danger: #d92d20;
+    --color-danger-soft: #feeceb;
     --color-danger-ink: #ffffff;
 
     /* Instructor-only surfaces read as a distinct desk, not another tab. */
-    --color-mentor: #6b4ee6;
-    --color-mentor-soft: #ece9fd;
+    --color-mentor: #7a5af8;
+    --color-mentor-soft: #f0edff;
 
     /* The stage is the room with the cameras in it: lighter than the product
        in light mode, darker in dark mode, but never a separate theme. */
@@ -64,8 +64,8 @@
     --color-stage-warn: #8d5607;
     --color-stage-danger: #c0392b;
 
-    --shadow-card: 0 1px 2px rgb(11 13 18 / 0.04);
-    --shadow-brand: 0 1px 2px rgb(31 74 224 / 0.3);
+    --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04);
+    --shadow-brand: 0 1px 2px rgb(0 184 124 / 0.28);
     --shadow-float: 0 16px 40px -12px rgb(11 13 18 / 0.22), 0 1px 2px rgb(11 13 18 / 0.06);
     --shadow-stage: 0 28px 70px -24px rgb(11 13 18 / 0.32);
 
@@ -87,26 +87,26 @@
 html.dark {
     color-scheme: dark;
 
-    --color-canvas: #0a0c11;
-    --color-surface: #11141a;
-    --color-surface-sunken: #171b23;
-    --color-ink: #eceef3;
-    --color-ink-muted: #a2aab8;
-    --color-ink-soft: #7b8391;
-    --color-line: #22262f;
-    --color-line-strong: #333947;
+    --color-canvas: #0a0f14;
+    --color-surface: #101820;
+    --color-surface-sunken: #16202a;
+    --color-ink: #edf2f6;
+    --color-ink-muted: #a5b0bd;
+    --color-ink-soft: #7e8a99;
+    --color-line: #202b36;
+    --color-line-strong: #33414f;
 
-    --color-brand: #7d9bff;
-    --color-brand-strong: #9db3ff;
-    --color-brand-soft: #1a2140;
-    --color-brand-ink: #0a1024;
+    --color-brand: #34d399;
+    --color-brand-strong: #6ee7b7;
+    --color-brand-soft: #0d2b22;
+    --color-brand-ink: #04140d;
 
     --color-live: #3ecf95;
-    --color-live-soft: #10261c;
+    --color-live-soft: #0d2b22;
     --color-live-ink: #04140c;
-    --color-warn: #e3b45f;
+    --color-warn: #fdb022;
     --color-warn-soft: #2a2314;
-    --color-danger: #ff8f82;
+    --color-danger: #f97066;
     --color-danger-soft: #2e1714;
     --color-danger-ink: #2a0b08;
 
@@ -135,11 +135,11 @@ html.dark {
     --color-ink: #0b0d12;
     --color-ink-muted: #4c5563;
     --color-ink-soft: #6e7787;
-    --color-line: #e3e6ec;
-    --color-line-strong: #ccd2dc;
-    --color-brand: #1f4ae0;
-    --color-brand-strong: #173ab4;
-    --color-brand-soft: #e8edfd;
+    --color-line: #e7edf0;
+    --color-line-strong: #d0d9df;
+    --color-brand: #00b87c;
+    --color-brand-strong: #009e6a;
+    --color-brand-soft: #e6f8f1;
     --color-brand-ink: #ffffff;
 }
 
@@ -216,7 +216,7 @@ html.dark {
     }
 
     .brand-mark {
-        @apply flex h-8 w-8 items-center justify-center rounded-[9px] bg-ink text-[13px] font-semibold text-canvas;
+        @apply flex h-8 w-8 items-center justify-center rounded-[9px] bg-brand text-[13px] font-semibold text-brand-ink shadow-brand;
     }
 
     /* --- Type ---------------------------------------------------------- */
@@ -248,7 +248,7 @@ html.dark {
 
     /* --- Surfaces ------------------------------------------------------ */
     .card {
-        @apply rounded-xl border border-line bg-surface;
+        @apply rounded-2xl border border-line bg-surface;
     }
 
     .card-pad {
@@ -273,7 +273,7 @@ html.dark {
     }
 
     .stat-value {
-        @apply text-[26px] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums;
+        @apply text-[30px] leading-none font-semibold tracking-[-0.04em] text-ink font-mono tabular-nums;
     }
 
     /* --- Controls ------------------------------------------------------ */
@@ -296,6 +296,11 @@ html.dark {
 
     .btn-outline {
         @apply border border-line-strong bg-surface text-ink hover:bg-surface-sunken;
+    }
+
+    /* The lighter green outline used for "start" and "view" actions. */
+    .btn-outline-brand {
+        @apply border border-brand/35 bg-surface text-brand hover:bg-brand-soft;
     }
 
     .btn-quiet {
@@ -516,6 +521,131 @@ html.dark {
         @apply relative mx-auto w-full overflow-hidden rounded-xl bg-white shadow-stage;
     }
 
+    /* --- AI demo ------------------------------------------------------- */
+    /*
+    | The tutor's runnable examples arrive as a small stage, not a bare
+    | iframe: a dark editor bar, a dotted preview surface and controls that
+    | stay out of the way until the student wants the source or a bigger view.
+    */
+    .demo-shell {
+        @apply overflow-hidden rounded-xl border border-line bg-surface shadow-card;
+    }
+
+    .demo-expanded {
+        @apply fixed inset-2 z-[90] flex flex-col rounded-xl shadow-float sm:inset-4;
+    }
+
+    .demo-bar {
+        @apply flex items-center justify-between gap-2 px-2.5 py-2;
+        background: #101827;
+        color: #cbd5e1;
+    }
+
+    .demo-warning {
+        @apply flex items-center gap-1.5 border-b border-warn/20 bg-warn-soft px-3 py-2 text-[11px] font-medium text-warn;
+    }
+
+    .demo-dot {
+        @apply h-2 w-2 rounded-full opacity-80;
+    }
+
+    .demo-title {
+        @apply text-[12px] font-medium;
+        color: #e2e8f0;
+    }
+
+    .demo-live {
+        @apply inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9.5px] font-semibold tracking-[0.08em] uppercase;
+        background: rgb(52 211 153 / 0.12);
+        color: #6ee7b7;
+    }
+
+    .demo-live-dot {
+        @apply inline-block h-1.5 w-1.5 rounded-full;
+        background: #34d399;
+        animation: live-pulse 1.8s ease-in-out infinite;
+    }
+
+    .demo-lang {
+        @apply rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.06em] uppercase;
+        background: rgb(255 255 255 / 0.07);
+        color: #94a3b8;
+    }
+
+    .demo-action {
+        @apply inline-flex h-7 min-w-7 items-center justify-center rounded px-1 text-[11px] font-medium transition;
+        color: #94a3b8;
+    }
+
+    .demo-action:hover {
+        background: rgb(255 255 255 / 0.08);
+        color: #f8fafc;
+    }
+
+    .demo-code {
+        @apply max-h-80 overflow-auto border-t px-4 py-3 font-mono text-[12.5px] leading-[1.75];
+        border-color: rgb(255 255 255 / 0.06);
+        background: #0b1220;
+        color: #d7e2ee;
+    }
+
+    .demo-code code {
+        white-space: pre;
+    }
+
+    .demo-stage {
+        @apply flex flex-col gap-2 border-t border-line p-2.5;
+        background-color: #0b1220;
+        background-image: radial-gradient(rgb(148 163 184 / 0.16) 1px, transparent 1px);
+        background-size: 14px 14px;
+    }
+
+    .demo-preview {
+        @apply overflow-hidden rounded-lg bg-white;
+        box-shadow: 0 14px 30px -18px rgb(0 0 0 / 0.6);
+    }
+
+    .demo-stage-foot {
+        @apply flex items-center justify-between gap-2 px-0.5 text-[11px];
+        color: #94a3b8;
+    }
+
+    .demo-stage-close {
+        @apply inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium transition;
+        color: #cbd5e1;
+    }
+
+    .demo-stage-close:hover {
+        background: rgb(255 255 255 / 0.08);
+        color: #ffffff;
+    }
+
+    .demo-stage-empty {
+        @apply items-center justify-center py-8;
+    }
+
+    .demo-open {
+        @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2.5 text-[12.5px] font-semibold transition;
+        background: #34d399;
+        color: #04140d;
+    }
+
+    .demo-open:hover {
+        filter: brightness(1.05);
+    }
+
+    .demo-expanded .demo-stage {
+        @apply min-h-0 flex-1;
+    }
+
+    .demo-expanded .demo-preview {
+        @apply min-h-0 flex-1;
+    }
+
+    .demo-expanded .demo-code {
+        max-height: 38%;
+    }
+
     /* --- Misc ---------------------------------------------------------- */
     .empty {
         @apply flex flex-col items-center justify-center gap-1.5 px-6 py-12 text-center;
@@ -658,6 +788,26 @@ html.dark {
     }
 }
 
+@keyframes drawer-in {
+    from {
+        opacity: 0;
+        transform: translateX(-14px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
 @keyframes tile-in {
     from {
         opacity: 0;
@@ -688,6 +838,17 @@ html.dark {
     to {
         opacity: 1;
         transform: translateY(0);
+    }
+}
+
+@keyframes demo-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.995);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
     }
 }
 
@@ -787,6 +948,14 @@ html.dark {
     animation: panel-in 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
+.drawer-in {
+    animation: drawer-in 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.fade-in {
+    animation: fade-in 180ms ease-out;
+}
+
 .tile-in {
     animation: tile-in 200ms cubic-bezier(0.2, 0, 0, 1);
 }
@@ -797,6 +966,10 @@ html.dark {
 
 .comment-in {
     animation: comment-in 160ms ease-out;
+}
+
+.demo-in {
+    animation: demo-in 220ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .board-surface.page-flip {

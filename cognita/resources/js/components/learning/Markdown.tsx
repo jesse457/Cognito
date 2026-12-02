@@ -1,0 +1,384 @@
+import type { ReactNode } from 'react';
+import CodeSandbox from '@/components/learning/CodeSandbox';
+import { parseInline, parseMarkdown, type InlineToken, type MarkdownBlock } from '@/lib/markdown';
+import { cn } from '@/lib/utils';
+
+interface MarkdownProps {
+    source: string;
+    className?: string;
+}
+
+type CodeBlock = Extract<MarkdownBlock, { type: 'code' }>;
+
+const COMBINABLE = new Set(['html', 'htm', 'css', 'js', 'javascript']);
+
+const RAW_DEMO_TAG = /<(?:canvas|svg|script|style)[\s>]/i;
+const RAW_DEMO_END = [
+    /<\/script>/gi,
+    /<\/html>/gi,
+    /<\/body>/gi,
+    /<\/svg>/gi,
+    /<\/canvas>/gi,
+    /<\/div>/gi,
+];
+const FENCE_LINE = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
+const RAW_DEMO_WRAPPER =
+    /(?:<!doctype\s+html\s*>|<(?:html|head|body|main|section|article|figure|div)\b[^<>]*>)\s*$/i;
+
+/** Include a wrapper such as `<div class="demo">` that opens just before the canvas. */
+function expandRawStart(source: string, start: number): number {
+    let current = start;
+
+    for (let guard = 0; guard < 20; guard += 1) {
+        const match = RAW_DEMO_WRAPPER.exec(source.slice(0, current));
+
+        if (match === null) {
+            break;
+        }
+
+        const next = current - match[0].length;
+
+        if (next >= current) {
+            break;
+        }
+
+        current = next;
+    }
+
+    return current;
+}
+
+interface FenceRange {
+    start: number;
+    end: number;
+}
+
+interface RawDemo {
+    before: string;
+    html: string;
+    after: string;
+}
+
+/** Source offsets of fenced blocks, so raw demo markup inside them is ignored. */
+function findFenceRanges(source: string): FenceRange[] {
+    const ranges: FenceRange[] = [];
+    let offset = 0;
+    let open: { marker: string; length: number; start: number } | null = null;
+
+    for (const line of source.split('\n')) {
+        const lineEnd = Math.min(offset + line.length + 1, source.length);
+        const match = FENCE_LINE.exec(line);
+
+        if (open === null) {
+            if (match !== null) {
+                open = { marker: match[1][0], length: match[1].length, start: offset };
+            }
+        } else if (
+            match !== null &&
+            match[1][0] === open.marker &&
+            match[1].length >= open.length &&
+            match[2].trim() === ''
+        ) {
+            ranges.push({ start: open.start, end: lineEnd });
+            open = null;
+        }
+
+        offset = lineEnd;
+    }
+
+    if (open !== null) {
+        ranges.push({ start: open.start, end: source.length });
+    }
+
+    return ranges;
+}
+
+/**
+ * Some models forget the fence and paste the demo as raw HTML. Markdown would
+ * show that as plain text (and eat the `*` multiplication signs), so pull the
+ * uninterrupted HTML run out first and hand it to the sandbox as a code block.
+ */
+function extractRawDemo(source: string): RawDemo | null {
+    const fences = findFenceRanges(source);
+    let searchFrom = 0;
+
+    while (searchFrom < source.length) {
+        const offset = source.slice(searchFrom).search(RAW_DEMO_TAG);
+
+        if (offset === -1) {
+            return null;
+        }
+
+        const start = expandRawStart(source, searchFrom + offset);
+        const enclosing = fences.find((range) => start >= range.start && start < range.end);
+
+        if (enclosing !== undefined) {
+            searchFrom = enclosing.end;
+            continue;
+        }
+
+        const nextFence = fences.find((range) => range.start > start);
+        const limit = nextFence?.start ?? source.length;
+        let end = -1;
+
+        for (const pattern of RAW_DEMO_END) {
+            pattern.lastIndex = 0;
+            let match: RegExpExecArray | null;
+
+            while ((match = pattern.exec(source)) !== null && match.index < limit) {
+                end = Math.max(end, match.index + match[0].length);
+            }
+        }
+
+        if (end <= start) {
+            return null;
+        }
+
+        return {
+            before: source.slice(0, start).trim(),
+            html: source.slice(start, end).trim(),
+            after: source.slice(end).trim(),
+        };
+    }
+
+    return null;
+}
+
+/** True when the raw fragment is just a copy of a fenced HTML demo. */
+function isDuplicateFragment(html: string, blocks: MarkdownBlock[]): boolean {
+    const fenced = blocks.find(
+        (block): block is CodeBlock =>
+            block.type === 'code' && ['html', 'htm'].includes(block.language.toLowerCase()),
+    );
+
+    if (fenced === undefined) {
+        return false;
+    }
+
+    const ids = [...html.matchAll(/\bid\s*=\s*["']([^"']+)["']/gi)].map((match) => match[1]);
+
+    if (ids.length > 0) {
+        return ids.every(
+            (id) => fenced.code.includes(`id="${id}"`) || fenced.code.includes(`id='${id}'`),
+        );
+    }
+
+    const normalize = (value: string): string => value.replace(/\s+/g, ' ').trim();
+
+    return normalize(fenced.code).includes(normalize(html));
+}
+
+function parseAnswer(source: string): MarkdownBlock[] {
+    const raw = extractRawDemo(source);
+
+    if (raw === null) {
+        return parseMarkdown(source);
+    }
+
+    const before = parseMarkdown(raw.before);
+    const after = parseMarkdown(raw.after);
+    const duplicate = isDuplicateFragment(raw.html, [...before, ...after]);
+    const rawBlock: MarkdownBlock = { type: 'code', language: 'html', code: raw.html };
+
+    return [...before, ...(duplicate ? [] : [rawBlock]), ...after];
+}
+
+/**
+ * Models often answer a demo with three back-to-back fences: HTML, CSS and
+ * JavaScript. Rendering those separately leaves the script with no DOM, so
+ * consecutive runnable blocks are folded into one document before rendering.
+ */
+function combineCodeBlocks(blocks: MarkdownBlock[]): MarkdownBlock[] {
+    const combined: MarkdownBlock[] = [];
+    let index = 0;
+
+    while (index < blocks.length) {
+        const block = blocks[index];
+
+        if (block.type !== 'code') {
+            combined.push(block);
+            index += 1;
+            continue;
+        }
+
+        const group: CodeBlock[] = [block];
+        let next = index + 1;
+
+        while (next < blocks.length && blocks[next].type === 'code') {
+            group.push(blocks[next] as CodeBlock);
+            next += 1;
+        }
+
+        const htmlCount = group.filter((item) =>
+            ['html', 'htm'].includes(item.language.toLowerCase()),
+        ).length;
+
+        const mergeable =
+            group.length > 1 &&
+            htmlCount === 1 &&
+            group.every((item) => COMBINABLE.has(item.language.toLowerCase()));
+
+        if (mergeable) {
+            const merged = mergeDemo(group);
+
+            if (merged !== null) {
+                combined.push(merged);
+            } else {
+                combined.push(...group);
+            }
+        } else {
+            combined.push(...group);
+        }
+
+        index = next;
+    }
+
+    return combined;
+}
+
+function mergeDemo(group: CodeBlock[]): CodeBlock | null {
+    const html = group.find((block) => ['html', 'htm'].includes(block.language.toLowerCase()));
+
+    if (html === undefined) {
+        return null;
+    }
+
+    const styles = group
+        .filter((block) => block.language.toLowerCase() === 'css')
+        .map((block) => block.code)
+        .join('\n\n');
+
+    const scripts = group
+        .filter((block) => ['js', 'javascript'].includes(block.language.toLowerCase()))
+        .map((block) => block.code)
+        .join('\n\n');
+
+    let document = html.code;
+
+    if (styles !== '') {
+        const style = `<style>\n${styles}\n</style>`;
+
+        document = /<\/head>/i.test(document)
+            ? document.replace(/<\/head>/i, `${style}</head>`)
+            : document.replace(/<html[^>]*>/i, `$&<head>${style}</head>`);
+    }
+
+    if (scripts !== '') {
+        const script = `<script>\n${scripts}\n</script>`;
+
+        document = /<\/body>/i.test(document)
+            ? document.replace(/<\/body>/i, `${script}</body>`)
+            : /<\/html>/i.test(document)
+              ? document.replace(/<\/html>/i, `${script}</html>`)
+              : `${document}${script}`;
+    }
+
+    return { type: 'code', language: 'html', code: document };
+}
+
+/** Renders an AI answer as Markdown: headings, lists, quotes and code blocks. */
+export default function Markdown({ source, className }: MarkdownProps) {
+    const blocks = combineCodeBlocks(parseAnswer(source));
+
+    return (
+        <div className={cn('flex flex-col gap-3', className)}>
+            {blocks.map((block, index) => (
+                <Block key={index} block={block} />
+            ))}
+        </div>
+    );
+}
+
+function Block({ block }: { block: MarkdownBlock }) {
+    switch (block.type) {
+        case 'heading': {
+            const sizes = {
+                1: 'text-[16px]',
+                2: 'text-[15px]',
+                3: 'text-[14px]',
+                4: 'text-[13.5px]',
+            } as const;
+
+            return (
+                <p className={cn('mt-1 font-semibold text-ink first:mt-0', sizes[block.level])}>
+                    {inline(block.text)}
+                </p>
+            );
+        }
+
+        case 'list': {
+            const items = block.items.map((item, index) => (
+                <li key={index} className="text-[13.5px] leading-relaxed text-ink">
+                    {inline(item)}
+                </li>
+            ));
+
+            return block.ordered ? (
+                <ol className="ml-4 flex list-decimal flex-col gap-1.5">{items}</ol>
+            ) : (
+                <ul className="ml-4 flex list-disc flex-col gap-1.5">{items}</ul>
+            );
+        }
+
+        case 'code':
+            return <CodeSandbox language={block.language} code={block.code} />;
+
+        case 'quote':
+            return (
+                <blockquote className="border-l-2 border-brand/50 pl-3 text-[13.5px] italic leading-relaxed text-ink-muted">
+                    {inline(block.text)}
+                </blockquote>
+            );
+
+        case 'divider':
+            return <hr className="my-1 border-line" />;
+
+        default:
+            return (
+                <p className="text-[13.5px] leading-relaxed text-ink">{inline(block.text)}</p>
+            );
+    }
+}
+
+/** Render the inline pieces of one line. */
+function inline(text: string): ReactNode {
+    return parseInline(text).map((token: InlineToken, index: number) => {
+        switch (token.type) {
+            case 'strong':
+                return (
+                    <strong key={index} className="font-semibold text-ink">
+                        {token.value}
+                    </strong>
+                );
+
+            case 'emphasis':
+                return <em key={index}>{token.value}</em>;
+
+            case 'inlineCode':
+                return (
+                    <code
+                        key={index}
+                        className="rounded bg-surface-sunken px-1 py-0.5 font-mono text-[12.5px] text-ink"
+                    >
+                        {token.value}
+                    </code>
+                );
+
+            case 'link':
+                return (
+                    <a
+                        key={index}
+                        href={token.href}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="font-medium text-brand underline underline-offset-2"
+                    >
+                        {token.value}
+                    </a>
+                );
+
+            default:
+                return <span key={index}>{token.value}</span>;
+        }
+    });
+}

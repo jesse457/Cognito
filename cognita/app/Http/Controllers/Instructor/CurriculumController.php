@@ -14,6 +14,7 @@ use App\Http\Requests\UpdateSectionRequest;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\Section;
+use App\Services\LessonAssessmentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -22,12 +23,17 @@ use Inertia\Response;
 /** The self-paced course outline: sections, lessons and their files. */
 class CurriculumController extends Controller
 {
+    public function __construct(
+        private LessonAssessmentService $assessments,
+    ) {}
+
     public function show(Request $request, Course $course): Response
     {
         $this->authorize('manageCurriculum', $course);
 
         $course->load([
             'sections.lessons.materials',
+            'sections.lessons.assessment',
             'materials.lesson:id,title',
         ]);
 
@@ -60,6 +66,14 @@ class CurriculumController extends Controller
                             'duration_minutes' => $lesson->duration_minutes,
                             'position' => (int) $lesson->position,
                             'materials_count' => $lesson->materials->count(),
+                            'assessment' => $lesson->assessment === null ? null : [
+                                'id' => (int) $lesson->assessment->getKey(),
+                                'title' => $lesson->assessment->title,
+                                'source' => $lesson->assessment->source,
+                                'pass_percent' => (int) $lesson->assessment->pass_percent,
+                                'questions_count' => $lesson->assessment->questions()->count(),
+                            ],
+                            'assessment_url' => route('instructor.lessons.assessment.store', ['lesson' => $lesson->getKey()]),
                         ])
                         ->values()
                         ->all(),
@@ -137,7 +151,7 @@ class CurriculumController extends Controller
         /** @var array{title: string, type: string, status: string, content?: string|null, video_url?: string|null, duration_minutes?: int|null, position?: int|null} $data */
         $data = $request->validated();
 
-        $section->lessons()->create([
+        $lesson = $section->lessons()->create([
             'title' => $data['title'],
             'type' => LessonType::from($data['type']),
             'status' => LessonStatus::from($data['status']),
@@ -146,6 +160,10 @@ class CurriculumController extends Controller
             'duration_minutes' => $data['duration_minutes'] ?? null,
             'position' => $data['position'] ?? (int) $section->lessons()->max('position') + 1,
         ]);
+
+        if ($lesson->isPublished()) {
+            $this->assessments->ensureFor($lesson);
+        }
 
         return back()->with('success', 'Lesson added.');
     }
@@ -166,6 +184,10 @@ class CurriculumController extends Controller
             'duration_minutes' => $data['duration_minutes'] ?? null,
             'position' => $data['position'] ?? $lesson->position,
         ]);
+
+        if ($lesson->isPublished()) {
+            $this->assessments->ensureFor($lesson);
+        }
 
         return back()->with('success', 'Lesson updated.');
     }

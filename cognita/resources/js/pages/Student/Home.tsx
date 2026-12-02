@@ -1,27 +1,31 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import {
     ArrowRight,
-    Broadcast,
+    Books,
     CalendarCheck,
+    ChalkboardTeacher,
+    CheckCircle,
+    ClipboardText,
     Clock,
-    ClockCounterClockwise,
-    FilePdf,
-    GraduationCap,
+    CreditCard,
     Key,
     LockSimple,
     Microphone,
-    Notebook,
+    Play,
+    PlayCircle,
 } from '@phosphor-icons/react';
 import type { FormEvent } from 'react';
+import CourseTable from '@/components/dashboard/CourseTable';
+import DashboardNotice from '@/components/dashboard/DashboardNotice';
+import PerformanceCard from '@/components/dashboard/PerformanceCard';
+import RingStat from '@/components/dashboard/RingStat';
+import SectionCard from '@/components/dashboard/SectionCard';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
-import KeyChip from '@/components/ui/KeyChip';
-import Stat from '@/components/ui/Stat';
 import LiveChip from '@/components/ui/LiveChip';
 import { routes } from '@/lib/routes';
-import { cn, pluralize } from '@/lib/utils';
-import type { EnrolledCourse, StudentClassroom, StudySession, StudyStats } from '@/types';
-import LearningPanel, { type LearningView } from '@/components/dashboard/LearningPanel';
+import { cn, initialsOf, pluralize } from '@/lib/utils';
+import type { EnrolledCourse, LearningView, StudentClassroom, StudySession, StudyStats } from '@/types';
 
 interface AccountOverview {
     name: string;
@@ -40,7 +44,25 @@ interface AccountOverview {
 }
 
 interface StudentHomeProps {
-    learning: LearningView;
+    learning: {
+        courses: Array<{
+            id: number;
+            title: string;
+            completed: number;
+            total: number;
+            percent: number;
+            href: string;
+            next_href: string | null;
+        }>;
+        tasks: Array<{
+            id: number;
+            kind: 'lesson' | 'course' | 'call' | 'payment' | 'assignment';
+            label: string;
+            context: string;
+            href: string;
+        }>;
+        stats: { courses: number; completed: number; lessons: number; percent: number };
+    };
     overview: AccountOverview;
     stats: StudyStats;
     courses: EnrolledCourse[];
@@ -48,19 +70,57 @@ interface StudentHomeProps {
     recent: StudySession[];
 }
 
+const TILE_TONES = [
+    'bg-orange-50 text-orange-500 dark:bg-orange-500/10 dark:text-orange-400',
+    'bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400',
+    'bg-brand-soft text-brand',
+    'bg-violet-50 text-violet-500 dark:bg-violet-500/10 dark:text-violet-400',
+] as const;
+
+const CHIP_TONES = [
+    'bg-orange-50 text-orange-600 dark:bg-orange-500/10 dark:text-orange-400',
+    'bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400',
+] as const;
+
+const TASK_ICONS = {
+    lesson: PlayCircle,
+    course: Books,
+    call: ChalkboardTeacher,
+    payment: CreditCard,
+    assignment: ClipboardText,
+} as const;
+
 /**
- * The student dashboard.
- *
- * The key form comes first because joining a class is the one thing a student
- * arrives here to do. Everything after it answers "where do I go now": rooms
- * that are live this minute, the classes already joined, the courses they add
- * up to, and the last few calls the student was in — each one a click away from
- * the room it belongs to.
+ * The student dashboard: what is live, what is next, and how far each course
+ * has come. The class key form stays on the page because joining is the one
+ * thing a student arrives here to do.
  */
-export default function StudentHome({ learning, overview, courses, classrooms, recent }: StudentHomeProps) {
+export default function StudentHome({ learning, overview, stats, classrooms, recent }: StudentHomeProps) {
     const form = useForm({ key: '' });
 
     const live = classrooms.filter((classroom) => classroom.live);
+    const completedCourses = learning.courses.filter((course) => course.percent >= 100).length;
+    const firstName = overview.name.split(' ')[0] ?? overview.name;
+    const timeInClass = stats.time_in_class.replace(' h ', 'h ').replace(' min', 'm');
+
+    const upcoming = [...classrooms]
+        .sort((a, b) => {
+            if (a.live !== b.live) {
+                return a.live ? -1 : 1;
+            }
+
+            return Number(Boolean(b.next_session)) - Number(Boolean(a.next_session));
+        })
+        .slice(0, 4);
+
+    const performanceCaption =
+        learning.stats.percent >= 75
+            ? 'Pro learner'
+            : learning.stats.percent >= 40
+              ? 'On track'
+              : learning.stats.percent > 0
+                ? 'Getting started'
+                : 'Ready to start';
 
     function submit(event: FormEvent): void {
         event.preventDefault();
@@ -69,74 +129,227 @@ export default function StudentHome({ learning, overview, courses, classrooms, r
 
     return (
         <>
-            <Head title="My classes" />
+            <Head title="Home" />
 
-            <header className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                    <h1 className="page-title">Welcome {overview.name}</h1>
-                    <p className="page-sub">
-                        Every class you joined with a key lives here. Open one to join its group call and the shared
-                        board; your attendance is recorded while you are in the call.
-                    </p>
-                </div>
-                <div className="flex items-center gap-4">
-                    <Link
-                        href={routes.student.classrooms}
-                        className="flex items-center gap-1 text-[12.5px] font-medium text-ink-muted transition-colors hover:text-ink"
-                    >
-                        All classes
-                        <ArrowRight size={13} weight="bold" aria-hidden="true" />
-                    </Link>
-                    {/* <Link
-                        href={routes.student.attendance}
-                        className="flex items-center gap-1 text-[12.5px] font-medium text-ink-muted transition-colors hover:text-ink"
-                    >
-                        Attendance
-                        <ArrowRight size={13} weight="bold" aria-hidden="true" />
-                    </Link> */}
-                </div>
-            </header>
+            <DashboardNotice>
+                {live.length > 0
+                    ? `${pluralize(live.length, 'class')} live right now, ${firstName} — your room is open.`
+                    : classrooms.length === 0
+                      ? `Welcome, ${firstName}. Ask your instructor for a class key to join your first room.`
+                      : `Great effort so far, ${firstName}! Keep up the hard work — you're ${learning.stats.percent}% through your lessons.`}
+            </DashboardNotice>
 
-            <section aria-label="Your classes at a glance" className="kpi-row grid-cols-2 xl:grid-cols-4">
-                <Stat
-                    label="Posts"
-                    value={overview.posts}
-                    hint={"Posts from the last 30 days"
-                    }
-                    icon={Notebook}
+            <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Key metrics">
+                <PerformanceCard
+                    className="md:col-span-2 lg:col-span-1"
+                    title="Overall performance"
+                    subtitle="Course completion rate"
+                    percent={learning.stats.percent}
+                    caption={performanceCaption}
                 />
-                <Stat
-                    label="Replies"
-                    value={overview.posts}
-                    hint={"Replies to post from the last 30 days"}
-                    icon={Broadcast}
-                />
-                <Stat label="Sessions attended" value={overview.sessions_all_time} hint="Live  class calls in the last 30 days" icon={Clock} />
-                <Stat
-                    label="Lessons done"
-                    value={overview.lessons_completed}
-                    hint="Course lessons completed"
-                    icon={ClockCounterClockwise}
-                />
+
+                <div className="card flex flex-col justify-between gap-5 p-5">
+                    <RingStat
+                        icon={Books}
+                        tone="brand"
+                        label="Total enrolled courses"
+                        value={learning.stats.courses}
+                        hint={`Across ${pluralize(stats.classes, 'class')}`}
+                    />
+                    <RingStat
+                        icon={CheckCircle}
+                        tone="info"
+                        label="Courses completed"
+                        value={learning.stats.courses > 0 ? `${completedCourses}/${learning.stats.courses}` : '0'}
+                        hint="Finished end to end"
+                        progress={learning.stats.courses > 0 ? (completedCourses / learning.stats.courses) * 100 : 0}
+                    />
+                    <RingStat
+                        icon={Clock}
+                        tone="pink"
+                        label="Time in class"
+                        value={timeInClass}
+                        hint="Over the last 7 days"
+                    />
+                </div>
+
+                <div className="card flex flex-col justify-between gap-5 p-5">
+                    <RingStat
+                        icon={CalendarCheck}
+                        tone="orange"
+                        label="Sessions attended"
+                        value={stats.sessions}
+                        hint="Over the last 30 days"
+                    />
+                    <RingStat
+                        icon={ChalkboardTeacher}
+                        tone="violet"
+                        label="Classes joined"
+                        value={classrooms.length}
+                        hint="Each one has its own room"
+                    />
+                    <RingStat
+                        icon={Microphone}
+                        tone="brand"
+                        label="Live right now"
+                        value={live.length}
+                        hint={live.length > 0 ? 'Join before it ends' : 'Nothing live right now'}
+                        progress={classrooms.length > 0 ? (live.length / classrooms.length) * 100 : 0}
+                    />
+                </div>
             </section>
 
+            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+                <div className="flex flex-col gap-6">
+                    <SectionCard
+                        title="Upcoming classes"
+                        subtitle="Rooms you can enter, live classes first."
+                        action={
+                            <Link
+                                href={routes.student.classrooms}
+                                className="inline-flex items-center gap-1 text-[12.5px] font-medium text-brand transition-colors hover:text-brand-strong"
+                            >
+                                All classes
+                                <ArrowRight size={13} weight="bold" aria-hidden="true" />
+                            </Link>
+                        }
+                        headerClassName="pb-3"
+                    >
+                        {upcoming.length === 0 ? (
+                            <EmptyState
+                                title="No classes yet"
+                                body="Type the key from your instructor in Join a class and the room appears here."
+                            />
+                        ) : (
+                            <ul className="divide-y divide-line border-t border-line">
+                                {upcoming.map((classroom, index) => {
+                                    const session = classroom.next_session;
+                                    const locked = classroom.payment.required && !classroom.payment.can_access;
+                                    const dateLabel = classroom.live
+                                        ? 'In the call now'
+                                        : session
+                                          ? `${session.when} · ${session.until}`
+                                          : classroom.last_attended;
 
+                                    return (
+                                        <li key={classroom.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                                            <span
+                                                className={cn(
+                                                    'flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[14px] font-semibold',
+                                                    TILE_TONES[index % TILE_TONES.length],
+                                                )}
+                                                aria-hidden="true"
+                                            >
+                                                {initialsOf(classroom.name)}
+                                            </span>
 
-            <LearningPanel learning={learning} title="Your progress and tasks" />
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate text-[13.5px] font-semibold text-ink">
+                                                    {classroom.name}
+                                                </p>
+                                                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                                    {classroom.course === null ? null : (
+                                                        <span
+                                                            className={cn(
+                                                                'chip',
+                                                                CHIP_TONES[index % CHIP_TONES.length],
+                                                            )}
+                                                        >
+                                                            {classroom.course}
+                                                        </span>
+                                                    )}
+                                                    {classroom.live ? <LiveChip label="Live" /> : null}
+                                                </div>
+                                                <p className="meta mt-1 truncate">
+                                                    {classroom.instructor ?? 'Instructor'} ·{' '}
+                                                    {pluralize(classroom.members, 'member')}
+                                                </p>
+                                            </div>
 
-            <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-                <aside className="flex flex-col gap-4 lg:order-2 lg:sticky lg:top-20" aria-label="Join and courses">
-                    <div className="card p-4">
-                        <div className="flex items-center gap-2">
-                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-soft text-brand">
-                                <Key size={15} aria-hidden="true" />
-                            </span>
-                            <h2 className="section-title">Join a class</h2>
-                        </div>
-                        <p className="meta mt-2">Ask your instructor for the six-character key, then type it here.</p>
+                                            <div className="hidden min-w-[160px] text-right sm:block">
+                                                <p className="flex items-center justify-end gap-1.5 text-[12px] font-medium text-ink-muted">
+                                                    <span
+                                                        className={cn(
+                                                            'h-1.5 w-1.5 rounded-full',
+                                                            classroom.live
+                                                                ? 'bg-live'
+                                                                : session
+                                                                  ? 'bg-brand'
+                                                                  : 'bg-ink-soft',
+                                                        )}
+                                                        aria-hidden="true"
+                                                    />
+                                                    {dateLabel}
+                                                </p>
+                                                {session?.title ? (
+                                                    <p className="mt-0.5 max-w-[190px] truncate text-[11.5px] text-ink-soft">
+                                                        {session.title}
+                                                    </p>
+                                                ) : null}
+                                            </div>
 
-                        <form onSubmit={submit} className="mt-3.5 flex flex-col gap-3">
-                            <label className="label" htmlFor="join-key">
+                                            <Link
+                                                href={locked ? (classroom.payment.payment_page_url ?? classroom.call_url) : classroom.call_url}
+                                                className={cn(
+                                                    'btn btn-sm shrink-0',
+                                                    locked
+                                                        ? 'btn-outline'
+                                                        : classroom.live
+                                                          ? 'btn-primary'
+                                                          : 'btn-tonal',
+                                                )}
+                                            >
+                                                {locked ? (
+                                                    <LockSimple size={13} aria-hidden="true" />
+                                                ) : (
+                                                    <Play size={12} weight="fill" aria-hidden="true" />
+                                                )}
+                                                {locked ? 'Pay' : classroom.live ? 'Join' : 'Open'}
+                                            </Link>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
+                    </SectionCard>
+
+                    <SectionCard
+                        title={`Total courses (${learning.stats.courses})`}
+                        subtitle="Every course you are enrolled in, and how far it has come."
+                        action={
+                            <Link
+                                href={routes.student.courses}
+                                className="inline-flex items-center gap-1 text-[12.5px] font-medium text-brand transition-colors hover:text-brand-strong"
+                            >
+                                All courses
+                                <ArrowRight size={13} weight="bold" aria-hidden="true" />
+                            </Link>
+                        }
+                        headerClassName="pb-3"
+                    >
+                        <CourseTable
+                            detailLabel="Lessons"
+                            rows={learning.courses.map((course) => ({
+                                id: course.id,
+                                title: course.title,
+                                percent: course.percent,
+                                detail: `${course.completed}/${course.total}`,
+                                href: course.next_href ?? course.href,
+                            }))}
+                            empty="No courses yet. The community course library is the place to start."
+                        />
+                    </SectionCard>
+                </div>
+
+                <aside className="flex flex-col gap-6" aria-label="Join and next steps">
+                    <SectionCard
+                        title="Join a class"
+                        subtitle="Use the key from your instructor."
+                        bodyClassName="px-5 pb-5"
+                    >
+                        <form onSubmit={submit} className="flex flex-col gap-3">
+                            <label className="label flex items-center gap-1.5" htmlFor="join-key">
+                                <Key size={14} className="text-ink-soft" aria-hidden="true" />
                                 Class key
                             </label>
                             <input
@@ -165,219 +378,87 @@ export default function StudentHome({ learning, overview, courses, classrooms, r
                                 {form.processing ? 'Joining' : 'Join class'}
                             </Button>
                         </form>
-                    </div>
+                    </SectionCard>
 
-
-
-                    <div className="card p-4">
-                        <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
-                            <Microphone size={15} className="text-brand" aria-hidden="true" />
-                            When you are in a call
-                        </p>
-                        <p className="mt-1.5 text-[12px] leading-relaxed text-ink-muted">
-                            Your attendance starts by itself and closes when you leave. The board belongs to the room:
-                            the ink from one call is not kept for the next.
-                        </p>
-                    </div>
-                </aside>
-
-                <div className="flex flex-col gap-10 lg:order-1">
-                    {live.length > 0 ? (
-                        <section aria-labelledby="live-heading" className="flex flex-col gap-3">
-
-                            <ul className="card divide-y divide-line overflow-hidden">
-                                {live.map((classroom) => (
-                                    <li key={classroom.id} className="flex items-center gap-3 px-5 py-3.5">
-                                        <span className="live-dot shrink-0 text-live" aria-hidden="true" />
-
-                                        <div className="min-w-0 flex-1">
-                                            <p className="truncate text-[13.5px] font-medium text-ink">{classroom.name}</p>
-                                            <p className="meta mt-0.5 truncate">
-                                                {classroom.instructor ?? 'Instructor'} ·{' '}
-                                                {pluralize(classroom.members, 'member')}
-                                            </p>
-                                        </div>
-
-                                        <Link
-                                            href={
-                                                classroom.payment.required && !classroom.payment.can_access
-                                                    ? routes.student.payment(classroom.id)
-                                                    : classroom.call_url
-                                            }
-                                            className="btn btn-primary btn-sm shrink-0"
-                                        >
-                                            {classroom.payment.required && !classroom.payment.can_access
-                                                ? 'Pay to join'
-                                                : 'Join call'}
-                                        </Link>
-                                    </li>
-                                ))}
-                            </ul>
-                        </section>
-                    ) : null}
-
-                    <section aria-labelledby="class-list-heading" className="flex flex-col gap-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h2 id="class-list-heading" className="section-title">
-                                Your classroom
-                            </h2>
-                            <p className="meta">Each class is one group call and one board.</p>
-                        </div>
-
-                        {classrooms.length === 0 ? (
-                            <div className="card">
-                                <EmptyState
-                                    title="No classes yet"
-                                    body="The key from your instructor is all you need. Type it in Join a class and the class appears here, one click from its room."
-                                />
-                            </div>
+                    <SectionCard
+                        title="Next up"
+                        subtitle="The next lesson or call in your courses."
+                        action={
+                            <Link
+                                href={routes.student.courses}
+                                className="text-[12px] font-medium text-brand transition-colors hover:text-brand-strong"
+                            >
+                                See all
+                            </Link>
+                        }
+                        headerClassName="pb-3"
+                    >
+                        {learning.tasks.length === 0 ? (
+                            <p className="border-t border-line px-5 py-4 text-[13px] leading-relaxed text-ink-muted">
+                                Nothing needs attention right now.
+                            </p>
                         ) : (
-                            <ul className="grid gap-3 md:grid-cols-2">
-                                {classrooms.map((classroom) => (
-                                    <li
-                                        key={classroom.id}
-                                        className={cn(
-                                            'card flex flex-col gap-4 p-5 transition hover:border-line-strong',
-                                            classroom.live && 'border-live/30',
-                                        )}
-                                    >
-                                        <div className="flex items-start justify-between gap-3">
-                                            <div className="min-w-0">
-                                                <h3 className="truncate text-[14px] font-semibold tracking-[-0.01em]">
-                                                    {classroom.name}
-                                                </h3>
-                                                <p className="meta mt-0.5 truncate">
-                                                    {classroom.instructor ?? 'Instructor'} ·{' '}
-                                                    {pluralize(classroom.members, 'member')}
-                                                </p>
+                            <ul className="divide-y divide-line border-t border-line">
+                                {learning.tasks.slice(0, 3).map((task) => {
+                                    const Icon = TASK_ICONS[task.kind] ?? PlayCircle;
+
+                                    return (
+                                        <li key={`${task.kind}-${task.id}`} className="flex items-center gap-3 px-5 py-3">
+                                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-500 dark:bg-violet-500/10 dark:text-violet-400">
+                                                <Icon size={16} weight="duotone" aria-hidden="true" />
+                                            </span>
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate text-[13px] font-medium text-ink">{task.label}</p>
+                                                <p className="truncate text-[11.5px] text-ink-soft">{task.context}</p>
                                             </div>
-
-                                            <div className="flex shrink-0 flex-col items-end gap-1.5">
-                                                {classroom.live ? <LiveChip label="Live" /> : null}
-                                                {classroom.payment.required && !classroom.payment.can_access ? (
-                                                    <span className="chip chip-brand">
-                                                        <LockSimple size={12} aria-hidden="true" />
-                                                        {classroom.payment.price_label}
-                                                    </span>
-                                                ) : null}
-                                            </div>
-                                        </div>
-
-                                        <div className="flex flex-col gap-1">
-                                            <p className="meta flex items-center gap-1.5">
-                                                <CalendarCheck size={13} aria-hidden="true" />
-                                                {classroom.last_attended}
-                                            </p>
-                                            {classroom.next_session ? (
-                                                <>
-                                                    <p className="meta flex items-center gap-1.5">
-                                                        <ClockCounterClockwise size={13} aria-hidden="true" />
-                                                        Next session {classroom.next_session.until}
-                                                    </p>
-                                                    {classroom.next_session.title ? (
-                                                        <p className="meta pl-[20px] font-medium text-ink">
-                                                            {classroom.next_session.title}
-                                                        </p>
-                                                    ) : null}
-                                                    {classroom.next_session.description ? (
-                                                        <p className="meta line-clamp-2 pl-[20px]">
-                                                            {classroom.next_session.description}
-                                                        </p>
-                                                    ) : null}
-                                                    {classroom.next_session.materials.length > 0 ? (
-                                                        <ul className="mt-1 flex flex-wrap gap-1.5 pl-[20px]">
-                                                            {classroom.next_session.materials.map((material) => (
-                                                                <li key={material.id}>
-                                                                    <a
-                                                                        href={material.url}
-                                                                        className="chip chip-neutral transition hover:border-brand hover:text-brand"
-                                                                        title={`Download ${material.name}`}
-                                                                    >
-                                                                        <FilePdf size={12} aria-hidden="true" />
-                                                                        {material.name}
-                                                                    </a>
-                                                                </li>
-                                                            ))}
-                                                        </ul>
-                                                    ) : null}
-                                                </>
-                                            ) : null}
-                                        </div>
-
-                                        <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-                                            <KeyChip code={classroom.join_code} compact />
-                                            <Link
-                                                href={
-                                                    classroom.payment.required && !classroom.payment.can_access
-                                                        ? routes.student.payment(classroom.id)
-                                                        : classroom.call_url
-                                                }
-                                                className={cn('btn btn-sm', classroom.live ? 'btn-primary' : 'btn-outline')}
-                                            >
-                                                <Microphone size={15} aria-hidden="true" />
-                                                {classroom.payment.required && !classroom.payment.can_access
-                                                    ? 'Pay to join'
-                                                    : classroom.live
-                                                      ? 'Join call'
-                                                      : 'Open call'}
+                                            <Link href={task.href} className="btn btn-outline-brand btn-sm shrink-0">
+                                                Start
                                             </Link>
-                                        </div>
-                                    </li>
-                                ))}
+                                        </li>
+                                    );
+                                })}
                             </ul>
                         )}
-                    </section>
+                    </SectionCard>
 
-                    <section aria-labelledby="recent-heading" className="card overflow-hidden">
-                        <div className="card-head">
-                            <div>
-                                <h2 id="recent-heading" className="section-title">
-                                    Your recent sessions
-                                </h2>
-                                <p className="meta mt-0.5">Recorded automatically while you were in the call.</p>
-                            </div>
-                        </div>
-
+                    <SectionCard
+                        title="Recent sessions"
+                        subtitle="Recorded automatically while you are in a call."
+                        headerClassName="pb-3"
+                    >
                         {recent.length === 0 ? (
-                            <EmptyState
-                                title="No sessions yet"
-                                body="Your first call creates the first row here, with the time you joined and how long you stayed."
-                            />
+                            <p className="border-t border-line px-5 py-4 text-[13px] leading-relaxed text-ink-muted">
+                                No sessions yet. Your first call creates the first row here.
+                            </p>
                         ) : (
-                            <ul className="divide-y divide-line">
-                                {recent.map((session) => (
+                            <ul className="divide-y divide-line border-t border-line">
+                                {recent.slice(0, 4).map((session) => (
                                     <li key={session.id} className="flex items-center gap-3 px-5 py-3">
-                                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-ink-muted">
-                                            <Microphone size={14} aria-hidden="true" />
+                                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
+                                            <Microphone size={16} weight="duotone" aria-hidden="true" />
                                         </span>
-
                                         <div className="min-w-0 flex-1">
-                                            <p className="truncate text-[13.5px] font-medium text-ink">{session.classroom}</p>
-                                            <p className="text-[12px] text-ink-muted tabular">{session.when}</p>
+                                            <p className="truncate text-[13px] font-medium text-ink">
+                                                {session.classroom}
+                                            </p>
+                                            <p className="truncate text-[11.5px] text-ink-soft">{session.when}</p>
                                         </div>
-
                                         {session.live ? (
-                                            <LiveChip label="In the call" />
+                                            <LiveChip label="In call" />
                                         ) : (
-                                            <span className="shrink-0 text-[12px] text-ink-muted tabular">
+                                            <span className="shrink-0 text-[11.5px] text-ink-muted tabular">
                                                 {session.duration}
                                             </span>
                                         )}
-
-                                        <Link
-                                            href={session.href}
-                                            className="btn btn-quiet btn-sm shrink-0"
-                                            aria-label={`Open the call for ${session.classroom}`}
-                                        >
+                                        <Link href={session.href} className="btn btn-outline-brand btn-sm shrink-0">
                                             Rejoin
-                                            <ArrowRight size={13} weight="bold" aria-hidden="true" />
                                         </Link>
                                     </li>
                                 ))}
                             </ul>
                         )}
-                    </section>
-                </div>
+                    </SectionCard>
+                </aside>
             </div>
         </>
     );

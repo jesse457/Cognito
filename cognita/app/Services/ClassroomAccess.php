@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Enums\PaymentStatus;
 use App\Enums\UserRole;
 use App\Models\Classroom;
-use App\Models\Enrollment;
+use App\Models\ClassroomMembership;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -22,6 +21,10 @@ use Illuminate\Validation\ValidationException;
  */
 class ClassroomAccess
 {
+    public function __construct(
+        private CourseEnrollmentService $enrollments,
+    ) {}
+
     public const ROLE_HOST = 'host';
 
     public const ROLE_PARTICIPANT = 'participant';
@@ -31,7 +34,7 @@ class ClassroomAccess
     {
         return Classroom::query()
             ->with('course:id,title,is_paid,price_cents,currency,payment_url,payment_instructions')
-            ->withCount('enrollments')
+            ->withCount('memberships')
             ->ownedBy($instructor)
             ->orderByDesc('id')
             ->get();
@@ -44,12 +47,13 @@ class ClassroomAccess
             ->with([
                 'course:id,title,is_paid,price_cents,currency,payment_url,payment_instructions',
                 'instructor:id,name',
-                // The caller's own membership, so payment state per class does
-                // not become one query per card.
-                'enrollments' => fn ($query) => $query->where('student_id', $student->getKey()),
+                // The caller's own membership and course payment state, so
+                // neither becomes one query per card.
+                'memberships' => fn ($query) => $query->where('student_id', $student->getKey()),
+                'course.enrollments' => fn ($query) => $query->where('student_id', $student->getKey()),
             ])
-            ->withCount('enrollments')
-            ->whereHas('enrollments', fn ($query) => $query->where('student_id', $student->getKey()))
+            ->withCount('memberships')
+            ->whereHas('memberships', fn ($query) => $query->where('student_id', $student->getKey()))
             ->orderByDesc('id')
             ->get();
     }
@@ -83,24 +87,16 @@ class ClassroomAccess
             ]);
         }
 
-        $enrollment = Enrollment::query()->firstOrCreate(
+        ClassroomMembership::query()->firstOrCreate(
             [
                 'classroom_id' => $classroom->getKey(),
                 'student_id' => $student->getKey(),
             ],
-            [
-                'joined_at' => now(),
-                'payment_status' => $classroom->requiresPayment()
-                    ? PaymentStatus::Unpaid->value
-                    : PaymentStatus::Free->value,
-            ],
+            ['joined_at' => now()],
         );
 
-        // A course may have turned paid after the student first joined. Their
-        // membership is still valid, but the live room now needs a payment;
-        // mark the intent explicitly instead of leaving it looking free.
-        if ($classroom->requiresPayment() && $enrollment->payment_status === PaymentStatus::Free) {
-            $enrollment->forceFill(['payment_status' => PaymentStatus::Unpaid])->save();
+        if ($classroom->course !== null) {
+            $this->enrollments->enroll($student, $classroom->course);
         }
 
         return $classroom;
@@ -111,7 +107,7 @@ class ClassroomAccess
     {
         return Classroom::query()
             ->with(['instructor:id,name', 'course:id,title,is_paid,price_cents,currency,payment_url,payment_instructions'])
-            ->withCount('enrollments')
+            ->withCount('memberships')
             ->orderByDesc('id')
             ->get();
     }

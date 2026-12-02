@@ -7,7 +7,6 @@ namespace Tests\Feature;
 use App\Models\Classroom;
 use App\Models\Course;
 use App\Models\CourseMaterial;
-use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\Question;
 use App\Models\Section;
@@ -89,10 +88,8 @@ class LessonMaterialsTest extends TestCase
         $course = $lesson->section->course;
         $classroom = Classroom::factory()->forCourse($course)->create();
         $student = User::factory()->student()->create();
-        Enrollment::factory()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-        ]);
+        $this->membershipFor($student, $classroom);
+        $this->enrollFor($student, $classroom);
 
         CourseMaterial::query()->create([
             'course_id' => $course->getKey(),
@@ -105,7 +102,7 @@ class LessonMaterialsTest extends TestCase
         ]);
 
         $this->actingAs($student)
-            ->get(route('community.lessons.show', ['lesson' => $lesson]))
+            ->get(route('student.lessons.show', ['lesson' => $lesson]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->has('lesson.materials', 1)
@@ -124,10 +121,8 @@ class LessonMaterialsTest extends TestCase
         $course = $lesson->section->course;
         $classroom = Classroom::factory()->forCourse($course)->create();
         $student = User::factory()->student()->create();
-        Enrollment::factory()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-        ]);
+        $this->membershipFor($student, $classroom);
+        $this->enrollFor($student, $classroom);
 
         $material = CourseMaterial::query()->create([
             'course_id' => $course->getKey(),

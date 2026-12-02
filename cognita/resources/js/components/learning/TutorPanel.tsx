@@ -1,21 +1,27 @@
 import {
+    ArrowsIn,
+    ArrowsOut,
     ArrowUp,
+    BookOpenText,
+    ChatsCircle,
     Lightbulb,
+    MonitorPlay,
     Robot,
     Sparkle,
     User,
 } from "@phosphor-icons/react";
+import type { Icon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { postJson } from "@/lib/http";
+import { streamJson } from "@/lib/http";
 import { cn } from "@/lib/utils";
 import { reportError, useToast } from "@/components/ui/Toast";
-import type { KnowledgeNodeView, TutorAnswerView } from "@/types";
+import Markdown from "@/components/learning/Markdown";
+import type { TutorAnswerView, TutorStreamEvent } from "@/types";
 
 interface TutorPanelProps {
     url: string;
     lessonTitle: string;
-    current: KnowledgeNodeView | null;
     className?: string;
 }
 
@@ -24,32 +30,66 @@ interface Message {
     role: "student" | "tutor";
     text: string;
     source?: "ai" | "local";
+    context?: { weak: number; mastered: number };
 }
 
-const SUGGESTIONS = [
-    "Explain this lesson simply",
-    "Give me a concrete example",
-    "What should I review first?",
-    "Quiz me on this lesson",
+interface StarterPrompt {
+    label: string;
+    prompt: string;
+    hint: string;
+    icon: Icon;
+    featured?: boolean;
+}
+
+const STARTERS: StarterPrompt[] = [
+    {
+        label: "Explain this lesson",
+        prompt: "Explain this lesson simply",
+        hint: "A plain-language walkthrough",
+        icon: BookOpenText,
+    },
+    {
+        label: "Show a live demo",
+        prompt: "Show me a working demo",
+        hint: "An interactive example to play with",
+        icon: MonitorPlay,
+        featured: true,
+    },
+    {
+        label: "Give an example",
+        prompt: "Give me a concrete example",
+        hint: "A worked example from real life",
+        icon: Lightbulb,
+    },
+    {
+        label: "Quiz me",
+        prompt: "Quiz me on this lesson",
+        hint: "A quick check of what you know",
+        icon: ChatsCircle,
+    },
 ];
 
-export default function TutorPanel({
-    url,
-    lessonTitle,
-    current,
-    className,
-}: TutorPanelProps) {
+const FOLLOW_UPS = [
+    "What should I review first?",
+    "Another example",
+    "Explain it simpler",
+    "Show me a demo",
+];
+
+export default function TutorPanel({ url, lessonTitle, className }: TutorPanelProps) {
     const toast = useToast();
     const [messages, setMessages] = useState<Message[]>([
         {
             id: 0,
             role: "tutor",
-            text: `Ask me anything about “${lessonTitle}”. I can see your learning map, so I will start from what you already know and point out what is worth reviewing.`,
+            text: `Ask me anything about “${lessonTitle}”. I use your assessment history, so I will start from what you already know and point out what is worth reviewing.`,
             source: "local",
         },
     ]);
     const [question, setQuestion] = useState("");
     const [pending, setPending] = useState(false);
+    const [streamText, setStreamText] = useState("");
+    const [expanded, setExpanded] = useState(false);
     const nextId = useRef(1);
     const scrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -59,7 +99,29 @@ export default function TutorPanel({
         if (node !== null) {
             node.scrollTo({ top: node.scrollHeight, behavior: "smooth" });
         }
-    }, [messages, pending]);
+    }, [messages, pending, streamText]);
+
+    useEffect(() => {
+        if (!expanded) {
+            return;
+        }
+
+        function onKey(event: globalThis.KeyboardEvent): void {
+            if (event.key === "Escape") {
+                setExpanded(false);
+            }
+        }
+
+        const previousOverflow = document.body.style.overflow;
+
+        document.body.style.overflow = "hidden";
+        document.addEventListener("keydown", onKey);
+
+        return () => {
+            document.body.style.overflow = previousOverflow;
+            document.removeEventListener("keydown", onKey);
+        };
+    }, [expanded]);
 
     async function ask(value: string): Promise<void> {
         const text = value.trim();
@@ -70,38 +132,61 @@ export default function TutorPanel({
 
         setQuestion("");
         setPending(true);
+        setStreamText("");
         setMessages((currentMessages) => [
             ...currentMessages,
             { id: nextId.current++, role: "student", text },
         ]);
 
-        try {
-            const answer = await postJson<TutorAnswerView>(url, {
-                question: text,
-            });
+        let answer = "";
+        let source: "ai" | "local" = "ai";
+        let context: TutorAnswerView["context"] | undefined;
+        let notice: string | null = null;
 
-            setMessages((currentMessages) => [
-                ...currentMessages,
-                {
-                    id: nextId.current++,
-                    role: "tutor",
-                    text: answer.answer,
-                    source: answer.source,
-                },
-            ]);
+        try {
+            await streamJson<TutorStreamEvent>(url, { question: text }, (event) => {
+                if (event.type === "delta") {
+                    answer += event.text;
+                    setStreamText(answer);
+                } else if (event.type === "done") {
+                    source = event.source;
+                    context = event.context;
+                } else if (event.type === "notice") {
+                    notice = event.message;
+                }
+            });
         } catch (error) {
             reportError(toast.push, error);
-            setMessages((currentMessages) => [
-                ...currentMessages,
-                {
-                    id: nextId.current++,
-                    role: "tutor",
-                    text: "I could not answer that just now. Try asking again, or rephrase it in one sentence.",
-                },
-            ]);
-        } finally {
-            setPending(false);
+
+            notice =
+                answer === ""
+                    ? "I could not answer that just now. Try asking again, or rephrase it in one sentence."
+                    : "The answer was interrupted before it finished.";
         }
+
+        if (answer === "" && notice === null) {
+            notice = "I could not answer that just now. Try asking again, or rephrase it in one sentence.";
+        }
+
+        setMessages((currentMessages) => [
+            ...currentMessages,
+            ...(answer === ""
+                ? []
+                : [
+                      {
+                          id: nextId.current++,
+                          role: "tutor" as const,
+                          text: answer,
+                          source,
+                          context: context?.counts,
+                      },
+                  ]),
+            ...(notice === null
+                ? []
+                : [{ id: nextId.current++, role: "tutor" as const, text: notice }]),
+        ]);
+        setPending(false);
+        setStreamText("");
     }
 
     function submit(event: FormEvent): void {
@@ -119,100 +204,222 @@ export default function TutorPanel({
     return (
         <section
             className={cn(
-                "card flex min-h-[420px] flex-col overflow-hidden",
-                className,
+                "card flex flex-col overflow-hidden",
+                expanded
+                    ? "fixed inset-2 z-[85] min-h-0 rounded-xl shadow-float sm:inset-4"
+                    : cn("min-h-[560px]", className),
             )}
             aria-labelledby="tutor-heading"
         >
-            <div className="card-head">
-                <div>
-                    <p className="eyebrow flex items-center gap-1.5">
-                        <Sparkle
-                            size={13}
-                            weight="fill"
-                            className="text-brand"
-                            aria-hidden="true"
-                        />
-                        AI study tutor
-                    </p>
-                    <h2 id="tutor-heading" className="section-title mt-1">
-                        Work through it with me
-                    </h2>
+            <div className="relative overflow-hidden border-b border-line">
+                <div
+                    className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_120%_at_0%_0%,var(--color-brand-soft),transparent_58%)]"
+                    aria-hidden="true"
+                />
+                <div className="relative flex items-start justify-between gap-3 px-4 py-4 sm:px-5">
+                    <div className="flex min-w-0 items-start gap-3">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand to-live text-brand-ink shadow-brand">
+                            <Sparkle size={20} weight="fill" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                            <p className="eyebrow flex items-center gap-1.5">
+                                AI study tutor
+                            </p>
+                            <h2 id="tutor-heading" className="section-title mt-0.5 text-[15px]">
+                                Work through it with me
+                            </h2>
+                            <p className="mt-1 text-[12px] leading-snug text-ink-muted">
+                                Grounded in this lesson and your past attempts
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                        <span className="chip chip-brand hidden sm:inline-flex">
+                            <Robot size={12} aria-hidden="true" />
+                            Weakness-aware
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => setExpanded((current) => !current)}
+                            className="btn btn-quiet btn-icon btn-sm"
+                            title={expanded ? "Exit focus mode" : "Expand the tutor"}
+                            aria-label={expanded ? "Exit focus mode" : "Expand the tutor"}
+                        >
+                            {expanded ? (
+                                <ArrowsIn size={16} aria-hidden="true" />
+                            ) : (
+                                <ArrowsOut size={16} aria-hidden="true" />
+                            )}
+                        </button>
+                    </div>
                 </div>
-                <span className="chip chip-brand">
-                    <Robot size={12} aria-hidden="true" />
-                    Graph-aware
-                </span>
             </div>
 
             <div
                 ref={scrollRef}
-                className="flex max-h-[430px] flex-1 flex-col gap-3 overflow-y-auto px-4 py-4"
+                className={cn(
+                    "flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 sm:px-5",
+                    expanded ? "max-h-none" : "max-h-[62dvh] xl:max-h-none",
+                )}
                 aria-live="polite"
             >
                 {messages.map((message) => {
                     const mine = message.role === "student";
+                    const context = message.context;
 
                     return (
                         <div
                             key={message.id}
                             className={cn(
-                                "flex items-start gap-2.5",
+                                "comment-in flex items-start gap-3",
                                 mine && "flex-row-reverse",
                             )}
                         >
                             <span
                                 className={cn(
-                                    "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+                                    "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
                                     mine
                                         ? "bg-ink text-canvas"
-                                        : "bg-brand-soft text-brand",
+                                        : "bg-gradient-to-br from-brand to-live text-brand-ink",
                                 )}
                                 aria-hidden="true"
                             >
                                 {mine ? (
-                                    <User size={14} weight="fill" />
+                                    <User size={15} weight="fill" />
                                 ) : (
-                                    <Robot size={14} weight="fill" />
+                                    <Robot size={15} weight="fill" />
                                 )}
                             </span>
-                            <div
-                                className={cn(
-                                    "max-w-[88%] rounded-xl px-3.5 py-2.5",
-                                    mine
-                                        ? "bg-ink text-canvas"
-                                        : "bg-surface-sunken text-ink",
-                                )}
-                            >
-                                <p className="text-[12.5px] leading-relaxed whitespace-pre-wrap">
-                                    {message.text}
-                                </p>
+                            <div className={cn("min-w-0", mine ? "max-w-[85%]" : "flex-1")}>
+                                <div
+                                    className={cn(
+                                        "px-4 py-3",
+                                        mine
+                                            ? "rounded-2xl rounded-tr-md bg-ink text-canvas"
+                                            : "rounded-2xl rounded-tl-md border border-line bg-surface-sunken/70 text-ink",
+                                    )}
+                                >
+                                    {mine ? (
+                                        <p className="text-[13.5px] leading-relaxed whitespace-pre-wrap">
+                                            {message.text}
+                                        </p>
+                                    ) : (
+                                        <Markdown source={message.text} />
+                                    )}
+                                </div>
                                 {!mine && message.source ? (
-                                    <p
-                                        className={cn(
-                                            "mt-1.5 text-[10.5px] font-medium",
-                                            mine
-                                                ? "text-canvas/70"
-                                                : "text-ink-soft",
-                                        )}
-                                    >
-                                        {message.source === "ai"
-                                            ? "Course AI"
-                                            : "Study note"}
-                                    </p>
+                                    <div className="mt-2 flex flex-wrap items-center gap-1.5 px-1">
+                                        <span className="flex items-center gap-1 text-[11px] font-medium text-ink-soft">
+                                            <Sparkle
+                                                size={11}
+                                                weight="fill"
+                                                className="text-brand"
+                                                aria-hidden="true"
+                                            />
+                                            {message.source === "ai"
+                                                ? "Course AI"
+                                                : "Study note"}
+                                        </span>
+                                        {context && context.weak > 0 ? (
+                                            <span className="chip chip-warn">
+                                                {context.weak} to review
+                                            </span>
+                                        ) : null}
+                                        {context && context.mastered > 0 ? (
+                                            <span className="chip chip-live">
+                                                {context.mastered} mastered
+                                            </span>
+                                        ) : null}
+                                    </div>
                                 ) : null}
                             </div>
                         </div>
                     );
                 })}
 
-                {pending ? (
-                    <div className="flex items-start gap-2.5">
-                        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
-                            <Robot size={14} weight="fill" aria-hidden="true" />
+                {pending && streamText !== "" ? (
+                    <div className="comment-in flex items-start gap-3">
+                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-brand to-live text-brand-ink">
+                            <Robot size={15} weight="fill" aria-hidden="true" />
                         </span>
-                        <div className="rounded-xl bg-surface-sunken px-3.5 py-3">
-                            <span className="flex items-center gap-1">
+                        <div className="min-w-0 flex-1">
+                            <div className="rounded-2xl rounded-tl-md border border-line bg-surface-sunken/70 px-4 py-3 text-ink">
+                                <Markdown source={streamText} />
+                            </div>
+                            <p className="mt-2 flex items-center gap-1.5 px-1 text-[11px] font-medium text-ink-soft">
+                                <Sparkle
+                                    size={11}
+                                    weight="fill"
+                                    className="text-brand"
+                                    aria-hidden="true"
+                                />
+                                Course AI is writing
+                                <span className="flex items-center gap-1" aria-hidden="true">
+                                    {[0, 150, 300].map((delay) => (
+                                        <span
+                                            key={delay}
+                                            className="h-1 w-1 animate-pulse rounded-full bg-ink-soft"
+                                            style={{ animationDelay: `${delay}ms` }}
+                                        />
+                                    ))}
+                                </span>
+                            </p>
+                        </div>
+                    </div>
+                ) : null}
+
+                {messages.length === 1 && !pending ? (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                        {STARTERS.map(({ label, prompt, hint, icon: Glyph, featured }) => (
+                            <button
+                                key={prompt}
+                                type="button"
+                                onClick={() => void ask(prompt)}
+                                disabled={pending}
+                                className={cn(
+                                    "group flex items-start gap-3 rounded-xl border p-3.5 text-left transition duration-150 disabled:opacity-50",
+                                    featured
+                                        ? "border-brand/35 bg-brand-soft/60 hover:border-brand hover:bg-brand-soft"
+                                        : "border-line bg-surface hover:border-line-strong hover:bg-surface-sunken",
+                                )}
+                            >
+                                <span
+                                    className={cn(
+                                        "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
+                                        featured
+                                            ? "bg-brand text-brand-ink"
+                                            : "bg-surface-sunken text-ink-muted group-hover:text-ink",
+                                    )}
+                                    aria-hidden="true"
+                                >
+                                    <Glyph size={15} weight={featured ? "fill" : "regular"} />
+                                </span>
+                                <span className="min-w-0">
+                                    <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                                        {label}
+                                        {featured ? (
+                                            <span className="rounded bg-brand/15 px-1 py-px text-[10px] font-semibold tracking-wide text-brand uppercase">
+                                                Live
+                                            </span>
+                                        ) : null}
+                                    </span>
+                                    <span className="mt-1 block text-[11.5px] leading-snug text-ink-muted">
+                                        {hint}
+                                    </span>
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                ) : null}
+
+                {pending && streamText === "" ? (
+                    <div className="flex items-start gap-3">
+                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-brand to-live text-brand-ink">
+                            <Robot size={15} weight="fill" aria-hidden="true" />
+                        </span>
+                        <div className="flex items-center gap-2 rounded-2xl rounded-tl-md border border-line bg-surface-sunken/70 px-4 py-3 text-[12.5px] text-ink-muted">
+                            Thinking through the lesson
+                            <span className="flex items-center gap-1" aria-hidden="true">
                                 {[0, 150, 300].map((delay) => (
                                     <span
                                         key={delay}
@@ -226,38 +433,27 @@ export default function TutorPanel({
                 ) : null}
             </div>
 
-            {current ? (
-                <div className="border-t border-line bg-surface-sunken/40 px-4 py-2.5">
-                    <p className="flex items-center gap-1.5 text-[11.5px] text-ink-muted">
-                        <Lightbulb
-                            size={13}
-                            className="text-warn"
-                            aria-hidden="true"
-                        />
-                        This lesson is{" "}
-                        <span className="font-medium text-ink">
-                            {current.status_label.toLowerCase()}
-                        </span>{" "}
-                        at {current.mastery}% mastery.
-                    </p>
-                </div>
-            ) : null}
+            <div className="border-t border-line bg-surface p-3 sm:p-4">
+                {messages.length > 1 ? (
+                    <div className="mb-2.5 flex flex-wrap gap-1.5">
+                        {FOLLOW_UPS.map((suggestion) => (
+                            <button
+                                key={suggestion}
+                                type="button"
+                                onClick={() => void ask(suggestion)}
+                                disabled={pending}
+                                className="rounded-full border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-ink-muted transition hover:border-line-strong hover:text-ink disabled:opacity-50"
+                            >
+                                {suggestion}
+                            </button>
+                        ))}
+                    </div>
+                ) : null}
 
-            <div className="border-t border-line px-3 py-3">
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                    {SUGGESTIONS.slice(0, 3).map((suggestion) => (
-                        <button
-                            key={suggestion}
-                            type="button"
-                            onClick={() => void ask(suggestion)}
-                            disabled={pending}
-                            className="rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink-muted transition hover:border-line-strong hover:text-ink disabled:opacity-50"
-                        >
-                            {suggestion}
-                        </button>
-                    ))}
-                </div>
-                <form onSubmit={submit} className="flex items-end gap-2">
+                <form
+                    onSubmit={submit}
+                    className="rounded-xl border border-line bg-surface-sunken/60 p-2.5 transition focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/15"
+                >
                     <label className="sr-only" htmlFor="tutor-question">
                         Ask the tutor a question
                     </label>
@@ -269,20 +465,21 @@ export default function TutorPanel({
                         rows={2}
                         maxLength={1000}
                         placeholder="Ask about this lesson…"
-                        className="input min-h-[42px] flex-1 resize-none py-2.5"
+                        className="w-full resize-none bg-transparent px-1.5 py-1.5 text-[16px] leading-relaxed text-ink outline-none placeholder:text-ink-soft sm:text-[14px]"
                     />
-                    <button
-                        type="submit"
-                        disabled={pending || question.trim().length < 2}
-                        className="btn btn-primary h-[42px] w-[42px] shrink-0 px-0"
-                        aria-label="Send question"
-                    >
-                        <ArrowUp
-                            size={17}
-                            weight="bold"
-                            aria-hidden="true"
-                        />
-                    </button>
+                    <div className="flex items-center justify-between gap-2 px-1">
+                        <span className="hidden text-[11px] text-ink-soft sm:block">
+                            Enter to send · Shift+Enter for a new line
+                        </span>
+                        <button
+                            type="submit"
+                            disabled={pending || question.trim().length < 2}
+                            className="btn btn-primary ml-auto h-9 w-9 shrink-0 px-0"
+                            aria-label="Send question"
+                        >
+                            <ArrowUp size={16} weight="bold" aria-hidden="true" />
+                        </button>
+                    </div>
                 </form>
             </div>
         </section>

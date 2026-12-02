@@ -69,10 +69,16 @@ class Lesson extends Model
         return $this->hasMany(CourseMaterial::class);
     }
 
-    /** The concept this lesson contributes to the course graph. @return HasOne<KnowledgeNode, $this> */
-    public function knowledgeNode(): HasOne
+    /** The assessment students must pass to complete this lesson. @return HasOne<LessonAssessment, $this> */
+    public function assessment(): HasOne
     {
-        return $this->hasOne(KnowledgeNode::class);
+        return $this->hasOne(LessonAssessment::class);
+    }
+
+    /** Assignments that point at this lesson. @return HasMany<Assignment, $this> */
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(Assignment::class);
     }
 
     /** @param  Builder<Lesson>  $query */

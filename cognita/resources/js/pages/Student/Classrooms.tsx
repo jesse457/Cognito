@@ -264,7 +264,7 @@ export default function StudentClassrooms({ filters, stats, courses, classrooms 
                                         <Link
                                             href={
                                                 classroom.payment.required && !classroom.payment.can_access
-                                                    ? routes.student.payment(classroom.id)
+                                                    ? (classroom.payment.payment_page_url ?? classroom.call_url)
                                                     : classroom.call_url
                                             }
                                             className={cn('btn btn-sm', classroom.live ? 'btn-primary' : 'btn-quiet')}

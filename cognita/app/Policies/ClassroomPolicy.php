@@ -160,6 +160,6 @@ class ClassroomPolicy
 
     private function isMember(User $actor, Classroom $classroom): bool
     {
-        return $classroom->enrollments()->where('student_id', $actor->getKey())->exists();
+        return $classroom->memberships()->where('student_id', $actor->getKey())->exists();
     }
 }

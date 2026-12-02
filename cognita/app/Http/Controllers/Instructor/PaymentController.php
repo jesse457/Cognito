@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Instructor;
 
+use App\Enums\EnrollmentStatus;
 use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Classroom;
@@ -25,11 +26,18 @@ class PaymentController extends Controller
     {
         $this->authorize('confirmPayments', $classroom);
 
-        abort_unless($classroom->requiresPayment(), 422, 'This class belongs to a free course.');
+        $course = $classroom->course;
+        abort_if($course === null, 404, 'This class is not attached to a course.');
+        abort_unless($course->requiresPayment(), 422, 'This course is free.');
 
-        $enrollment = $classroom->enrollments()
-            ->where('student_id', $student->getKey())
-            ->firstOrFail();
+        $enrollment = $course->enrollments()->firstOrCreate(
+            ['student_id' => $student->getKey()],
+            [
+                'status' => EnrollmentStatus::Active,
+                'payment_status' => PaymentStatus::Unpaid,
+                'enrolled_at' => now(),
+            ],
+        );
 
         /** @var array{payment_status: string, amount_paid_cents?: int|null, payment_reference?: string|null} $data */
         $data = $request->validate([
@@ -44,16 +52,16 @@ class PaymentController extends Controller
         $enrollment->forceFill([
             'payment_status' => $status,
             'amount_paid_cents' => $paid
-                ? (int) ($data['amount_paid_cents'] ?? $classroom->course?->price_cents ?? 0)
+                ? (int) ($data['amount_paid_cents'] ?? $course->price_cents)
                 : 0,
             'paid_at' => $paid ? ($enrollment->paid_at ?? now()) : null,
             'payment_reference' => $data['payment_reference'] ?? $enrollment->payment_reference,
         ])->save();
 
         $message = match ($status) {
-            PaymentStatus::Paid => 'Payment confirmed. '.$student->name.' can enter the live room now.',
+            PaymentStatus::Paid => 'Payment confirmed. '.$student->name.' can open the course and its live room now.',
             PaymentStatus::Pending => 'Marked as awaiting payment confirmation.',
-            PaymentStatus::Unpaid => 'Payment removed. The live room is locked for '.$student->name.'.',
+            PaymentStatus::Unpaid => 'Payment removed. The course and live room are locked for '.$student->name.'.',
             PaymentStatus::Free => 'Payment cleared.',
         };
 

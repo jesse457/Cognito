@@ -8,6 +8,7 @@ use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreClassroomRequest;
 use App\Http\Requests\UpdateClassroomRequest;
+use App\Models\Assignment;
 use App\Models\CallSession;
 use App\Models\ClassDocument;
 use App\Models\Classroom;
@@ -108,7 +109,7 @@ class ClassroomController extends Controller
             ],
             'stats' => [
                 'classes' => $classrooms->count(),
-                'students' => (int) $classrooms->sum('enrollments_count'),
+                'students' => (int) $classrooms->sum('memberships_count'),
                 'live' => count($liveIds),
                 'unassigned' => $classrooms->whereNull('course_id')->count(),
             ],
@@ -122,7 +123,7 @@ class ClassroomController extends Controller
                         'name' => $classroom->name,
                         'join_code' => $classroom->join_code,
                         'course' => $classroom->course?->title,
-                        'members' => (int) $classroom->enrollments_count,
+                        'members' => (int) $classroom->memberships_count,
                         'materials' => (int) $classroom->documents_count,
                         'live' => in_array($id, $liveIds, true),
                         'in_call' => (int) ($inCall[$id] ?? 0),
@@ -146,16 +147,22 @@ class ClassroomController extends Controller
 
         $classroom->load([
             'course:id,title,is_paid,price_cents,currency,payment_url,payment_instructions',
+            'course.enrollments',
             'board',
-            'enrollments.student:id,name,email',
+            'memberships.student:id,name,email',
         ]);
 
         $date = $this->attendance->date($request->query('date'));
         $report = $this->attendance->report($classroom, $date);
         $attendanceByStudent = collect($report['rows'])->keyBy('id');
 
-        $paid = $classroom->enrollments->filter(fn ($enrollment): bool => $enrollment->isPaid())->count();
-        $pending = $classroom->enrollments->filter(fn ($enrollment): bool => $enrollment->isPending())->count();
+        $memberIds = $classroom->memberships->pluck('student_id');
+        $courseEnrollments = $classroom->course?->enrollments
+            ?->filter(fn ($enrollment): bool => $memberIds->contains($enrollment->student_id))
+            ->keyBy('student_id') ?? collect();
+
+        $paid = $courseEnrollments->filter(fn ($enrollment): bool => $enrollment->isPaid())->count();
+        $pending = $courseEnrollments->filter(fn ($enrollment): bool => $enrollment->isPending())->count();
 
         return Inertia::render('Instructor/Classroom', [
             'classroom' => [
@@ -173,20 +180,25 @@ class ClassroomController extends Controller
                     'has_document' => (bool) $classroom->board?->hasDocument(),
                 ],
             ],
-            'students' => $classroom->enrollments
-                ->sortBy(fn ($enrollment): string => (string) $enrollment->student?->name)
-                ->map(fn ($enrollment): array => [
-                    'id' => (int) $enrollment->student_id,
-                    'name' => (string) $enrollment->student?->name,
-                    'email' => (string) $enrollment->student?->email,
-                    'joined_at' => $enrollment->joined_at?->toDateString(),
-                    'attendance_status' => (string) ($attendanceByStudent->get($enrollment->student_id)['status'] ?? 'Absent'),
-                    'payment_status' => $this->paymentStatus($classroom, $enrollment)->value,
-                    'payment_label' => $this->paymentStatus($classroom, $enrollment)->label(),
-                    'payment_reference' => $enrollment->payment_reference,
-                    'amount_paid_cents' => (int) $enrollment->amount_paid_cents,
-                    'paid_at' => $enrollment->paid_at?->toDateString(),
-                ])
+            'students' => $classroom->memberships
+                ->sortBy(fn ($membership): string => (string) $membership->student?->name)
+                ->map(function ($membership) use ($classroom, $attendanceByStudent, $courseEnrollments): array {
+                    $enrollment = $courseEnrollments->get($membership->student_id);
+                    $status = $this->paymentStatus($classroom, $enrollment);
+
+                    return [
+                        'id' => (int) $membership->student_id,
+                        'name' => (string) $membership->student?->name,
+                        'email' => (string) $membership->student?->email,
+                        'joined_at' => $membership->joined_at?->toDateString(),
+                        'attendance_status' => (string) ($attendanceByStudent->get($membership->student_id)['status'] ?? 'Absent'),
+                        'payment_status' => $status->value,
+                        'payment_label' => $status->label(),
+                        'payment_reference' => $enrollment?->payment_reference,
+                        'amount_paid_cents' => (int) ($enrollment?->amount_paid_cents ?? 0),
+                        'paid_at' => $enrollment?->paid_at?->toDateString(),
+                    ];
+                })
                 ->values()
                 ->all(),
             'payment' => [
@@ -194,7 +206,7 @@ class ClassroomController extends Controller
                 'price_label' => $classroom->requiresPayment() ? $classroom->course?->priceLabel() : null,
                 'paid' => $paid,
                 'pending' => $pending,
-                'locked' => max(0, $classroom->enrollments->count() - $paid),
+                'locked' => max(0, $classroom->memberships->count() - $paid),
             ],
             'attendance' => [
                 'date' => $report['date'],
@@ -209,6 +221,31 @@ class ClassroomController extends Controller
                 ->values()
                 ->all(),
             'sessions' => $this->sessions($classroom),
+            'assignments' => $classroom->assignments()
+                ->withCount([
+                    'submissions',
+                    'submissions as graded_count' => fn ($query) => $query->where('status', 'graded'),
+                ])
+                ->orderByRaw('due_at is null')
+                ->orderBy('due_at')
+                ->orderByDesc('id')
+                ->get()
+                ->map(static fn (Assignment $assignment): array => [
+                    'id' => (int) $assignment->getKey(),
+                    'title' => $assignment->title,
+                    'due_at' => $assignment->due_at?->toIso8601String(),
+                    'overdue' => $assignment->isOverdue(),
+                    'max_points' => (int) $assignment->max_points,
+                    'submissions_count' => (int) $assignment->submissions_count,
+                    'graded_count' => (int) $assignment->graded_count,
+                    'file_name' => $assignment->file_name,
+                    'file_url' => $assignment->file_path === null
+                        ? null
+                        : route('instructor.assignments.brief', ['assignment' => $assignment->getKey()]),
+                    'url' => route('instructor.assignments.show', ['assignment' => $assignment->getKey()]),
+                ])
+                ->values()
+                ->all(),
             'materials' => $classroom->documents()
                 ->orderByDesc('created_at')
                 ->get()
@@ -233,13 +270,13 @@ class ClassroomController extends Controller
             'can_draw' => ['required', 'boolean'],
         ]);
 
-        $enrollment = $classroom->enrollments()
+        $membership = $classroom->memberships()
             ->where('student_id', $student->getKey())
             ->firstOrFail();
 
         $allowed = $this->draw->set(
             (int) $classroom->getKey(),
-            (int) $enrollment->student_id,
+            (int) $membership->student_id,
             (bool) $data['can_draw'],
         );
 
@@ -318,8 +355,12 @@ class ClassroomController extends Controller
     }
 
     /** A free course can still have old `free` rows; show them as unpaid once paid. */
-    private function paymentStatus(Classroom $classroom, Enrollment $enrollment): PaymentStatus
+    private function paymentStatus(Classroom $classroom, ?Enrollment $enrollment): PaymentStatus
     {
+        if ($enrollment === null) {
+            return $classroom->requiresPayment() ? PaymentStatus::Unpaid : PaymentStatus::Free;
+        }
+
         if ($classroom->requiresPayment() && $enrollment->payment_status === PaymentStatus::Free) {
             return PaymentStatus::Unpaid;
         }

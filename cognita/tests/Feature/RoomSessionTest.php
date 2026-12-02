@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Classroom;
-use App\Models\Enrollment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -173,11 +172,7 @@ class RoomSessionTest extends TestCase
     {
         [$instructor, $classroom] = $this->classroom();
         $student = User::factory()->student()->create();
-        Enrollment::query()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'joined_at' => now(),
-        ]);
+        $this->membershipFor($student, $classroom);
 
         $waiting = $this->touch($student, $classroom);
 
@@ -195,11 +190,7 @@ class RoomSessionTest extends TestCase
     {
         [$instructor, $classroom] = $this->classroom();
         $student = User::factory()->student()->create();
-        Enrollment::query()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'joined_at' => now(),
-        ]);
+        $this->membershipFor($student, $classroom);
 
         $room = $this->touch($instructor, $classroom);
 
@@ -215,11 +206,7 @@ class RoomSessionTest extends TestCase
     {
         [$instructor, $classroom] = $this->classroom();
         $student = User::factory()->student()->create();
-        Enrollment::query()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'joined_at' => now(),
-        ]);
+        $this->membershipFor($student, $classroom);
 
         $first = $this->touch($instructor, $classroom);
 
@@ -269,11 +256,7 @@ class RoomSessionTest extends TestCase
     {
         [$instructor, $classroom] = $this->classroom();
         $student = User::factory()->student()->create();
-        Enrollment::query()->create([
-            'classroom_id' => $classroom->getKey(),
-            'student_id' => $student->getKey(),
-            'joined_at' => now(),
-        ]);
+        $this->membershipFor($student, $classroom);
 
         $room = $this->touch($instructor, $classroom);
 

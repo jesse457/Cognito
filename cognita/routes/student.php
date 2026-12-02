@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Http\Controllers\CourseAssessmentController;
+use App\Http\Controllers\Student\AssignmentController;
 use App\Http\Controllers\Student\AttendanceController;
 use App\Http\Controllers\Student\ClassroomController;
 use App\Http\Controllers\Student\CourseController;
@@ -14,70 +14,69 @@ use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
-| Student routes (prefix: /my-classes, middleware: auth + role:student)
+| Student routes (prefix: /student, middleware: auth + role:student)
 |--------------------------------------------------------------------------
-| The home page is the class list plus the key form. Joining itself is handled
-| by the public JoinController so the same key form works before and after
-| sign-in. The remaining pages are read-only views of the same membership:
-| every class, the attendance the call recorded, and the PDFs the class keeps.
+| Courses are self-paced and require enrollment. Classes are the live layer:
+| joining with a key also enrolls the student in the linked course.
 |
 */
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
 
-// Self-paced courses: outline, lessons and progress.
+// Self-paced courses: catalogue, enrollment, payment, lessons and assessments.
 Route::get('courses', [CourseController::class, 'index'])->name('courses.index');
 Route::get('courses/{course}', [CourseController::class, 'show'])
     ->whereNumber('course')
     ->name('courses.show');
+Route::post('courses/{course}/enroll', [CourseController::class, 'enroll'])
+    ->whereNumber('course')
+    ->name('courses.enroll');
+
+Route::get('courses/{course}/payment', [PaymentController::class, 'show'])
+    ->whereNumber('course')
+    ->name('payment.show');
+Route::post('courses/{course}/payment', [PaymentController::class, 'store'])
+    ->whereNumber('course')
+    ->name('payment.store');
+Route::post('courses/{course}/checkout', [PaymentController::class, 'checkout'])
+    ->whereNumber('course')
+    ->middleware('throttle:10,1')
+    ->name('payment.checkout');
+
 Route::get('lessons/{lesson}', [CourseController::class, 'lesson'])
     ->whereNumber('lesson')
     ->name('lessons.show');
-Route::post('lessons/{lesson}/progress', [CourseController::class, 'progress'])
+Route::get('lessons/{lesson}/assessment', [CourseController::class, 'assessment'])
     ->whereNumber('lesson')
-    ->name('lessons.progress');
+    ->name('lessons.assessment.show');
+Route::post('lessons/{lesson}/assessment', [CourseController::class, 'submitAssessment'])
+    ->whereNumber('lesson')
+    ->middleware('throttle:20,1')
+    ->name('lessons.assessment.submit');
 Route::post('lessons/{lesson}/tutor', [StudyAssistantController::class, 'store'])
     ->whereNumber('lesson')
     ->middleware('throttle:20,1')
     ->name('lessons.tutor');
 
-Route::get('courses/{course}/assessment', [CourseAssessmentController::class, 'show'])
-    ->whereNumber('course')
-    ->name('assessment.show');
-Route::post('courses/{course}/assessment', [CourseAssessmentController::class, 'submit'])
-    ->whereNumber('course')
-    ->middleware('throttle:10,1')
-    ->name('assessment.submit');
-Route::post('courses/{course}/assessment/retake', [CourseAssessmentController::class, 'retake'])
-    ->whereNumber('course')
-    ->middleware('throttle:5,1')
-    ->name('assessment.retake');
-
-// The course page's payment button opens the payment page for this student's
-// class, joining the course's class first when they have not joined one yet.
-Route::post('courses/{course}/payment', [PaymentController::class, 'startCourse'])
-    ->whereNumber('course')
-    ->name('course.payment.start');
+// Class assignments: the list, one assignment, the submission and its file.
+Route::get('assignments', [AssignmentController::class, 'index'])->name('assignments.index');
+Route::get('assignments/{assignment}', [AssignmentController::class, 'show'])
+    ->whereNumber('assignment')
+    ->name('assignments.show');
+Route::get('assignments/{assignment}/brief', [AssignmentController::class, 'brief'])
+    ->whereNumber('assignment')
+    ->name('assignments.brief');
+Route::post('assignments/{assignment}/submit', [AssignmentController::class, 'submit'])
+    ->whereNumber('assignment')
+    ->name('assignments.submit');
+Route::get('assignments/{assignment}/file', [AssignmentController::class, 'file'])
+    ->whereNumber('assignment')
+    ->name('assignments.file');
 
 Route::get('classes', [ClassroomController::class, 'index'])->name('classes.index');
 Route::get('classes/{classroom}', [ClassroomController::class, 'show'])
     ->whereNumber('classroom')
     ->name('classes.show');
-
-// A paid class has one checkout page for every way a student can pay.
-Route::get('classes/{classroom}/payment', [PaymentController::class, 'show'])
-    ->whereNumber('classroom')
-    ->name('payment.show');
-
-// Paid courses: Stripe collects the card payment. The manual notice stays
-// available for bank transfers the instructor confirms themselves.
-Route::post('classes/{classroom}/checkout', [PaymentController::class, 'checkout'])
-    ->whereNumber('classroom')
-    ->middleware('throttle:10,1')
-    ->name('payment.checkout');
-Route::post('classes/{classroom}/payment', [PaymentController::class, 'store'])
-    ->whereNumber('classroom')
-    ->name('payment.store');
 
 Route::get('attendance', [AttendanceController::class, 'index'])->name('attendance.index');
 Route::get('materials', [MaterialController::class, 'index'])->name('materials.index');

@@ -1,6 +1,7 @@
 import { Head } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import AssignmentsPanel from '@/components/call/AssignmentsPanel';
 import BoardWorkspace from '@/components/call/BoardWorkspace';
 import CallControls, { type Panel } from '@/components/call/CallControls';
 import CallHeader from '@/components/call/CallHeader';
@@ -32,7 +33,7 @@ import {
     type PresenceFrame,
     type RealtimeConfig,
 } from '@/realtime';
-import type { BoardState, CommentEntry, PaymentState, RoomStudent, SessionState } from '@/types';
+import type { BoardState, ClassAssignmentView, CommentEntry, PaymentState, RoomStudent, SessionState } from '@/types';
 
 interface RoomPageProps {
     classroom: { id: number; name: string; join_code: string; course: string | null; instructor: string | null };
@@ -52,6 +53,8 @@ interface RoomPageProps {
     viewerId: number;
     viewerName: string;
     students: RoomStudent[];
+    /** Work already set for this class; the instructor can add more in-call. */
+    assignments: ClassAssignmentView[];
     board: BoardState;
     canManageBoard: boolean;
     room: string;
@@ -82,6 +85,7 @@ export default function LiveCallRoom({
     viewerId,
     viewerName,
     students: initialStudents,
+    assignments: initialAssignments,
     board: initialBoard,
     canManageBoard,
     realtime,
@@ -98,6 +102,7 @@ export default function LiveCallRoom({
     const [comments, setComments] = useState<CommentEntry[]>([]);
     const [draft, setDraft] = useState('');
     const [students, setStudents] = useState<RoomStudent[]>(initialStudents);
+    const [assignments, setAssignments] = useState<ClassAssignmentView[]>(initialAssignments);
     const [drawBusy, setDrawBusy] = useState<number | null>(null);
     const [kicking, setKicking] = useState<string | null>(null);
     const [permissionBusy, setPermissionBusy] = useState<string | null>(null);
@@ -637,6 +642,19 @@ export default function LiveCallRoom({
         window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
     }, [classroom.join_code, toast]);
 
+    const assignmentCreated = useCallback(
+        (assignment: ClassAssignmentView): void => {
+            setAssignments((current) => [assignment, ...current.filter((item) => item.id !== assignment.id)]);
+            playCue('copy');
+            toast.push({
+                title: 'Assignment created',
+                description: `${assignment.title} is now visible to the class.`,
+                tone: 'success',
+            });
+        },
+        [toast],
+    );
+
     const sendComment = useCallback(() => {
         const body = draft.trim();
 
@@ -958,6 +976,8 @@ export default function LiveCallRoom({
             participantCount={call.participants.length}
             commentCount={comments.length}
             pollCount={polls.active === null ? 0 : 1}
+            assignmentCount={assignments.length}
+            canAssign={role === 'host'}
             recording={call.recording}
             recordingSeconds={call.recordingSeconds}
             canRecord={call.canRecord}
@@ -1012,6 +1032,18 @@ export default function LiveCallRoom({
                     onDraft={setDraft}
                     onSend={sendComment}
                     onClose={() => setPanel(null)}
+                />
+            );
+        }
+
+        if (panel === 'assignments' && role === 'host') {
+            return (
+                <AssignmentsPanel
+                    open
+                    classroomId={classroom.id}
+                    assignments={assignments}
+                    onClose={() => setPanel(null)}
+                    onCreated={assignmentCreated}
                 />
             );
         }

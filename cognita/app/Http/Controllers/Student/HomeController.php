@@ -84,11 +84,11 @@ class HomeController extends Controller
                     'join_code' => $classroom->join_code,
                     'course' => $classroom->course?->title,
                     'instructor' => $classroom->instructor?->name,
-                    'members' => (int) $classroom->enrollments_count,
+                    'members' => (int) $classroom->memberships_count,
                     'live' => in_array((int) $classroom->getKey(), $liveIds, true),
                     'last_attended' => $this->lastAttendedLabel($lastAttended[(int) $classroom->getKey()] ?? null),
                     'next_session' => $this->nextSession($nextSessions->get((int) $classroom->getKey())),
-                    'payment' => $this->payments->stateFor($classroom, $student),
+                    'payment' => $this->payments->stateForClassroom($classroom, $student),
                     'call_url' => route('call.show', ['classroom' => $classroom->getKey()]),
                 ])
                 ->values()
@@ -247,7 +247,7 @@ class HomeController extends Controller
                 'id' => $courseId,
                 'title' => (string) $group->first()->course?->title,
                 'classes' => $group->count(),
-                'members' => (int) $group->sum('enrollments_count'),
+                'members' => (int) $group->sum('memberships_count'),
                 'live' => $group->contains(
                     static fn (Classroom $classroom): bool => in_array((int) $classroom->getKey(), $liveIds, true),
                 ),

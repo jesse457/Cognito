@@ -43,7 +43,7 @@ class PayoutController extends Controller
 
         $transactions = PaymentTransaction::query()
             ->where('instructor_id', $instructor->getKey())
-            ->with(['student:id,name', 'classroom:id,name'])
+            ->with(['student:id,name', 'course:id,title'])
             ->latest()
             ->limit(25)
             ->get();

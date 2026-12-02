@@ -95,7 +95,7 @@ class CallModerationController extends Controller
         $studentId = (int) $matches[1];
 
         abort_unless(
-            $classroom->enrollments()->where('student_id', $studentId)->exists(),
+            $classroom->memberships()->where('student_id', $studentId)->exists(),
             404,
             'That participant is not enrolled in this class.',
         );

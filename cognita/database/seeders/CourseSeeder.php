@@ -20,6 +20,10 @@ use Illuminate\Database\Seeder;
  */
 class CourseSeeder extends Seeder
 {
+    public const PHYSICS_TITLE = 'Foundations of Applied Physics';
+
+    public const THERMODYNAMICS_TITLE = 'Advanced Thermodynamics';
+
     public function run(): void
     {
         $instructor = User::query()->where('email', 'instructor@cognita.test')->first();
@@ -82,7 +86,7 @@ class CourseSeeder extends Seeder
     {
         return [
             [
-                'title' => 'Foundations of Applied Physics',
+                'title' => self::PHYSICS_TITLE,
                 'description' => 'Momentum, forces and energy, taught through the problems students actually get stuck on.',
                 'price_cents' => 0,
                 'sections' => [
@@ -166,7 +170,7 @@ class CourseSeeder extends Seeder
                 ],
             ],
             [
-                'title' => 'Advanced Thermodynamics',
+                'title' => self::THERMODYNAMICS_TITLE,
                 'description' => 'A paid, deeper course on entropy, cycles and real gases for students preparing for finals.',
                 'price_cents' => 7900,
                 'sections' => [

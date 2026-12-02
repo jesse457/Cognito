@@ -6,13 +6,13 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Knowledge-aware study AI
+    | Study AI
     |--------------------------------------------------------------------------
     |
-    | The tutor and the final course assessment both use the Laravel AI SDK.
+    | The tutor and the per-lesson assessments both use the Laravel AI SDK.
     | Leave the provider blank to use the SDK's default text provider. When no
-    | provider key is configured the app falls back to a deterministic local
-    | study guide, so lessons and tests still work offline and in tests.
+    | provider key is configured the app falls back to deterministic local
+    | questions and answers, so lessons and tests still work offline.
     |
     */
 
@@ -32,9 +32,8 @@ return [
     ],
 
     'assessment' => [
-        // The AI is asked for this many questions; the fallback also uses it
-        // as an upper bound, so a one-lesson course still gets a real test.
-        'questions' => (int) env('STUDY_ASSESSMENT_QUESTIONS', 8),
+        // How many questions each lesson assessment asks.
+        'questions_per_lesson' => (int) env('STUDY_ASSESSMENT_QUESTIONS_PER_LESSON', 3),
 
         // How much of each lesson body is sent to the assessment model.
         'excerpt_characters' => (int) env('STUDY_ASSESSMENT_EXCERPT', 1600),
@@ -59,7 +58,7 @@ return [
     ],
 
     'tutor' => [
-        // How many relevant concepts from the graph are sent to the model.
+        // How many recent weak concepts are sent to the tutor model.
         'context_nodes' => (int) env('STUDY_TUTOR_CONTEXT_NODES', 6),
     ],
 

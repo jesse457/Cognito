@@ -53,6 +53,78 @@ export function postJson<T>(url: string, json: unknown = {}): Promise<T> {
     return requestData<T>(url, { method: 'POST', json });
 }
 
+/**
+ * POST JSON and consume a server-sent-event stream.
+ *
+ * The tutor answers with small JSON events (`delta`, `notice`, `done`) instead
+ * of one payload, so the answer can render while the model is still writing.
+ */
+export async function streamJson<T>(
+    url: string,
+    json: unknown,
+    onEvent: (event: T) => void,
+): Promise<void> {
+    const response = await send(url, {
+        method: 'POST',
+        json,
+        headers: { Accept: 'text/event-stream' },
+    });
+
+    if (!response.ok) {
+        throw new ApiError(await describeError(response), response.status);
+    }
+
+    if (response.body === null || !response.headers.get('content-type')?.includes('text/event-stream')) {
+        throw new ApiError('The tutor stream could not be opened.', response.status);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    function emit(frame: string): void {
+        const data = frame
+            .split('\n')
+            .filter((line) => line.startsWith('data:'))
+            .map((line) => line.slice(5).trim())
+            .join('\n');
+
+        if (data === '') {
+            return;
+        }
+
+        try {
+            onEvent(JSON.parse(data) as T);
+        } catch {
+            /* one malformed frame should not discard the rest of the answer */
+        }
+    }
+
+    for (;;) {
+        const { done, value } = await reader.read();
+
+        if (done) {
+            break;
+        }
+
+        buffer += decoder.decode(value, { stream: true });
+
+        let boundary = buffer.indexOf('\n\n');
+
+        while (boundary !== -1) {
+            emit(buffer.slice(0, boundary));
+            buffer = buffer.slice(boundary + 2);
+            boundary = buffer.indexOf('\n\n');
+        }
+    }
+
+    buffer += decoder.decode();
+
+    if (buffer.trim() !== '') {
+        emit(buffer);
+    }
+}
+
 export function patchJson<T>(url: string, json: unknown): Promise<T> {
     return requestData<T>(url, { method: 'PATCH', json });
 }

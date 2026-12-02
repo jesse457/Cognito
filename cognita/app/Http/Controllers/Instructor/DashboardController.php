@@ -8,7 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
 use App\Models\CallSession;
 use App\Models\Classroom;
-use App\Models\Enrollment;
+use App\Models\ClassroomMembership;
 use App\Models\User;
 use App\Services\AttendanceTracker;
 use App\Services\BoardSessions;
@@ -64,7 +64,7 @@ class DashboardController extends Controller
                 'live_classes' => count($liveIds),
                 'in_call' => array_sum($inCall),
                 'classes' => $classrooms->count(),
-                'students' => (int) $classrooms->sum('enrollments_count'),
+                'students' => (int) $classrooms->sum('memberships_count'),
                 'unassigned' => $classrooms->whereNull('course_id')->count(),
                 'rooms_this_week' => $this->roomsThisWeek($classroomIds),
             ],
@@ -82,7 +82,7 @@ class DashboardController extends Controller
                     'payment_instructions' => $course->payment_instructions,
                     'students' => (int) $classrooms
                         ->where('course_id', (int) $course->getKey())
-                        ->sum('enrollments_count'),
+                        ->sum('memberships_count'),
                 ])
                 ->values()
                 ->all(),
@@ -92,7 +92,7 @@ class DashboardController extends Controller
                     'name' => $classroom->name,
                     'join_code' => $classroom->join_code,
                     'course' => $classroom->course?->title,
-                    'members' => (int) $classroom->enrollments_count,
+                    'members' => (int) $classroom->memberships_count,
                     'live' => in_array((int) $classroom->getKey(), $liveIds, true),
                     'in_call' => (int) ($inCall[(int) $classroom->getKey()] ?? 0),
                     'last_session' => $this->lastSessionLabel($classroom, $liveIds, $history),
@@ -211,22 +211,22 @@ class DashboardController extends Controller
                 'weight' => $record->joined_at->getTimestamp(),
             ]);
 
-        $joinedClasses = Enrollment::query()
+        $joinedClasses = ClassroomMembership::query()
             ->whereIn('classroom_id', $classroomIds)
             ->with(['student:id,name', 'classroom:id,name'])
             ->latest('joined_at')
             ->limit(4)
             ->get()
-            ->map(fn (Enrollment $enrollment): array => [
-                'id' => 'enrolment-'.$enrollment->getKey(),
+            ->map(fn (ClassroomMembership $membership): array => [
+                'id' => 'membership-'.$membership->getKey(),
                 'kind' => 'enrolment',
-                'title' => ($enrollment->student?->name ?? 'A student').' joined with a class key',
-                'meta' => (string) $enrollment->classroom?->name,
-                'at' => HumanTime::ago($enrollment->joined_at),
+                'title' => ($membership->student?->name ?? 'A student').' joined with a class key',
+                'meta' => (string) $membership->classroom?->name,
+                'at' => HumanTime::ago($membership->joined_at),
                 'href' => route('instructor.classes.show', [
-                    'classroom' => $enrollment->classroom_id,
+                    'classroom' => $membership->classroom_id,
                 ]),
-                'weight' => $enrollment->joined_at->getTimestamp(),
+                'weight' => $membership->joined_at->getTimestamp(),
             ]);
 
         return $joinedCalls

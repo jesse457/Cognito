@@ -7,7 +7,6 @@ namespace Tests\Feature;
 use App\Enums\CourseStatus;
 use App\Enums\LessonStatus;
 use App\Enums\LessonType;
-use App\Models\Classroom;
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Lesson;
@@ -22,14 +21,10 @@ class CourseCatalogueTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_an_instructor_can_browse_a_published_course_but_not_open_its_content(): void
+    /** @return array{0: Course, 1: Lesson} */
+    private function publishedCourse(): array
     {
-        $owner = User::factory()->instructor()->create();
-        $visitor = User::factory()->instructor()->create();
-        $course = Course::factory()->create([
-            'instructor_id' => $owner->getKey(),
-            'status' => CourseStatus::Published,
-        ]);
+        $course = Course::factory()->create(['status' => CourseStatus::Published]);
         $section = Section::query()->create([
             'course_id' => $course->getKey(),
             'title' => 'Week 1',
@@ -43,77 +38,84 @@ class CourseCatalogueTest extends TestCase
             'position' => 1,
         ]);
 
-        $this->actingAs($visitor)
-            ->get(route('community.courses.show', ['course' => $course]))
+        return [$course, $lesson];
+    }
+
+    public function test_a_student_can_browse_a_published_course_but_must_enrol_to_open_its_content(): void
+    {
+        [$course, $lesson] = $this->publishedCourse();
+        $student = User::factory()->student()->create();
+
+        $this->actingAs($student)
+            ->get(route('student.courses.show', ['course' => $course]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Course')
                 ->where('course.id', $course->getKey())
-                ->where('owned', false)
+                ->where('enrolled', false)
                 ->where('can_access', false)
-                ->where('sections', [])
+                ->where('enroll_url', route('student.courses.enroll', ['course' => $course->getKey()]))
+                ->where('sections.0.title', 'Week 1')
+                ->where('sections.0.lessons.0.title', 'An introduction')
+                ->where('sections.0.lessons.0.unlocked', false)
+                ->where('sections.0.lessons.0.url', null)
             );
 
-        $this->actingAs($visitor)
-            ->get(route('community.lessons.show', ['lesson' => $lesson]))
+        $this->actingAs($student)
+            ->get(route('student.lessons.show', ['lesson' => $lesson]))
             ->assertForbidden();
     }
 
-    public function test_a_student_can_study_a_published_free_course_without_joining(): void
+    public function test_a_student_enrols_in_a_free_course_and_studies_it(): void
     {
-        $owner = User::factory()->instructor()->create();
+        [$course, $lesson] = $this->publishedCourse();
         $student = User::factory()->student()->create();
-        $course = Course::factory()->create([
-            'instructor_id' => $owner->getKey(),
-            'status' => CourseStatus::Published,
-        ]);
-        $section = Section::query()->create([
+
+        $this->actingAs($student)
+            ->post(route('student.courses.enroll', ['course' => $course]))
+            ->assertRedirect(route('student.courses.show', ['course' => $course]));
+
+        $this->assertDatabaseHas('enrollments', [
             'course_id' => $course->getKey(),
-            'title' => 'Week 1',
-            'position' => 1,
-        ]);
-        $lesson = $section->lessons()->create([
-            'title' => 'An introduction',
-            'type' => LessonType::Article,
-            'status' => LessonStatus::Published,
-            'content' => 'Read this first.',
-            'position' => 1,
+            'student_id' => $student->getKey(),
+            'payment_status' => 'free',
         ]);
 
         $this->actingAs($student)
-            ->get(route('community.courses.show', ['course' => $course]))
+            ->get(route('student.courses.show', ['course' => $course]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
+                ->where('enrolled', true)
                 ->where('can_access', true)
-                ->where('access_reason', null)
-                ->has('sections', 1)
+                ->where('sections.0.lessons.0.id', $lesson->getKey())
+                ->where('sections.0.lessons.0.unlocked', true)
+                ->where('sections.0.lessons.0.url', route('student.lessons.show', ['lesson' => $lesson]))
             );
 
         $this->actingAs($student)
-            ->get(route('community.lessons.show', ['lesson' => $lesson]))
+            ->get(route('student.lessons.show', ['lesson' => $lesson]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where('lesson.content', 'Read this first.'));
     }
 
-    public function test_a_student_sees_their_own_courses_flagged_in_the_catalogue(): void
+    public function test_a_student_sees_their_enrolled_courses_flagged_in_the_catalogue(): void
     {
         $student = User::factory()->student()->create();
         $enrolled = Course::factory()->create();
-        $classroom = Classroom::factory()->forCourse($enrolled)->create();
         Enrollment::factory()->create([
-            'classroom_id' => $classroom->getKey(),
+            'course_id' => $enrolled->getKey(),
             'student_id' => $student->getKey(),
         ]);
         Course::factory()->create();
 
         $this->actingAs($student)
-            ->get(route('community.courses.index'))
+            ->get(route('student.courses.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Courses')
                 ->where('courses', fn ($courses): bool => count($courses) === 2
                     && collect($courses)->firstWhere('id', $enrolled->getKey())['enrolled'] === true
-                    && collect($courses)->firstWhere('id', $enrolled->getKey())['owned'] === false
+                    && collect($courses)->firstWhere('id', $enrolled->getKey())['can_access'] === true
                     && collect($courses)->where('enrolled', true)->count() === 1
                 )
             );
@@ -133,19 +135,28 @@ class CourseCatalogueTest extends TestCase
             );
     }
 
-    public function test_owned_and_enrolled_courses_are_kept_out_of_explore(): void
+    public function test_an_instructor_cannot_use_the_student_catalogue(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        Course::factory()->create(['instructor_id' => $instructor->getKey()]);
+
+        $this->actingAs($instructor)
+            ->get(route('student.courses.index'))
+            ->assertForbidden();
+    }
+
+    public function test_enrolled_courses_are_kept_out_of_explore(): void
     {
         $student = User::factory()->student()->create();
         $enrolled = Course::factory()->create();
-        $classroom = Classroom::factory()->forCourse($enrolled)->create();
         Enrollment::factory()->create([
-            'classroom_id' => $classroom->getKey(),
+            'course_id' => $enrolled->getKey(),
             'student_id' => $student->getKey(),
         ]);
         $discover = Course::factory()->create();
 
         $this->actingAs($student)
-            ->get(route('community.courses.index'))
+            ->get(route('student.courses.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('mine', fn ($rows): bool => count($rows) === 1
@@ -155,31 +166,13 @@ class CourseCatalogueTest extends TestCase
             );
     }
 
-    public function test_an_instructors_own_courses_are_not_in_explore(): void
-    {
-        $instructor = User::factory()->instructor()->create();
-        $owned = Course::factory()->create(['instructor_id' => $instructor->getKey()]);
-        Course::factory()->create();
-
-        $this->actingAs($instructor)
-            ->get(route('community.courses.index'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->where('mine', fn ($rows): bool => count($rows) === 1
-                    && $rows[0]['id'] === $owned->getKey()
-                    && $rows[0]['owned'] === true)
-                ->where('explore', fn ($rows): bool => count($rows) === 1
-                    && $rows[0]['id'] !== $owned->getKey())
-            );
-    }
-
     public function test_a_draft_course_is_not_browsable(): void
     {
         $course = Course::factory()->create(['status' => CourseStatus::Draft]);
         $student = User::factory()->student()->create();
 
         $this->actingAs($student)
-            ->get(route('community.courses.show', ['course' => $course]))
+            ->get(route('student.courses.show', ['course' => $course]))
             ->assertForbidden();
     }
 

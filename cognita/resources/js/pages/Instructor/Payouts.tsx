@@ -240,7 +240,7 @@ export default function InstructorPayouts({ stripe, totals, transactions, payout
                     {transactions.length === 0 ? (
                         <EmptyState
                             title="No card payments yet"
-                            body="When a student pays for one of your paid classes with a card, the sale appears here."
+                            body="When a student pays for one of your paid courses with a card, the sale appears here."
                         />
                     ) : (
                         <ul className="divide-y divide-line">
@@ -251,7 +251,7 @@ export default function InstructorPayouts({ stripe, totals, transactions, payout
                                             {transaction.student}
                                         </p>
                                         <p className="meta mt-0.5 truncate">
-                                            {transaction.classroom ?? 'Class removed'} · {transaction.created_at}
+                                            {transaction.course ?? 'Course removed'} · {transaction.created_at}
                                         </p>
                                     </div>
                                     <div className="shrink-0 text-right">

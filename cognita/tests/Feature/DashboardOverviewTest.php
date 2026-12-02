@@ -26,7 +26,7 @@ class DashboardOverviewTest extends TestCase
         Answer::factory()->create(['user_id' => $student->getKey()]);
 
         $this->actingAs($student)
-            ->get('/my-classes')
+            ->get('/student')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Home')

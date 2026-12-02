@@ -1,0 +1,186 @@
+import { Head, Link, useForm } from '@inertiajs/react';
+import { ArrowLeft, ArrowRight, CheckCircle, Clock, DownloadSimple, FileArrowUp } from '@phosphor-icons/react';
+import { Field, TextArea } from '@/components/ui/Field';
+import { routes } from '@/lib/routes';
+import { cn, formatMoment } from '@/lib/utils';
+import type { AssignmentDetailView, AssignmentSubmissionView } from '@/types';
+
+interface AssignmentProps {
+    assignment: AssignmentDetailView;
+    submission: AssignmentSubmissionView | null;
+    submit_url: string;
+}
+
+export default function StudentAssignment({ assignment, submission, submit_url: submitUrl }: AssignmentProps) {
+    const form = useForm<{ body: string; file: File | null }>({
+        body: submission?.body ?? '',
+        file: null,
+    });
+    const graded = submission?.status === 'graded';
+
+    function submit(): void {
+        form.post(submitUrl, { forceFormData: true, preserveScroll: true });
+    }
+
+    return (
+        <>
+            <Head title={assignment.title} />
+
+            <nav className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
+                <Link href={routes.student.assignments} className="hover:text-ink">Assignments</Link>
+                <span aria-hidden="true">/</span>
+                <span className="text-ink">{assignment.title}</span>
+            </nav>
+
+            <header className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0">
+                    <p className="eyebrow">{assignment.classroom ?? 'Class'} · {assignment.course ?? 'Course'}</p>
+                    <h1 className="page-title mt-1.5">{assignment.title}</h1>
+                    <p className="page-sub max-w-[70ch]">
+                        {assignment.description ?? 'Complete the work below and submit it to your instructor.'}
+                    </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    {graded ? (
+                        <span className="chip chip-live">
+                            <CheckCircle size={12} weight="fill" aria-hidden="true" />
+                            Graded · {submission?.grade}/{assignment.max_points}
+                        </span>
+                    ) : submission ? (
+                        <span className="chip chip-brand">Submitted</span>
+                    ) : (
+                        <span className={cn('chip', assignment.overdue ? 'chip-danger' : 'chip-neutral')}>
+                            <Clock size={12} aria-hidden="true" />
+                            {assignment.overdue ? 'Overdue' : 'To do'}
+                        </span>
+                    )}
+                    {assignment.due_at ? <span className="chip chip-neutral">Due {formatMoment(assignment.due_at)}</span> : null}
+                </div>
+            </header>
+
+            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+                <section className="flex flex-col gap-4">
+                    <div className="card overflow-hidden">
+                        <div className="card-head">
+                            <div>
+                                <p className="eyebrow">Brief</p>
+                                <h2 className="section-title mt-1">Instructions</h2>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {assignment.lesson ? <span className="chip chip-neutral">{assignment.lesson}</span> : null}
+                                {assignment.file_url ? (
+                                    <a href={assignment.file_url} className="btn btn-outline btn-sm">
+                                        <DownloadSimple size={14} aria-hidden="true" />
+                                        {assignment.file_name ?? 'Download brief'}
+                                    </a>
+                                ) : null}
+                            </div>
+                        </div>
+                        <div className="px-4 py-4">
+                            <p className="max-w-[75ch] text-[13.5px] leading-[1.8] whitespace-pre-wrap text-ink">
+                                {assignment.instructions ?? assignment.description ?? 'No extra instructions were added.'}
+                            </p>
+                        </div>
+                    </div>
+
+                    {graded ? (
+                        <div className="card overflow-hidden">
+                            <div className="card-head">
+                                <div>
+                                    <p className="eyebrow">Result</p>
+                                    <h2 className="section-title mt-1">Feedback</h2>
+                                </div>
+                                <span className="chip chip-live">
+                                    {submission?.grade}/{assignment.max_points}
+                                </span>
+                            </div>
+                            <div className="px-4 py-4">
+                                <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-ink">
+                                    {submission?.feedback ?? 'No written feedback was added.'}
+                                </p>
+                                {submission?.body ? (
+                                    <div className="mt-4 rounded-lg border border-line bg-surface-sunken/40 p-3">
+                                        <p className="eyebrow">Your answer</p>
+                                        <p className="mt-1.5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-ink-muted">
+                                            {submission.body}
+                                        </p>
+                                    </div>
+                                ) : null}
+                            </div>
+                        </div>
+                    ) : (
+                        <form
+                            onSubmit={(event) => { event.preventDefault(); submit(); }}
+                            className="card flex flex-col gap-4 p-4"
+                        >
+                            <div>
+                                <p className="eyebrow">Your submission</p>
+                                <h2 className="section-title mt-1">Hand in your work</h2>
+                            </div>
+                            <Field label="Answer" error={form.errors.body} hint="Write your answer here, or attach a file below.">
+                                {(id) => (
+                                    <TextArea
+                                        id={id}
+                                        rows={8}
+                                        value={form.data.body}
+                                        onChange={(event) => form.setData('body', event.target.value)}
+                                        placeholder="Type your answer…"
+                                    />
+                                )}
+                            </Field>
+                            <Field label="File (optional)" error={form.errors.file} hint="Up to 10 MB. PDF, image or document.">
+                                {(id) => (
+                                    <input
+                                        id={id}
+                                        type="file"
+                                        onChange={(event) => form.setData('file', event.target.files?.[0] ?? null)}
+                                        className="input"
+                                    />
+                                )}
+                            </Field>
+                            <div className="flex flex-wrap items-center gap-3">
+                                <button type="submit" disabled={form.processing} className="btn btn-primary">
+                                    {submission ? 'Update submission' : 'Submit assignment'}
+                                    <ArrowRight size={15} weight="bold" aria-hidden="true" />
+                                </button>
+                                {submission?.file_url ? (
+                                    <a href={submission.file_url} className="btn btn-outline btn-sm">
+                                        <DownloadSimple size={14} aria-hidden="true" />
+                                        {submission.file_name ?? 'Download file'}
+                                    </a>
+                                ) : null}
+                            </div>
+                        </form>
+                    )}
+                </section>
+
+                <aside className="card p-4">
+                    <p className="eyebrow flex items-center gap-1.5">
+                        <FileArrowUp size={13} aria-hidden="true" />
+                        Details
+                    </p>
+                    <dl className="mt-3 flex flex-col gap-3 text-[12.5px]">
+                        <div className="flex items-center justify-between gap-3">
+                            <dt className="text-ink-muted">Maximum mark</dt>
+                            <dd className="font-medium tabular-nums">{assignment.max_points}</dd>
+                        </div>
+                        <div className="flex items-center justify-between gap-3">
+                            <dt className="text-ink-muted">Due</dt>
+                            <dd className="font-medium">{assignment.due_at ? formatMoment(assignment.due_at) : 'No deadline'}</dd>
+                        </div>
+                        {submission?.submitted_at ? (
+                            <div className="flex items-center justify-between gap-3">
+                                <dt className="text-ink-muted">Submitted</dt>
+                                <dd className="font-medium">{formatMoment(submission.submitted_at)}</dd>
+                            </div>
+                        ) : null}
+                    </dl>
+                    <Link href={routes.student.assignments} className="btn btn-quiet mt-4 w-full justify-start">
+                        <ArrowLeft size={15} aria-hidden="true" />
+                        All assignments
+                    </Link>
+                </aside>
+            </div>
+        </>
+    );
+}

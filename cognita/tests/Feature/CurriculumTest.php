@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Enums\CourseStatus;
+use App\Enums\EnrollmentStatus;
 use App\Enums\LessonProgressStatus;
 use App\Enums\LessonStatus;
 use App\Enums\LessonType;
-use App\Models\Classroom;
+use App\Models\AssessmentAttempt;
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Lesson;
@@ -26,20 +27,12 @@ class CurriculumTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function courseWithClassroom(): array
-    {
-        $course = Course::factory()->create();
-        $classroom = Classroom::factory()->forCourse($course)->create();
-
-        return [$course, $classroom];
-    }
-
-    private function enrolStudent(Classroom $classroom): User
+    private function enrolledStudent(Course $course): User
     {
         $student = User::factory()->student()->create();
 
         Enrollment::factory()->create([
-            'classroom_id' => $classroom->getKey(),
+            'course_id' => $course->getKey(),
             'student_id' => $student->getKey(),
         ]);
 
@@ -125,8 +118,8 @@ class CurriculumTest extends TestCase
 
     public function test_a_student_reads_a_published_lesson_without_any_live_session(): void
     {
-        [$course, $classroom] = $this->courseWithClassroom();
-        $student = $this->enrolStudent($classroom);
+        $course = Course::factory()->create();
+        $student = $this->enrolledStudent($course);
         $lesson = $this->lesson($course);
 
         $this->actingAs($student)
@@ -146,6 +139,11 @@ class CurriculumTest extends TestCase
                 ->component('Student/Lesson')
                 ->where('lesson.title', 'What is momentum?')
                 ->where('lesson.type', LessonType::Article->value)
+                ->has('lesson.key_terms')
+                ->where('sections.0.lessons.0.id', $lesson->getKey())
+                ->where('sections.0.lessons.0.unlocked', true)
+                ->where('sections.0.lessons.0.url', route('student.lessons.show', ['lesson' => $lesson->getKey()]))
+                ->where('assessment.available', true)
             );
 
         $progress = LessonProgress::query()
@@ -156,18 +154,31 @@ class CurriculumTest extends TestCase
         $this->assertSame(LessonProgressStatus::InProgress, $progress->status);
     }
 
-    public function test_a_student_marks_a_lesson_complete_and_the_course_progress_follows(): void
+    public function test_passing_the_lesson_assessment_completes_it_and_the_course_progress_follows(): void
     {
-        [$course, $classroom] = $this->courseWithClassroom();
-        $student = $this->enrolStudent($classroom);
+        $course = Course::factory()->create();
+        $student = $this->enrolledStudent($course);
         $lesson = $this->lesson($course);
 
         $this->actingAs($student)
-            ->post(route('student.lessons.progress', ['lesson' => $lesson->getKey()]), [
-                'status' => LessonProgressStatus::Completed->value,
-                'watched_seconds' => 600,
+            ->get(route('student.lessons.assessment.show', ['lesson' => $lesson->getKey()]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Student/Assessment')
+                ->where('assessment.title', 'What is momentum? check')
+                ->has('assessment.questions', 3)
+            );
+
+        $assessment = $lesson->assessment()->with('questions')->firstOrFail();
+        $answers = $assessment->questions
+            ->mapWithKeys(fn ($question): array => [(string) $question->getKey() => (int) $question->correct_index])
+            ->all();
+
+        $this->actingAs($student)
+            ->post(route('student.lessons.assessment.submit', ['lesson' => $lesson->getKey()]), [
+                'answers' => $answers,
             ])
-            ->assertRedirect();
+            ->assertRedirect(route('student.lessons.assessment.show', ['lesson' => $lesson->getKey()]));
 
         $progress = LessonProgress::query()
             ->where('user_id', $student->getKey())
@@ -176,7 +187,19 @@ class CurriculumTest extends TestCase
 
         $this->assertTrue($progress->isCompleted());
         $this->assertNotNull($progress->completed_at);
-        $this->assertSame(600, (int) $progress->watched_seconds);
+
+        $attempt = AssessmentAttempt::query()
+            ->where('user_id', $student->getKey())
+            ->where('lesson_assessment_id', $assessment->getKey())
+            ->firstOrFail();
+
+        $this->assertTrue($attempt->passed);
+        $this->assertSame(100, $attempt->percent);
+
+        $this->assertSame(
+            EnrollmentStatus::Completed,
+            $course->enrollmentFor($student)?->status,
+        );
 
         $this->actingAs($student)
             ->get(route('student.courses.show', ['course' => $course->getKey()]))
@@ -190,13 +213,12 @@ class CurriculumTest extends TestCase
 
     public function test_a_draft_course_is_hidden_from_the_student_course_list(): void
     {
-        [$draftCourse, $draftClassroom] = $this->courseWithClassroom();
-        $draftCourse->forceFill(['status' => CourseStatus::Draft])->save();
-        $student = $this->enrolStudent($draftClassroom);
+        $draftCourse = Course::factory()->create(['status' => CourseStatus::Draft]);
+        $student = $this->enrolledStudent($draftCourse);
 
-        [$publishedCourse, $publishedClassroom] = $this->courseWithClassroom();
+        $publishedCourse = Course::factory()->create();
         Enrollment::factory()->create([
-            'classroom_id' => $publishedClassroom->getKey(),
+            'course_id' => $publishedCourse->getKey(),
             'student_id' => $student->getKey(),
         ]);
 
@@ -212,8 +234,8 @@ class CurriculumTest extends TestCase
 
     public function test_a_draft_lesson_is_hidden_from_students(): void
     {
-        [$course, $classroom] = $this->courseWithClassroom();
-        $student = $this->enrolStudent($classroom);
+        $course = Course::factory()->create();
+        $student = $this->enrolledStudent($course);
         $lesson = $this->lesson($course, LessonStatus::Draft);
 
         $this->actingAs($student)
@@ -221,48 +243,49 @@ class CurriculumTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($student)
-            ->post(route('student.lessons.progress', ['lesson' => $lesson->getKey()]), [
-                'status' => LessonProgressStatus::Completed->value,
+            ->get(route('student.lessons.assessment.show', ['lesson' => $lesson->getKey()]))
+            ->assertForbidden();
+
+        $this->actingAs($student)
+            ->post(route('student.lessons.assessment.submit', ['lesson' => $lesson->getKey()]), [
+                'answers' => [],
             ])
             ->assertForbidden();
 
         $this->assertDatabaseMissing('lesson_progress', ['lesson_id' => $lesson->getKey()]);
     }
 
-    public function test_a_student_can_study_a_free_course_without_enrolling(): void
+    public function test_a_student_must_enrol_before_studying_a_free_course(): void
     {
-        [$course] = $this->courseWithClassroom();
+        $course = Course::factory()->create();
         $lesson = $this->lesson($course);
-        $outsider = User::factory()->student()->create();
+        $student = User::factory()->student()->create();
 
-        $this->actingAs($outsider)
-            ->get(route('community.courses.show', ['course' => $course->getKey()]))
+        $this->actingAs($student)
+            ->get(route('student.courses.show', ['course' => $course->getKey()]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Course')
                 ->where('enrolled', false)
-                ->where('can_access', true)
-                ->where('access_reason', null)
-                ->where('sections.0.lessons.0.id', $lesson->getKey())
+                ->where('can_access', false)
+                ->where('sections.0.title', 'Week 1 — Foundations')
+                ->where('sections.0.lessons.0.title', 'What is momentum?')
+                ->where('sections.0.lessons.0.unlocked', false)
+                ->where('sections.0.lessons.0.url', null)
                 ->where('progress.total', 1)
             );
 
-        $this->actingAs($outsider)
-            ->get(route('community.lessons.show', ['lesson' => $lesson->getKey()]))
+        $this->actingAs($student)
+            ->get(route('student.lessons.show', ['lesson' => $lesson->getKey()]))
+            ->assertForbidden();
+
+        $this->actingAs($student)
+            ->post(route('student.courses.enroll', ['course' => $course->getKey()]))
+            ->assertRedirect(route('student.courses.show', ['course' => $course->getKey()]));
+
+        $this->actingAs($student)
+            ->get(route('student.lessons.show', ['lesson' => $lesson->getKey()]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where('lesson.content', $lesson->content));
-
-        $this->actingAs($outsider)
-            ->post(route('community.lessons.progress', ['lesson' => $lesson->getKey()]), [
-                'status' => LessonProgressStatus::InProgress->value,
-                'watched_seconds' => 600,
-            ])
-            ->assertRedirect();
-
-        $this->assertDatabaseHas('lesson_progress', [
-            'user_id' => $outsider->getKey(),
-            'lesson_id' => $lesson->getKey(),
-            'status' => LessonProgressStatus::Completed->value,
-        ]);
     }
 }
