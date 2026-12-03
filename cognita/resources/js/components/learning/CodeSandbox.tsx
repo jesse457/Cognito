@@ -1,6 +1,7 @@
-import { ArrowsIn, ArrowsOut, Check, Code, Copy, Play, WarningCircle, X } from '@phosphor-icons/react';
-import { useEffect, useState } from 'react';
-import { copyText, cn } from '@/lib/utils';
+import { ArrowsOut, Check, Code, Copy, Play, WarningCircle, X } from '@phosphor-icons/react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { copyText, cn, focusableWithin } from '@/lib/utils';
 
 interface CodeSandboxProps {
     language: string;
@@ -46,6 +47,8 @@ export default function CodeSandbox({ language, code }: CodeSandboxProps) {
     const [showCode, setShowCode] = useState(!runnable);
     const [runs, setRuns] = useState(0);
     const [expanded, setExpanded] = useState(false);
+    const shellRef = useRef<HTMLDivElement | null>(null);
+    const exitRef = useRef<HTMLButtonElement | null>(null);
 
     useEffect(() => {
         if (!expanded) {
@@ -55,12 +58,52 @@ export default function CodeSandbox({ language, code }: CodeSandboxProps) {
         function onKey(event: KeyboardEvent): void {
             if (event.key === 'Escape') {
                 setExpanded(false);
+
+                return;
+            }
+
+            if (event.key !== 'Tab') {
+                return;
+            }
+
+            const items = focusableWithin(shellRef.current);
+            const first = items[0];
+            const last = items[items.length - 1];
+
+            if (first === undefined || last === undefined) {
+                return;
+            }
+
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
             }
         }
 
-        document.addEventListener('keydown', onKey);
+        function onMessage(event: MessageEvent): void {
+            if (event.data?.cognitaDemoEscape === true) {
+                setExpanded(false);
+            }
+        }
 
-        return () => document.removeEventListener('keydown', onKey);
+        const previousOverflow = document.body.style.overflow;
+
+        document.body.style.overflow = 'hidden';
+        document.addEventListener('keydown', onKey);
+        window.addEventListener('message', onMessage);
+
+        const frame = window.requestAnimationFrame(() => exitRef.current?.focus());
+
+        return () => {
+            window.cancelAnimationFrame(frame);
+            document.body.style.overflow = previousOverflow;
+            document.removeEventListener('keydown', onKey);
+            window.removeEventListener('message', onMessage);
+            window.requestAnimationFrame(() => exitRef.current?.focus());
+        };
     }, [expanded]);
 
     async function copy(): Promise<void> {
@@ -78,8 +121,15 @@ export default function CodeSandbox({ language, code }: CodeSandboxProps) {
         setRunning(true);
     }
 
-    return (
-        <div className={cn('demo-shell demo-in', expanded && 'demo-expanded')}>
+    const shell = (
+        <div
+            ref={shellRef}
+            className={cn('demo-shell demo-in', expanded && 'demo-expanded')}
+            role={expanded ? 'dialog' : undefined}
+            aria-modal={expanded ? true : undefined}
+            aria-label={expanded ? `${label} demo` : undefined}
+            tabIndex={expanded ? -1 : undefined}
+        >
             <div className="demo-bar">
                 <div className="flex min-w-0 items-center gap-2">
                     <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
@@ -136,14 +186,16 @@ export default function CodeSandbox({ language, code }: CodeSandboxProps) {
                     </button>
                     {runnable ? (
                         <button
+                            ref={exitRef}
                             type="button"
                             onClick={() => setExpanded((current) => !current)}
                             className="demo-action"
-                            title={expanded ? 'Exit full screen' : 'Full screen demo'}
-                            aria-label={expanded ? 'Exit full screen' : 'Full screen demo'}
+                            title={expanded ? 'Close full screen demo' : 'Full screen demo'}
+                            aria-label={expanded ? 'Close full screen demo' : 'Full screen demo'}
+                            aria-expanded={expanded}
                         >
                             {expanded ? (
-                                <ArrowsIn size={13} aria-hidden="true" />
+                                <X size={13} aria-hidden="true" />
                             ) : (
                                 <ArrowsOut size={13} aria-hidden="true" />
                             )}
@@ -180,8 +232,12 @@ export default function CodeSandbox({ language, code }: CodeSandboxProps) {
                         <span>Click, drag and type inside the demo</span>
                         <button
                             type="button"
-                            onClick={() => setRunning(false)}
+                            onClick={() => {
+                                setRunning(false);
+                                setExpanded(false);
+                            }}
                             className="demo-stage-close"
+                            aria-label="Close the demo"
                         >
                             <X size={11} aria-hidden="true" />
                             Close
@@ -204,13 +260,35 @@ export default function CodeSandbox({ language, code }: CodeSandboxProps) {
             ) : null}
         </div>
     );
+
+    if (!expanded) {
+        return shell;
+    }
+
+    return createPortal(
+        <>
+            <div
+                className="fixed inset-0 z-[89] bg-ink/50 backdrop-blur-sm"
+                aria-hidden="true"
+                onClick={() => setExpanded(false)}
+            />
+            {shell}
+        </>,
+        document.body,
+    );
 }
 
 /** Wrap a snippet in a standalone document the iframe can run. */
+function baseTag(): string {
+    const href = typeof window === 'undefined' ? '/' : `${window.location.origin}/`;
+
+    return `<base href="${href}">`;
+}
+
 function buildDocument(language: string, code: string): string {
     if (language === 'css') {
         return [
-            '<!doctype html><html><head><meta charset="utf-8"><style>',
+            `<!doctype html><html><head><meta charset="utf-8">${baseTag()}<style>`,
             'html,body{margin:0;min-height:100%;box-sizing:border-box}',
             'body{display:grid;place-items:center;padding:28px;background:#f6f8fb;color:#1d2939;font-family:ui-sans-serif,system-ui,sans-serif}',
             '.cognita-demo{width:100%;max-width:420px;padding:26px;border:1px solid #e7edf0;border-radius:16px;background:#fff;box-shadow:0 18px 40px -24px rgb(16 24 40 / .28)}',
@@ -227,13 +305,14 @@ function buildDocument(language: string, code: string): string {
             '<p>This card picks up the CSS from the answer. Open the source, change a rule, then run it again.</p>',
             '<button type="button" onclick="this.textContent = \'Clicked!\'">Try me</button>',
             '</main>',
+            DEMO_PARENT_BRIDGE,
             '</body></html>',
         ].join('\n');
     }
 
     if (language === 'js' || language === 'javascript') {
         return [
-            '<!doctype html><html><head><meta charset="utf-8"><style>',
+            `<!doctype html><html><head><meta charset="utf-8">${baseTag()}<style>`,
             'html,body{margin:0;min-height:100%;box-sizing:border-box}',
             'body{padding:16px;background:#0b1220;color:#dbe7f3;font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}',
             '#cognita-output{white-space:pre-wrap;word-break:break-word;margin:0}',
@@ -246,7 +325,9 @@ function buildDocument(language: string, code: string): string {
             'try {',
             code,
             '} catch (error) { write("Error: " + error.message); }',
-            '</script></body></html>',
+            '</script>',
+            DEMO_PARENT_BRIDGE,
+            '</body></html>',
         ].join('\n');
     }
 
@@ -318,6 +399,15 @@ const DEMO_BASE_STYLES = [
 
 const DEMO_UNSTYLED_LAYOUT = 'body{padding:24px}main,.demo{max-width:720px;margin:0 auto}';
 
+/** Lets Escape pressed inside the sandboxed demo close the full-screen view. */
+const DEMO_PARENT_BRIDGE = `<script>
+document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') {
+        try { parent.postMessage({ cognitaDemoEscape: true }, '*'); } catch (error) {}
+    }
+});
+</script>`;
+
 const DEMO_RUNTIME_WATCHDOG = `<script>
 (function () {
     function report(message) {
@@ -348,15 +438,15 @@ const DEMO_RUNTIME_WATCHDOG = `<script>
 
 function injectBase(code: string, base: string): string {
     if (/<head[^>]*>/i.test(code)) {
-        return code.replace(/<head[^>]*>/i, `$&<meta charset="utf-8">${base}`);
+        return code.replace(/<head[^>]*>/i, `$&<meta charset="utf-8">${baseTag()}${base}`);
     }
 
     if (/<style[\s>]/i.test(code)) {
-        return code.replace(/<style[\s>]/i, `${base}$&`);
+        return code.replace(/<style[\s>]/i, `${baseTag()}${base}$&`);
     }
 
     if (/<html[^>]*>/i.test(code)) {
-        return code.replace(/<html[^>]*>/i, `$&<head>${base}</head>`);
+        return code.replace(/<html[^>]*>/i, `$&<head><meta charset="utf-8">${baseTag()}${base}</head>`);
     }
 
     return code;
@@ -365,15 +455,15 @@ function injectBase(code: string, base: string): string {
 function wrapHtml(source: string): string {
     const code = repairHtmlDocument(source);
     const hasOwnStyles = /<style[\s>]/i.test(code) || /style\s*=/i.test(code);
-    const base = `<style>${DEMO_BASE_STYLES}${hasOwnStyles ? '' : DEMO_UNSTYLED_LAYOUT}</style>${DEMO_RUNTIME_WATCHDOG}`;
+    const base = `<style>${DEMO_BASE_STYLES}${hasOwnStyles ? '' : DEMO_UNSTYLED_LAYOUT}</style>${DEMO_RUNTIME_WATCHDOG}${DEMO_PARENT_BRIDGE}`;
 
     if (/<\/html>/i.test(code) || /<html[\s>]/i.test(code)) {
         return injectBase(code, base);
     }
 
     if (/<body[\s>]/i.test(code)) {
-        return `<!doctype html><html><head><meta charset="utf-8">${base}</head>${code}</html>`;
+        return `<!doctype html><html><head><meta charset="utf-8">${baseTag()}${base}</head>${code}</html>`;
     }
 
-    return `<!doctype html><html><head><meta charset="utf-8">${base}</head><body>${code}</body></html>`;
+    return `<!doctype html><html><head><meta charset="utf-8">${baseTag()}${base}</head><body>${code}</body></html>`;
 }

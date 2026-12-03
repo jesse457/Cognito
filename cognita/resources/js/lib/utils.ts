@@ -5,6 +5,19 @@ export function cn(...inputs: ClassValue[]): string {
     return twMerge(clsx(inputs));
 }
 
+/** The keyboard-focusable controls inside a container, in tab order. */
+export function focusableWithin(container: HTMLElement | null): HTMLElement[] {
+    if (container === null) {
+        return [];
+    }
+
+    return Array.from(
+        container.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+    ).filter((node) => node.getClientRects().length > 0);
+}
+
 /** Copy text to the clipboard, falling back to a hidden textarea on old browsers. */
 export async function copyText(value: string): Promise<boolean> {
     try {

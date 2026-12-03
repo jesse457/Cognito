@@ -377,6 +377,18 @@ function inline(text: string): ReactNode {
                     </a>
                 );
 
+            case 'image':
+                return (
+                    <img
+                        key={index}
+                        src={token.src}
+                        alt={token.value}
+                        loading="lazy"
+                        decoding="async"
+                        className="my-2 max-h-72 w-full rounded-xl border border-line object-cover"
+                    />
+                );
+
             default:
                 return <span key={index}>{token.value}</span>;
         }

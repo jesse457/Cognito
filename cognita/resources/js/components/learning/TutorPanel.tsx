@@ -1,5 +1,4 @@
 import {
-    ArrowsIn,
     ArrowsOut,
     ArrowUp,
     BookOpenText,
@@ -9,12 +8,14 @@ import {
     Robot,
     Sparkle,
     User,
+    X,
 } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { streamJson } from "@/lib/http";
-import { cn } from "@/lib/utils";
+import { cn, focusableWithin } from "@/lib/utils";
 import { reportError, useToast } from "@/components/ui/Toast";
 import Markdown from "@/components/learning/Markdown";
 import type { TutorAnswerView, TutorStreamEvent } from "@/types";
@@ -92,6 +93,8 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
     const [expanded, setExpanded] = useState(false);
     const nextId = useRef(1);
     const scrollRef = useRef<HTMLDivElement | null>(null);
+    const panelRef = useRef<HTMLElement | null>(null);
+    const toggleRef = useRef<HTMLButtonElement | null>(null);
 
     useEffect(() => {
         const node = scrollRef.current;
@@ -109,6 +112,28 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
         function onKey(event: globalThis.KeyboardEvent): void {
             if (event.key === "Escape") {
                 setExpanded(false);
+
+                return;
+            }
+
+            if (event.key !== "Tab") {
+                return;
+            }
+
+            const items = focusableWithin(panelRef.current);
+            const first = items[0];
+            const last = items[items.length - 1];
+
+            if (first === undefined || last === undefined) {
+                return;
+            }
+
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
             }
         }
 
@@ -117,9 +142,15 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
         document.body.style.overflow = "hidden";
         document.addEventListener("keydown", onKey);
 
+        const frame = window.requestAnimationFrame(() => {
+            focusableWithin(panelRef.current)[0]?.focus();
+        });
+
         return () => {
+            window.cancelAnimationFrame(frame);
             document.body.style.overflow = previousOverflow;
             document.removeEventListener("keydown", onKey);
+            window.requestAnimationFrame(() => toggleRef.current?.focus());
         };
     }, [expanded]);
 
@@ -209,15 +240,19 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
         }
     }
 
-    return (
+    const panel = (
         <section
+            ref={panelRef}
             className={cn(
                 "card flex flex-col overflow-hidden",
                 expanded
                     ? "fixed inset-2 z-[85] min-h-0 rounded-xl shadow-float sm:inset-4"
                     : cn("min-h-[560px]", className),
             )}
+            role={expanded ? "dialog" : undefined}
+            aria-modal={expanded ? true : undefined}
             aria-labelledby="tutor-heading"
+            tabIndex={expanded ? -1 : undefined}
         >
             <div className="relative overflow-hidden border-b border-line">
                 <div
@@ -247,14 +282,16 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
                             Weakness-aware
                         </span>
                         <button
+                            ref={toggleRef}
                             type="button"
                             onClick={() => setExpanded((current) => !current)}
                             className="btn btn-quiet btn-icon btn-sm"
-                            title={expanded ? "Exit focus mode" : "Expand the tutor"}
-                            aria-label={expanded ? "Exit focus mode" : "Expand the tutor"}
+                            title={expanded ? "Close the tutor" : "Expand the tutor"}
+                            aria-label={expanded ? "Close the tutor" : "Expand the tutor"}
+                            aria-expanded={expanded}
                         >
                             {expanded ? (
-                                <ArrowsIn size={16} aria-hidden="true" />
+                                <X size={16} aria-hidden="true" />
                             ) : (
                                 <ArrowsOut size={16} aria-hidden="true" />
                             )}
@@ -501,5 +538,21 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
                 </form>
             </div>
         </section>
+    );
+
+    if (!expanded) {
+        return panel;
+    }
+
+    return createPortal(
+        <>
+            <div
+                className="fixed inset-0 z-[84] bg-ink/40 backdrop-blur-sm"
+                aria-hidden="true"
+                onClick={() => setExpanded(false)}
+            />
+            {panel}
+        </>,
+        document.body,
     );
 }

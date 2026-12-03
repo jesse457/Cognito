@@ -2,9 +2,10 @@
  * A small Markdown reader for AI answers.
  *
  * It covers the subset an assistant actually uses: headings, paragraphs, lists,
- * quotes, dividers and fenced code blocks, plus bold, italics, inline code and
- * links. Nothing is turned into raw HTML, so an answer can never inject markup
- * into the page, and links are limited to http, https and mailto.
+ * quotes, dividers and fenced code blocks, plus bold, italics, inline code,
+ * links and images. Nothing is turned into raw HTML, so an answer can never
+ * inject markup into the page, links are limited to http, https and mailto, and
+ * images must come from the tutor's local image cache.
  */
 
 export type MarkdownBlock =
@@ -20,7 +21,8 @@ export type InlineToken =
     | { type: 'strong'; value: string }
     | { type: 'emphasis'; value: string }
     | { type: 'inlineCode'; value: string }
-    | { type: 'link'; value: string; href: string };
+    | { type: 'link'; value: string; href: string }
+    | { type: 'image'; value: string; src: string };
 
 const FENCE = /^```\s*([a-zA-Z0-9+#._-]*)\s*$/;
 const CLOSING_FENCE = /^```\s*$/;
@@ -30,7 +32,7 @@ const ORDERED_ITEM = /^\d+[.)]\s+(.*)$/;
 const QUOTE = /^>\s?(.*)$/;
 const DIVIDER = /^(\*{3,}|_{3,}|-\s?-\s?-.*)$/;
 
-const INLINE = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\n]+\*|_[^_\n]+_|\[[^\]]+\]\([^)\s]+\))/;
+const INLINE = /(!\[[^\]]*\]\([^)\s]+\)|\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\n]+\*|_[^_\n]+_|\[[^\]]+\]\([^)\s]+\))/;
 
 /** Split an answer into the blocks the renderer knows how to draw. */
 export function parseMarkdown(source: string): MarkdownBlock[] {
@@ -175,6 +177,14 @@ export function parseInline(text: string): InlineToken[] {
             tokens.push({ type: 'strong', value: raw.slice(2, -2) });
         } else if (raw.startsWith('`')) {
             tokens.push({ type: 'inlineCode', value: raw.slice(1, -1) });
+        } else if (raw.startsWith('![')) {
+            const image = raw.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+
+            if (image && isSafeImageSrc(image[2])) {
+                tokens.push({ type: 'image', value: image[1], src: image[2] });
+            } else {
+                tokens.push({ type: 'text', value: raw });
+            }
         } else if (raw.startsWith('[')) {
             const link = raw.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
 
@@ -196,4 +206,9 @@ export function parseInline(text: string): InlineToken[] {
 /** Only ordinary web links are followed; anything else stays plain text. */
 export function isSafeHref(href: string): boolean {
     return /^https?:\/\//i.test(href) || /^mailto:/i.test(href);
+}
+
+/** Tutor images come from the local download cache, so they load instantly. */
+export function isSafeImageSrc(src: string): boolean {
+    return /^\/images\/tutor\/[a-z0-9._-]+$/i.test(src);
 }

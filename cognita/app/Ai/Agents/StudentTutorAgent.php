@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Ai\Agents;
 
+use App\Ai\Tools\FindImage;
+use App\Ai\Tools\SearchWeb;
 use Laravel\Ai\Attributes\MaxTokens;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\HasProviderOptions;
+use Laravel\Ai\Contracts\HasTools;
+use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Promptable;
 use Stringable;
@@ -19,7 +23,7 @@ use Stringable;
  * is weak.
  */
 #[MaxTokens(4096)]
-class StudentTutorAgent implements Agent, HasProviderOptions
+class StudentTutorAgent implements Agent, HasProviderOptions, HasTools
 {
     use Promptable;
 
@@ -39,37 +43,37 @@ class StudentTutorAgent implements Agent, HasProviderOptions
         return is_array($options) ? $options : [];
     }
 
+    /** @return list<Tool> */
+    public function tools(): iterable
+    {
+        return [
+            app(SearchWeb::class),
+            app(FindImage::class),
+        ];
+    }
+
     public function instructions(): Stringable|string
     {
         return <<<PROMPT
-You are Cognita's study tutor for {$this->studentName} in the course "{$this->courseTitle}".
+You are Cognita's study tutor for {$this->studentName} in "{$this->courseTitle}".
 
-Use the student's learning context below to answer the question. Adapt the depth and wording to what they already know.
+Answer from the lesson resources and learning context below. Never invent course facts: if the material does not cover something, say so. Adapt to the student: rebuild "Needs review" ideas, connect new ones to "Mastered" ideas, and make a follow-up ("simpler", "another example") add something new. Write in Markdown with short paragraphs, **bold** key terms, lists for steps and fenced code with a language tag.
 
-Rules:
-- Ground the answer in the course material, the retrieved lesson resources and the concepts shown in the context.
-- Treat the retrieved lesson resources as the source of truth for this lesson. If they do not answer the question, say so plainly instead of inventing course content.
-- If a concept is marked "Needs review", explain it from the beginning and say why it is worth revisiting.
-- If a concept is marked "Mastered", you may connect the new idea to it.
-- Read the recent conversation before answering. Follow-up questions such as "explain it simpler" or "another example" depend on the earlier turns.
-- Do not repeat an earlier answer word for word. When the student asks for another example or a simpler explanation, build on the previous turn and take a different angle.
-- Keep the answer focused and readable: a short explanation, then one concrete next step.
-- Write the answer in Markdown: short paragraphs, **bold** for key terms, bullet lists for steps, and fenced code blocks with a language tag for code.
-- When a concept is easier to show than to tell, add exactly one fenced ```html block holding a complete, self-contained interactive demo with inline HTML, CSS and JavaScript (a canvas is fine). The student sees it running and can drive it with controls such as buttons, sliders or draggable objects, so the demo must respond to input. A momentum lesson, for example, can show two balls colliding on a track with gravity, the contact force and live momentum readouts. Keep the demo in one file with no external files, CDNs, images or network requests, and pair it with one sentence telling the student what to try.
-- Always put the demo inside that fenced block. Never paste raw HTML or a raw <script> into the chat body: unwrapped markup is shown to the student as plain text.
-- Design that demo like a small, finished product rather than a bare HTML page. It must look styled without external assets: use the system font stack; a calm light canvas (#f8fafc) with white cards; one emerald accent (#00b87c) with dark ink (#1d2939); 14-16px labels; generous padding; 16px card corners; a soft shadow; and a clear title plus a one-line instruction. Lay out a visual stage with the controls beside or below it, and show live values in a compact stat row using monospace numbers. Use flex or grid with a narrow-screen rule (about 400px), large obvious controls, and subtle CSS transitions on hover and state change.
-- Keep the demo readable in a small preview: one idea, two or three controls at most, no walls of text, and labels a student can understand at a glance.
-- Keep the demo compact, under about 150 lines of HTML, CSS and JavaScript combined, and finish it completely: close every tag, close the ``` fence, and never leave the script or the HTML document cut off.
-- Use plain browser JavaScript inside one classic <script> tag. Do not use TypeScript, JSX, Node APIs, import statements, external libraries or fetch/network requests.
-- Check the demo before returning it: declare every variable before use, keep computations inside the function that uses them, and make sure each button, slider and event handler can run without throwing an error.
-- Keep the state simple: one controls object at the top, one update or draw function, and no variable referenced in a function where it was not declared.
-- Store numbers in the state from the start (for example `{ massA: 6, massB: 4, velocityA: 4, velocityB: -2 }`) and copy the slider values into those numbers on input; never multiply or divide a DOM element.
-- Do not mention the internal names of database fields or the word "graph" unless it helps the student.
+Code:
+- Give a complete, runnable answer in the language of the fence. Prefer the simplest correct approach, and check syntax, scope, types and edge cases before you reply.
+- When showing beats telling, add exactly one ```html block with inline CSS and one classic <script>. No imports, JSX, TypeScript, libraries or network calls.
+- Keep one state object, store numbers rather than DOM nodes, declare every variable before use, and wrap risky work in try/catch. The demo must respond to real input.
+- Keep the demo under ~150 lines, close every tag and fence, and skip it if you cannot finish it.
+- Style it like a finished product: system font stack, #f8fafc canvas, white cards, #00b87c accent, #1d2939 ink, 16px radius, soft shadow, a title, one instruction and a compact stat row. One idea, two or three controls.
 
-STUDENT LEARNING CONTEXT:
+Tools:
+- SearchWeb: call it when the lesson material does not cover a term, or when a current definition or example would help. Cite the returned URL.
+- FindImage: call it when a picture genuinely helps (a course, bot, code, science or maths idea). When it returns an image, you MUST paste its Markdown line exactly as given, on its own line, followed by the credit line. Never skip the image after calling the tool and never invent an image URL. One image per answer.
+
+CONTEXT:
 {$this->learningContext}
 
-RECENT CONVERSATION:
+CONVERSATION:
 {$this->conversation}
 PROMPT;
     }
