@@ -7,19 +7,33 @@ namespace App\Services;
 use App\Models\Assignment;
 use App\Models\AssignmentSubmission;
 use App\Models\Classroom;
+use App\Models\Course;
 use App\Models\User;
 use App\Support\MediaDisk;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 
-/** Creates class assignments and stores student submissions. */
+/** Creates class or course assignments and stores student submissions. */
 class AssignmentService
 {
-    /** @param array<string, mixed> $data */
-    public function create(User $instructor, Classroom $classroom, array $data, ?UploadedFile $file = null): Assignment
-    {
-        $assignment = $classroom->assignments()->create([
-            'course_id' => $classroom->course_id,
+    /**
+     * Create an assignment for a class, a course, or both.
+     *
+     * A class always carries its course, so a class assignment keeps the
+     * course for grouping while the null class means "everyone enrolled".
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function create(
+        User $instructor,
+        ?Classroom $classroom,
+        ?Course $course,
+        array $data,
+        ?UploadedFile $file = null,
+    ): Assignment {
+        $assignment = Assignment::query()->create([
+            'classroom_id' => $classroom?->getKey(),
+            'course_id' => $course?->getKey() ?? $classroom?->course_id,
             'lesson_id' => $data['lesson_id'] ?? null,
             'created_by' => $instructor->getKey(),
             'title' => $data['title'],
@@ -92,7 +106,7 @@ class AssignmentService
 
             $extension = $file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'bin';
             $path = $file->storeAs(
-                'assignments/'.$assignment->classroom_id.'/'.$assignment->getKey(),
+                $this->folder($assignment),
                 'submission-'.Str::uuid().'.'.$extension,
                 ['disk' => MediaDisk::name(), 'CacheControl' => 'private, max-age=2592000, immutable'],
             );
@@ -146,7 +160,7 @@ class AssignmentService
 
         $extension = $file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'bin';
         $path = $file->storeAs(
-            'assignments/'.$assignment->classroom_id.'/'.$assignment->getKey(),
+            $this->folder($assignment),
             'brief-'.Str::uuid().'.'.$extension,
             ['disk' => MediaDisk::name(), 'CacheControl' => 'private, max-age=2592000, immutable'],
         );
@@ -157,5 +171,15 @@ class AssignmentService
             'mime_type' => $file->getClientMimeType(),
             'size' => max(0, (int) $file->getSize()),
         ])->save();
+    }
+
+    /** Files live under the class they belong to, or the course for course work. */
+    private function folder(Assignment $assignment): string
+    {
+        $scope = $assignment->classroom_id !== null
+            ? 'class-'.$assignment->classroom_id
+            : 'course-'.$assignment->course_id;
+
+        return 'assignments/'.$scope.'/'.$assignment->getKey();
     }
 }

@@ -6,9 +6,13 @@ namespace App\Policies;
 
 use App\Models\Assignment;
 use App\Models\Classroom;
+use App\Models\Course;
 use App\Models\User;
 
-/** Class assignments are visible to the class and managed by its instructor. */
+/**
+ * Assignments are visible to the class or course they were set for, and only
+ * the instructor who owns that class or course can manage them.
+ */
 class AssignmentPolicy
 {
     public function viewAny(User $actor): bool
@@ -24,21 +28,32 @@ class AssignmentPolicy
 
         $classroom = $assignment->classroom;
 
-        if ($classroom === null) {
+        if ($classroom !== null) {
+            return $this->owns($actor, $classroom) || $this->isMember($actor, $classroom);
+        }
+
+        $course = $assignment->course;
+
+        if ($course === null) {
             return false;
         }
 
-        return $this->owns($actor, $classroom) || $this->isMember($actor, $classroom);
+        return $this->ownsCourse($actor, $course)
+            || ($actor->isStudent() && $course->isEnrolledBy($actor));
     }
 
-    public function create(User $actor, Classroom $classroom): bool
+    public function create(User $actor, ?Classroom $classroom = null, ?Course $course = null): bool
     {
-        return $this->owns($actor, $classroom);
+        if ($classroom !== null) {
+            return $this->owns($actor, $classroom);
+        }
+
+        return $course !== null && $this->ownsCourse($actor, $course);
     }
 
     public function update(User $actor, Assignment $assignment): bool
     {
-        return $assignment->classroom !== null && $this->owns($actor, $assignment->classroom);
+        return $this->ownsAssignment($actor, $assignment);
     }
 
     public function delete(User $actor, Assignment $assignment): bool
@@ -48,8 +63,15 @@ class AssignmentPolicy
 
     public function submit(User $actor, Assignment $assignment): bool
     {
-        return $assignment->classroom !== null
-            && $this->isMember($actor, $assignment->classroom);
+        $classroom = $assignment->classroom;
+
+        if ($classroom !== null) {
+            return $this->isMember($actor, $classroom);
+        }
+
+        $course = $assignment->course;
+
+        return $course !== null && $course->isEnrolledBy($actor);
     }
 
     public function grade(User $actor, Assignment $assignment): bool
@@ -57,9 +79,27 @@ class AssignmentPolicy
         return $this->update($actor, $assignment);
     }
 
+    private function ownsAssignment(User $actor, Assignment $assignment): bool
+    {
+        $classroom = $assignment->classroom;
+
+        if ($classroom !== null) {
+            return $this->owns($actor, $classroom);
+        }
+
+        $course = $assignment->course;
+
+        return $course !== null && $this->ownsCourse($actor, $course);
+    }
+
     private function owns(User $actor, Classroom $classroom): bool
     {
         return (int) $classroom->instructor_id === (int) $actor->getKey();
+    }
+
+    private function ownsCourse(User $actor, Course $course): bool
+    {
+        return (int) $course->instructor_id === (int) $actor->getKey();
     }
 
     private function isMember(User $actor, Classroom $classroom): bool

@@ -129,7 +129,7 @@ export default function InstructorAssignment({ assignment, submissions, update_u
 
             <header className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
-                    <p className="eyebrow">{assignment.classroom ?? 'Class'} · {assignment.course ?? 'Course'}</p>
+                    <p className="eyebrow">{assignment.audience ?? assignment.classroom ?? assignment.course ?? 'Course'}</p>
                     <h1 className="page-title mt-1.5">{assignment.title}</h1>
                     <p className="page-sub max-w-[70ch]">
                         {assignment.description ?? 'Review and grade the work handed in by your students.'}

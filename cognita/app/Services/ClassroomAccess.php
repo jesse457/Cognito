@@ -41,8 +41,10 @@ class ClassroomAccess
     }
 
     /** Classes a student has joined with a key, newest first. */
-    public function forStudent(User $student): Collection
+    public function forStudent(User $student, string $key = ''): Collection
     {
+        $key = trim($key);
+
         return Classroom::query()
             ->with([
                 'course:id,title,is_paid,price_cents,currency,payment_url,payment_instructions',
@@ -53,7 +55,13 @@ class ClassroomAccess
                 'course.enrollments' => fn ($query) => $query->where('student_id', $student->getKey()),
             ])
             ->withCount('memberships')
-            ->whereHas('memberships', fn ($query) => $query->where('student_id', $student->getKey()))
+            ->where(function ($query) use ($student, $key): void {
+                $query->whereHas('memberships', fn ($query) => $query->where('student_id', $student->getKey()));
+
+                if ($key !== '') {
+                    $query->orWhere('join_code', $key);
+                }
+            })
             ->orderByDesc('id')
             ->get();
     }

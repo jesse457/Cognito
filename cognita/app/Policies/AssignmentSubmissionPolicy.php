@@ -7,7 +7,7 @@ namespace App\Policies;
 use App\Models\AssignmentSubmission;
 use App\Models\User;
 
-/** A submission is readable by its student and the class instructor. */
+/** A submission is readable by its student and by the instructor who set the work. */
 class AssignmentSubmissionPolicy
 {
     public function view(User $actor, AssignmentSubmission $submission): bool
@@ -16,15 +16,28 @@ class AssignmentSubmissionPolicy
             return true;
         }
 
-        $classroom = $submission->assignment?->classroom;
-
-        return $classroom !== null && (int) $classroom->instructor_id === (int) $actor->getKey();
+        return $this->ownsAssignment($actor, $submission);
     }
 
     public function grade(User $actor, AssignmentSubmission $submission): bool
     {
-        $classroom = $submission->assignment?->classroom;
+        return $this->ownsAssignment($actor, $submission);
+    }
 
-        return $classroom !== null && (int) $classroom->instructor_id === (int) $actor->getKey();
+    private function ownsAssignment(User $actor, AssignmentSubmission $submission): bool
+    {
+        $assignment = $submission->assignment;
+
+        if ($assignment === null) {
+            return false;
+        }
+
+        $classroom = $assignment->classroom;
+
+        if ($classroom !== null) {
+            return (int) $classroom->instructor_id === (int) $actor->getKey();
+        }
+
+        return (int) $assignment->course?->instructor_id === (int) $actor->getKey();
     }
 }

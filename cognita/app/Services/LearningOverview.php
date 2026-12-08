@@ -107,7 +107,7 @@ class LearningOverview
                 'lessons' => $lessonTotal,
                 'percent' => $lessonTotal > 0 ? (int) round($completedTotal / $lessonTotal * 100) : 0,
                 'assignments' => Assignment::query()
-                    ->whereHas('classroom.memberships', fn ($query) => $query->where('student_id', $student->getKey()))
+                    ->visibleToStudent($student)
                     ->whereDoesntHave('submissions', fn ($query) => $query->where('student_id', $student->getKey()))
                     ->count(),
             ],
@@ -173,9 +173,9 @@ class LearningOverview
     private function assignmentTasks(User $student): array
     {
         return Assignment::query()
-            ->whereHas('classroom.memberships', fn ($query) => $query->where('student_id', $student->getKey()))
+            ->visibleToStudent($student)
             ->whereDoesntHave('submissions', fn ($query) => $query->where('student_id', $student->getKey()))
-            ->with('classroom:id,name')
+            ->with(['classroom:id,name', 'course:id,title'])
             ->orderByRaw('due_at is null')
             ->orderBy('due_at')
             ->limit(5)
@@ -184,8 +184,8 @@ class LearningOverview
                 'id' => (int) $assignment->getKey() + 2000000,
                 'kind' => 'assignment',
                 'label' => $assignment->title,
-                'context' => $assignment->classroom?->name ?? 'Class assignment',
-                'href' => route('student.assignments.index'),
+                'context' => $assignment->audienceLabel(),
+                'href' => route('student.assignments.show', ['assignment' => $assignment->getKey()]),
             ])
             ->all();
     }

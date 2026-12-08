@@ -7,6 +7,8 @@ namespace Tests\Feature;
 use App\Models\Assignment;
 use App\Models\AssignmentSubmission;
 use App\Models\Classroom;
+use App\Models\Course;
+use App\Models\Enrollment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -154,6 +156,99 @@ class AssignmentTest extends TestCase
                 ->where('learning.tasks.0.kind', 'assignment')
                 ->where('learning.tasks.0.label', $assignment->title)
             );
+    }
+
+    public function test_an_instructor_can_set_a_course_wide_assignment_without_a_class(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $course = Course::factory()->create(['instructor_id' => $instructor->getKey()]);
+        $student = User::factory()->student()->create();
+        Enrollment::factory()->create([
+            'course_id' => $course->getKey(),
+            'student_id' => $student->getKey(),
+        ]);
+
+        $this->actingAs($instructor)
+            ->post(route('instructor.assignments.store'), [
+                'course_id' => $course->getKey(),
+                'title' => 'Course reflection',
+                'max_points' => 10,
+            ])
+            ->assertRedirect();
+
+        $assignment = Assignment::query()->firstOrFail();
+
+        $this->assertNull($assignment->classroom_id);
+        $this->assertSame($course->getKey(), $assignment->course_id);
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.assignments.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Instructor/Assignments')
+                ->has('assignments', 1)
+                ->where('assignments.0.title', 'Course reflection')
+                ->where('assignments.0.audience', $course->title)
+            );
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Student/Assignments')
+                ->has('assignments', 1)
+                ->where('assignments.0.title', 'Course reflection')
+                ->where('assignments.0.audience', $course->title)
+            );
+
+        $this->actingAs($student)
+            ->post(route('student.assignments.submit', ['assignment' => $assignment]), [
+                'body' => 'My reflection.',
+            ])
+            ->assertRedirect(route('student.assignments.show', ['assignment' => $assignment]));
+
+        $this->assertDatabaseHas('assignment_submissions', [
+            'assignment_id' => $assignment->getKey(),
+            'student_id' => $student->getKey(),
+            'body' => 'My reflection.',
+        ]);
+    }
+
+    public function test_a_student_not_enrolled_in_the_course_cannot_open_a_course_assignment(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $course = Course::factory()->create(['instructor_id' => $instructor->getKey()]);
+        $assignment = Assignment::query()->create([
+            'classroom_id' => null,
+            'course_id' => $course->getKey(),
+            'created_by' => $instructor->getKey(),
+            'title' => 'Course reflection',
+            'max_points' => 10,
+        ]);
+        $outsider = User::factory()->student()->create();
+
+        $this->actingAs($outsider)
+            ->get(route('student.assignments.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Student/Assignments')
+                ->has('assignments', 0)
+            );
+
+        $this->actingAs($outsider)
+            ->get(route('student.assignments.show', ['assignment' => $assignment]))
+            ->assertForbidden();
+
+        $this->actingAs($outsider)
+            ->post(route('student.assignments.submit', ['assignment' => $assignment]), [
+                'body' => 'Not enrolled.',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('assignment_submissions', [
+            'assignment_id' => $assignment->getKey(),
+            'student_id' => $outsider->getKey(),
+        ]);
     }
 
     public function test_a_student_in_the_class_sees_and_submits_an_assignment(): void

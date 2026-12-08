@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Assignment;
 use App\Models\AssignmentSubmission;
 use App\Models\Classroom;
+use App\Models\Course;
 use App\Models\User;
 use App\Services\AssignmentService;
 use App\Support\MediaDisk;
@@ -31,7 +32,11 @@ class AssignmentController extends Controller
         $instructor = $request->user();
 
         $rows = Assignment::query()
-            ->whereHas('classroom', fn ($query) => $query->where('instructor_id', $instructor->getKey()))
+            ->where(function ($query) use ($instructor): void {
+                $query->where('created_by', $instructor->getKey())
+                    ->orWhereHas('classroom', fn ($classroom) => $classroom
+                        ->where('instructor_id', $instructor->getKey()));
+            })
             ->with(['classroom:id,name', 'course:id,title'])
             ->withCount([
                 'submissions',
@@ -57,17 +62,30 @@ class AssignmentController extends Controller
             ->values()
             ->all();
 
+        $courses = Course::query()
+            ->where('instructor_id', $instructor->getKey())
+            ->orderBy('title')
+            ->get(['id', 'title'])
+            ->map(static fn (Course $course): array => [
+                'id' => (int) $course->getKey(),
+                'title' => $course->title,
+            ])
+            ->values()
+            ->all();
+
         return Inertia::render('Instructor/Assignments', [
             'assignments' => $rows,
             'classrooms' => $classrooms,
+            'courses' => $courses,
         ]);
     }
 
     public function store(Request $request): JsonResponse|RedirectResponse
     {
-        /** @var array{classroom_id: int, title: string, description?: string|null, instructions?: string|null, due_at?: string|null, max_points?: int|null} $data */
+        /** @var array{classroom_id?: int|null, course_id?: int|null, title: string, description?: string|null, instructions?: string|null, due_at?: string|null, max_points?: int|null} $data */
         $data = $request->validate([
-            'classroom_id' => ['required', 'integer', 'exists:classrooms,id'],
+            'classroom_id' => ['nullable', 'integer', 'exists:classrooms,id'],
+            'course_id' => ['nullable', 'integer', 'exists:courses,id'],
             'title' => ['required', 'string', 'max:160'],
             'description' => ['nullable', 'string', 'max:2000'],
             'instructions' => ['nullable', 'string', 'max:10000'],
@@ -78,11 +96,27 @@ class AssignmentController extends Controller
 
         /** @var User $instructor */
         $instructor = $request->user();
-        $classroom = Classroom::query()->findOrFail($data['classroom_id']);
 
-        $this->authorize('create', [Assignment::class, $classroom]);
+        $classroom = isset($data['classroom_id'])
+            ? Classroom::query()->findOrFail((int) $data['classroom_id'])
+            : null;
+        $course = isset($data['course_id'])
+            ? Course::query()->findOrFail((int) $data['course_id'])
+            : null;
 
-        $assignment = $this->assignments->create($instructor, $classroom, $data, $request->file('file'));
+        if ($classroom === null && $course === null) {
+            return back()->withErrors([
+                'course_id' => 'Choose a class or a course for this assignment.',
+            ]);
+        }
+
+        $this->authorize('create', [Assignment::class, $classroom, $course]);
+
+        if ($classroom !== null && $course === null) {
+            $course = $classroom->course;
+        }
+
+        $assignment = $this->assignments->create($instructor, $classroom, $course, $data, $request->file('file'));
 
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
             $assignment->load(['classroom:id,name', 'course:id,title']);
@@ -112,6 +146,7 @@ class AssignmentController extends Controller
                 'instructions' => $assignment->instructions,
                 'classroom' => $assignment->classroom?->name,
                 'course' => $assignment->course?->title,
+                'audience' => $assignment->audienceLabel(),
                 'lesson' => $assignment->lesson?->title,
                 'due_at' => $assignment->due_at?->toIso8601String(),
                 'overdue' => $assignment->isOverdue(),
@@ -230,6 +265,7 @@ class AssignmentController extends Controller
             'title' => $assignment->title,
             'classroom' => $assignment->classroom?->name,
             'course' => $assignment->course?->title,
+            'audience' => $assignment->audienceLabel(),
             'due_at' => $assignment->due_at?->toIso8601String(),
             'overdue' => $assignment->isOverdue(),
             'max_points' => (int) $assignment->max_points,

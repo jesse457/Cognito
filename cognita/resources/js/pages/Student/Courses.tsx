@@ -1,5 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { ArrowRight, Books, Chalkboard, LockKey, PlayCircle, Plus } from '@phosphor-icons/react';
+import { ArrowRight, Chalkboard, LockKey, PlayCircle, Plus } from '@phosphor-icons/react';
+import CourseCover from '@/components/learning/CourseCover';
 import { useMemo, useState } from 'react';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
@@ -157,9 +158,11 @@ export default function StudentCourses({
                                     className="relative flex h-28 items-center justify-center overflow-hidden border-b border-line bg-surface-sunken"
                                     aria-label={course.title}
                                 >
-                                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-surface text-ink-soft">
-                                        <Books size={24} aria-hidden="true" />
-                                    </span>
+                                    <CourseCover title={course.title} description={course.description} />
+                                    <span
+                                        className="absolute inset-0 bg-gradient-to-t from-ink/50 via-transparent to-transparent"
+                                        aria-hidden="true"
+                                    />
                                     <span className="absolute top-2 left-2">
                                         <CourseBadge course={course} />
                                     </span>
@@ -299,33 +302,39 @@ export default function StudentCourses({
                             <Link
                                 key={course.id}
                                 href={course.url}
-                                className="card group flex flex-col p-4 transition hover:border-line-strong"
+                                className="card group flex flex-col overflow-hidden transition hover:border-line-strong"
                             >
-                                <div className="flex items-start justify-between gap-3">
-                                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-soft text-brand">
-                                        <Books size={18} aria-hidden="true" />
+                                <div className="relative h-32 shrink-0 overflow-hidden border-b border-line bg-surface-sunken">
+                                    <CourseCover title={course.title} description={course.description} />
+                                    <span
+                                        className="absolute inset-0 bg-gradient-to-t from-ink/40 via-transparent to-transparent"
+                                        aria-hidden="true"
+                                    />
+                                    <span className="absolute top-2 right-2">
+                                        <CourseBadge course={course} />
                                     </span>
-                                    <CourseBadge course={course} />
                                 </div>
 
-                                <h3 className="mt-3 text-[15px] font-semibold tracking-[-0.01em] group-hover:text-brand">
-                                    {course.title}
-                                </h3>
-                                <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-ink-muted">
-                                    {course.description ?? 'No description yet.'}
-                                </p>
+                                <div className="flex flex-1 flex-col p-4">
+                                    <h3 className="text-[15px] font-semibold tracking-[-0.01em] group-hover:text-brand">
+                                        {course.title}
+                                    </h3>
+                                    <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-ink-muted">
+                                        {course.description ?? 'No description yet.'}
+                                    </p>
 
-                                <div className="mt-auto flex items-end justify-between gap-3 pt-4">
-                                    <div>
-                                        <p className="meta">{course.instructor ?? 'Instructor'}</p>
-                                        <p className="meta mt-0.5">
-                                            {pluralize(course.sections_count, 'section')} ·{' '}
-                                            {pluralize(course.lessons_count, 'lesson')}
-                                        </p>
+                                    <div className="mt-auto flex items-end justify-between gap-3 pt-4">
+                                        <div>
+                                            <p className="meta">{course.instructor ?? 'Instructor'}</p>
+                                            <p className="meta mt-0.5">
+                                                {pluralize(course.sections_count, 'section')} ·{' '}
+                                                {pluralize(course.lessons_count, 'lesson')}
+                                            </p>
+                                        </div>
+                                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-sunken text-ink-muted transition group-hover:bg-brand group-hover:text-white">
+                                            <ArrowRight size={14} aria-hidden="true" />
+                                        </span>
                                     </div>
-                                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-sunken text-ink-muted transition group-hover:bg-brand group-hover:text-white">
-                                        <ArrowRight size={14} aria-hidden="true" />
-                                    </span>
                                 </div>
                             </Link>
                         ))}

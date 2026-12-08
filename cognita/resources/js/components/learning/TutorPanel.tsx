@@ -261,8 +261,12 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
                 />
                 <div className="relative flex items-start justify-between gap-3 px-4 py-4 sm:px-5">
                     <div className="flex min-w-0 items-start gap-3">
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand to-live text-brand-ink shadow-brand">
-                            <Sparkle size={20} weight="fill" aria-hidden="true" />
+                        <span className="flex h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-line bg-surface-sunken shadow-brand">
+                            <img
+                                src="/images/tutor/avatar.jpg"
+                                alt=""
+                                className="h-full w-full object-cover"
+                            />
                         </span>
                         <div className="min-w-0">
                             <p className="eyebrow flex items-center gap-1.5">
@@ -322,17 +326,21 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
                         >
                             <span
                                 className={cn(
-                                    "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
+                                    "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg",
                                     mine
                                         ? "bg-ink text-canvas"
-                                        : "bg-gradient-to-br from-brand to-live text-brand-ink",
+                                        : "border border-line bg-surface-sunken",
                                 )}
                                 aria-hidden="true"
                             >
                                 {mine ? (
                                     <User size={15} weight="fill" />
                                 ) : (
-                                    <Robot size={15} weight="fill" />
+                                    <img
+                                        src="/images/tutor/avatar.jpg"
+                                        alt=""
+                                        className="h-full w-full object-cover"
+                                    />
                                 )}
                             </span>
                             <div className={cn("min-w-0", mine ? "max-w-[85%]" : "flex-1")}>
@@ -394,8 +402,12 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
 
                 {pending && streamText !== "" ? (
                     <div className="comment-in flex items-start gap-3">
-                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-brand to-live text-brand-ink">
-                            <Robot size={15} weight="fill" aria-hidden="true" />
+                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-surface-sunken">
+                            <img
+                                src="/images/tutor/avatar.jpg"
+                                alt=""
+                                className="h-full w-full object-cover"
+                            />
                         </span>
                         <div className="min-w-0 flex-1">
                             <div className="rounded-2xl rounded-tl-md border border-line bg-surface-sunken/70 px-4 py-3 text-ink">
@@ -469,8 +481,12 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
 
                 {pending && streamText === "" ? (
                     <div className="flex items-start gap-3">
-                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-brand to-live text-brand-ink">
-                            <Robot size={15} weight="fill" aria-hidden="true" />
+                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-surface-sunken">
+                            <img
+                                src="/images/tutor/avatar.jpg"
+                                alt=""
+                                className="h-full w-full object-cover"
+                            />
                         </span>
                         <div className="flex items-center gap-2 rounded-2xl rounded-tl-md border border-line bg-surface-sunken/70 px-4 py-3 text-[12.5px] text-ink-muted">
                             Thinking through the lesson

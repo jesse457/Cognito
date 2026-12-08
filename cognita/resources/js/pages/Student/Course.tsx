@@ -11,6 +11,7 @@ import {
     PlayCircle,
     Sparkle,
 } from '@phosphor-icons/react';
+import CourseCover from '@/components/learning/CourseCover';
 import EmptyState from '@/components/ui/EmptyState';
 import { csrfToken } from '@/lib/http';
 import { routes } from '@/lib/routes';
@@ -114,6 +115,14 @@ export default function StudentCourse({
                     </div>
                 </div>
             ) : null}
+
+            <div className="relative h-40 overflow-hidden rounded-2xl border border-line bg-surface-sunken sm:h-48">
+                <CourseCover title={course.title} description={course.description} />
+                <div
+                    className="absolute inset-0 bg-gradient-to-t from-ink/50 via-transparent to-transparent"
+                    aria-hidden="true"
+                />
+            </div>
 
             <header className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
                 <div className="min-w-0">

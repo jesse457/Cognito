@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
+use App\Models\Assignment;
 use App\Models\AttendanceRecord;
 use App\Models\CallSession;
 use App\Models\ClassDocument;
@@ -13,7 +14,6 @@ use App\Models\User;
 use App\Services\BoardSessions;
 use App\Services\ClassroomAccess;
 use App\Services\CoursePayments;
-use App\Services\DrawPermissions;
 use App\Support\HumanTime;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -32,7 +32,6 @@ class ClassroomController extends Controller
     public function __construct(
         private readonly ClassroomAccess $access,
         private readonly BoardSessions $rooms,
-        private readonly DrawPermissions $draw,
         private readonly CoursePayments $payments,
     ) {}
 
@@ -42,8 +41,9 @@ class ClassroomController extends Controller
         $student = $request->user();
 
         $this->authorize('viewAny', Classroom::class);
+        $key = trim((string) $request->query('q', ''));
 
-        $classrooms = $this->access->forStudent($student);
+        $classrooms = $this->access->forStudent($student, $key);
         $ids = $this->ids($classrooms);
         $liveIds = $this->rooms->liveAmong($ids);
         $summaries = $this->attendanceSummaries($student, $ids);
@@ -104,7 +104,7 @@ class ClassroomController extends Controller
             ],
             'courses' => $courses,
             'classrooms' => $filtered
-                ->map(function (Classroom $classroom) use ($liveIds, $summaries, $documents, $student): array {
+                ->map(function (Classroom $classroom) use ($liveIds, $summaries, $documents, $request, $student): array {
                     $id = (int) $classroom->getKey();
                     $summary = $summaries[$id] ?? $this->emptySummary();
 
@@ -113,6 +113,7 @@ class ClassroomController extends Controller
                         'name' => $classroom->name,
                         'join_code' => $classroom->join_code,
                         'course' => $classroom->course?->title,
+                        'is_member' => $classroom->hasMember($request->user()),
                         'instructor' => $classroom->instructor?->name,
                         'members' => (int) $classroom->memberships_count,
                         'live' => in_array($id, $liveIds, true),
@@ -147,8 +148,6 @@ class ClassroomController extends Controller
             ->orderByDesc('joined_at')
             ->get();
 
-        $board = $classroom->board()->first();
-
         $summary = [
             'sessions' => $records->count(),
             'seconds' => (int) $records->sum(static fn (AttendanceRecord $record): int => $record->seconds()),
@@ -181,7 +180,35 @@ class ClassroomController extends Controller
             $session === null ? $this->rooms->nextScheduled($classroom) : null,
         );
 
+        $assignments = Assignment::query()
+            ->whereHas('classroom.memberships', fn ($query) => $query->where('student_id', $student->getKey()))
+            ->with([
+                'classroom:id,name',
+                'course:id,title',
+                'submissionFor' => fn ($query) => $query->where('student_id', $student->getKey()),
+            ])
+            ->orderBy('due_at')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (Assignment $assignment): array => [
+                'id' => (int) $assignment->getKey(),
+                'title' => $assignment->title,
+                'description' => $assignment->description,
+                'classroom' => $assignment->classroom?->name,
+                'file_name' => $assignment?->file_name,
+                'course' => $assignment->course?->title,
+                'due_at' => $assignment->due_at?->toIso8601String(),
+                'overdue' => $assignment->isOverdue(),
+                'status' => $assignment->submissionFor?->status,
+                'grade' => $assignment->submissionFor?->grade,
+                'max_points' => (int) $assignment->max_points,
+                'url' => route('student.assignments.show', ['assignment' => $assignment->getKey()]),
+            ])
+            ->values()
+            ->all();
+
         return Inertia::render('Student/Classroom', [
+            'assignments' => $assignments,
             'classroom' => [
                 'id' => (int) $classroom->getKey(),
                 'name' => $classroom->name,
@@ -191,11 +218,6 @@ class ClassroomController extends Controller
                 'members' => (int) $classroom->memberships_count,
                 'live' => $live,
                 'call_url' => route('call.show', ['classroom' => $classroom->getKey()]),
-                'board' => [
-                    'surface' => $board?->surface->value ?? 'canvas',
-                    'has_document' => (bool) $board?->hasDocument(),
-                    'can_draw' => $this->draw->permits((int) $classroom->getKey(), (int) $student->getKey()),
-                ],
                 'class_days' => (int) AttendanceRecord::query()
                     ->where('classroom_id', $classroom->getKey())
                     ->distinct()

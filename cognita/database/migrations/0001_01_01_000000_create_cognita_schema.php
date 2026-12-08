@@ -341,7 +341,7 @@ return new class extends Migration
     {
         Schema::create('assignments', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('classroom_id')->constrained('classrooms')->cascadeOnDelete();
+            $table->foreignId('classroom_id')->nullable()->constrained('classrooms')->cascadeOnDelete();
             $table->foreignId('course_id')->nullable()->constrained('courses')->nullOnDelete();
             $table->foreignId('lesson_id')->nullable()->constrained('lessons')->nullOnDelete();
             $table->foreignId('created_by')->constrained('users')->cascadeOnDelete();
@@ -357,6 +357,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['classroom_id', 'due_at']);
+            $table->index(['course_id', 'due_at']);
         });
 
         Schema::create('assignment_submissions', function (Blueprint $table): void {

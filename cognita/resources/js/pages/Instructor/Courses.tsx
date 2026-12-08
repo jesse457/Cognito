@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import type { InertiaForm } from '@inertiajs/react';
 import { ArrowRight, Books, PencilSimple, Plus, Trash } from '@phosphor-icons/react';
+import CourseCover from '@/components/learning/CourseCover';
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import Button from '@/components/ui/Button';
@@ -230,8 +231,11 @@ export default function InstructorCourses({ courses }: CoursesProps) {
                     ) : (
                         <ul className="flex flex-col gap-3">
                             {visible.map((course) => (
-                                <li key={course.id} className="card p-4">
-                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                <li key={course.id} className="card flex items-start gap-3 p-4">
+                                    <span className="hidden h-14 w-20 shrink-0 overflow-hidden rounded-lg border border-line bg-surface-sunken sm:block">
+                                        <CourseCover title={course.title} description={course.description} />
+                                    </span>
+                                    <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-3">
                                         <div className="min-w-0">
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <h3 className="text-[15px] font-semibold">{course.title}</h3>

@@ -18,7 +18,8 @@ export default function StudentAssignments({ assignments, stats }: AssignmentsPr
                 <p className="eyebrow">My classroom</p>
                 <h1 className="page-title mt-1.5">Assignments</h1>
                 <p className="page-sub max-w-[72ch]">
-                    Work set by your instructors. Submit an answer or a file, then see your grade and feedback here.
+                    Work set by your instructors for a class or a whole course. Submit an answer or a file, then see
+                    your grade and feedback here.
                 </p>
             </header>
 
@@ -32,13 +33,14 @@ export default function StudentAssignments({ assignments, stats }: AssignmentsPr
                 <div className="card">
                     <EmptyState
                         title="No assignments yet"
-                        body="When an instructor sets work for one of your classes, it will show up here."
+                        body="When an instructor sets work for one of your classes or courses, it will show up here."
                     />
                 </div>
             ) : (
                 <ul className="flex flex-col gap-3">
                     {assignments.map((assignment) => {
                         const submission = assignment.submission;
+                        const audience = assignment.audience ?? assignment.classroom ?? assignment.course ?? 'Course';
 
                         return (
                             <li key={assignment.id} className="card">
@@ -52,9 +54,7 @@ export default function StudentAssignments({ assignments, stats }: AssignmentsPr
                                     </span>
                                     <div className="min-w-0 flex-1">
                                         <p className="text-[14px] font-semibold tracking-[-0.01em]">{assignment.title}</p>
-                                        <p className="meta mt-0.5">
-                                            {assignment.classroom ?? 'Class'} · {assignment.course ?? 'Course'}
-                                        </p>
+                                        <p className="meta mt-0.5">{audience}</p>
                                         {assignment.description ? (
                                             <p className="mt-1.5 line-clamp-2 max-w-[75ch] text-[12.5px] leading-relaxed text-ink-muted">
                                                 {assignment.description}

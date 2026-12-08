@@ -39,6 +39,7 @@ class HandleInertiaRequests extends Middleware
                     'name' => $user->name,
                     'email' => $user->email,
                     'role' => $user->role->value,
+                    'roles' => [$user->role->value],
                     'role_label' => $user->role->label(),
                     'initials' => $user->initials(),
                 ],

@@ -10,11 +10,13 @@ import type { InstructorAssignmentView } from '@/types';
 interface AssignmentsProps {
     assignments: InstructorAssignmentView[];
     classrooms: Array<{ id: number; name: string; course_id: number | null; course: string | null }>;
+    courses: Array<{ id: number; title: string }>;
 }
 
-export default function InstructorAssignments({ assignments, classrooms }: AssignmentsProps) {
+export default function InstructorAssignments({ assignments, classrooms, courses }: AssignmentsProps) {
     const form = useForm<{
         classroom_id: string;
+        course_id: string;
         title: string;
         description: string;
         instructions: string;
@@ -22,7 +24,8 @@ export default function InstructorAssignments({ assignments, classrooms }: Assig
         max_points: string;
         file: File | null;
     }>({
-        classroom_id: classrooms[0]?.id?.toString() ?? '',
+        classroom_id: '',
+        course_id: '',
         title: '',
         description: '',
         instructions: '',
@@ -39,6 +42,16 @@ export default function InstructorAssignments({ assignments, classrooms }: Assig
         });
     }
 
+    function chooseClassroom(value: string): void {
+        form.setData('classroom_id', value);
+
+        const classroom = classrooms.find((row) => String(row.id) === value);
+
+        if (classroom?.course_id != null) {
+            form.setData('course_id', String(classroom.course_id));
+        }
+    }
+
     return (
         <>
             <Head title="Assignments" />
@@ -47,7 +60,8 @@ export default function InstructorAssignments({ assignments, classrooms }: Assig
                 <p className="eyebrow">Teaching</p>
                 <h1 className="page-title mt-1.5">Assignments</h1>
                 <p className="page-sub max-w-[72ch]">
-                    Set work for a class, review what students hand in, and record grades and feedback.
+                    Set work for a class, or for a whole course when it does not belong to one class. Review what
+                    students hand in, and record grades and feedback.
                 </p>
             </header>
 
@@ -57,36 +71,41 @@ export default function InstructorAssignments({ assignments, classrooms }: Assig
 
                     {assignments.length === 0 ? (
                         <div className="card">
-                            <EmptyState title="No assignments yet" body="Create the first piece of work for one of your classes." />
+                            <EmptyState title="No assignments yet" body="Create the first piece of work for a class or a course." />
                         </div>
                     ) : (
                         <ul className="flex flex-col gap-2">
-                            {assignments.map((assignment) => (
-                                <li key={assignment.id} className="card">
-                                    <Link href={assignment.url} className="flex flex-wrap items-center gap-4 p-4">
-                                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-ink-muted">
-                                            <ClipboardText size={17} aria-hidden="true" />
-                                        </span>
-                                        <div className="min-w-0 flex-1">
-                                            <p className="text-[13.5px] font-semibold">{assignment.title}</p>
-                                            <p className="meta mt-0.5">
-                                                {assignment.classroom ?? 'Class'} · {assignment.course ?? 'Course'}
-                                            </p>
-                                        </div>
-                                        <div className="flex shrink-0 flex-col items-end gap-1.5">
-                                            <span className="chip chip-brand">
-                                                {assignment.graded_count}/{assignment.submissions_count} graded
+                            {assignments.map((assignment) => {
+                                const audience = assignment.audience ?? assignment.classroom ?? assignment.course ?? 'Course';
+
+                                return (
+                                    <li key={assignment.id} className="card">
+                                        <Link href={assignment.url} className="flex flex-wrap items-center gap-4 p-4">
+                                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-ink-muted">
+                                                <ClipboardText size={17} aria-hidden="true" />
                                             </span>
-                                            <span className={cn('meta', assignment.overdue && 'text-danger')}>
-                                                {assignment.due_at ? `Due ${formatMoment(assignment.due_at)}` : 'No due date'}
-                                            </span>
-                                            <span className="flex items-center gap-1 text-[11.5px] font-medium text-brand">
-                                                Review <ArrowRight size={13} aria-hidden="true" />
-                                            </span>
-                                        </div>
-                                    </Link>
-                                </li>
-                            ))}
+                                            <div className="min-w-0 flex-1">
+                                                <p className="text-[13.5px] font-semibold">{assignment.title}</p>
+                                                <p className="meta mt-0.5">
+                                                    {audience}
+                                                    {!assignment.classroom && assignment.course ? ' · course-wide' : ''}
+                                                </p>
+                                            </div>
+                                            <div className="flex shrink-0 flex-col items-end gap-1.5">
+                                                <span className="chip chip-brand">
+                                                    {assignment.graded_count}/{assignment.submissions_count} graded
+                                                </span>
+                                                <span className={cn('meta', assignment.overdue && 'text-danger')}>
+                                                    {assignment.due_at ? `Due ${formatMoment(assignment.due_at)}` : 'No due date'}
+                                                </span>
+                                                <span className="flex items-center gap-1 text-[11.5px] font-medium text-brand">
+                                                    Review <ArrowRight size={13} aria-hidden="true" />
+                                                </span>
+                                            </div>
+                                        </Link>
+                                    </li>
+                                );
+                            })}
                         </ul>
                     )}
                 </section>
@@ -97,71 +116,84 @@ export default function InstructorAssignments({ assignments, classrooms }: Assig
                         <h2 className="section-title">New assignment</h2>
                     </div>
 
-                    {classrooms.length === 0 ? (
-                        <p className="mt-3 text-[12.5px] leading-relaxed text-ink-muted">
-                            Create a class before setting an assignment.
-                        </p>
-                    ) : (
-                        <form
-                            onSubmit={(event) => { event.preventDefault(); create(); }}
-                            className="mt-4 flex flex-col gap-3"
-                        >
-                            <Field label="Class" error={form.errors.classroom_id}>
-                                {(id) => (
-                                    <Select
-                                        id={id}
-                                        value={form.data.classroom_id}
-                                        onChange={(value) => form.setData('classroom_id', value)}
-                                        options={classrooms.map((classroom) => ({
+                    <form
+                        onSubmit={(event) => { event.preventDefault(); create(); }}
+                        className="mt-4 flex flex-col gap-3"
+                    >
+                        <Field label="Class (optional)" error={form.errors.classroom_id} hint="Leave empty for a course-wide assignment.">
+                            {(id) => (
+                                <Select
+                                    id={id}
+                                    value={form.data.classroom_id}
+                                    onChange={chooseClassroom}
+                                    placeholder="No class — course only"
+                                    options={[
+                                        { value: '', label: 'No class — course only' },
+                                        ...classrooms.map((classroom) => ({
                                             value: String(classroom.id),
                                             label: classroom.course ? `${classroom.name} · ${classroom.course}` : classroom.name,
-                                        }))}
-                                    />
-                                )}
-                            </Field>
-                            <Field label="Title" error={form.errors.title}>
+                                        })),
+                                    ]}
+                                />
+                            )}
+                        </Field>
+                        <Field label="Course" error={form.errors.course_id} hint="Required when the assignment is not tied to a class.">
+                            {(id) => (
+                                <Select
+                                    id={id}
+                                    value={form.data.course_id}
+                                    onChange={(value) => form.setData('course_id', value)}
+                                    placeholder="Choose a course"
+                                    invalid={Boolean(form.errors.course_id)}
+                                    options={courses.map((course) => ({
+                                        value: String(course.id),
+                                        label: course.title,
+                                    }))}
+                                />
+                            )}
+                        </Field>
+                        <Field label="Title" error={form.errors.title}>
+                            {(id) => (
+                                <TextInput id={id} value={form.data.title} onChange={(event) => form.setData('title', event.target.value)} />
+                            )}
+                        </Field>
+                        <Field label="Description" error={form.errors.description}>
+                            {(id) => (
+                                <TextArea id={id} rows={3} value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} />
+                            )}
+                        </Field>
+                        <Field label="Instructions" error={form.errors.instructions}>
+                            {(id) => (
+                                <TextArea id={id} rows={4} value={form.data.instructions} onChange={(event) => form.setData('instructions', event.target.value)} />
+                            )}
+                        </Field>
+                        <div className="grid grid-cols-2 gap-3">
+                            <Field label="Due date" error={form.errors.due_at}>
                                 {(id) => (
-                                    <TextInput id={id} value={form.data.title} onChange={(event) => form.setData('title', event.target.value)} />
+                                    <TextInput id={id} type="datetime-local" value={form.data.due_at} onChange={(event) => form.setData('due_at', event.target.value)} />
                                 )}
                             </Field>
-                            <Field label="Description" error={form.errors.description}>
+                            <Field label="Max points" error={form.errors.max_points}>
                                 {(id) => (
-                                    <TextArea id={id} rows={3} value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} />
+                                    <TextInput id={id} type="number" min={1} max={1000} value={form.data.max_points} onChange={(event) => form.setData('max_points', event.target.value)} />
                                 )}
                             </Field>
-                            <Field label="Instructions" error={form.errors.instructions}>
-                                {(id) => (
-                                    <TextArea id={id} rows={4} value={form.data.instructions} onChange={(event) => form.setData('instructions', event.target.value)} />
-                                )}
-                            </Field>
-                            <div className="grid grid-cols-2 gap-3">
-                                <Field label="Due date" error={form.errors.due_at}>
-                                    {(id) => (
-                                        <TextInput id={id} type="datetime-local" value={form.data.due_at} onChange={(event) => form.setData('due_at', event.target.value)} />
-                                    )}
-                                </Field>
-                                <Field label="Max points" error={form.errors.max_points}>
-                                    {(id) => (
-                                        <TextInput id={id} type="number" min={1} max={1000} value={form.data.max_points} onChange={(event) => form.setData('max_points', event.target.value)} />
-                                    )}
-                                </Field>
-                            </div>
-                            <Field label="Brief (optional)" error={form.errors.file} hint="Up to 10 MB. Students can download it with the assignment.">
-                                {(id) => (
-                                    <input
-                                        key={form.data.file ? 'picked' : 'empty'}
-                                        id={id}
-                                        type="file"
-                                        className="input"
-                                        onChange={(event) => form.setData('file', event.target.files?.[0] ?? null)}
-                                    />
-                                )}
-                            </Field>
-                            <button type="submit" disabled={form.processing} className="btn btn-primary w-full justify-center">
-                                Create assignment
-                            </button>
-                        </form>
-                    )}
+                        </div>
+                        <Field label="Brief (optional)" error={form.errors.file} hint="Up to 10 MB. Students can download it with the assignment.">
+                            {(id) => (
+                                <input
+                                    key={form.data.file ? 'picked' : 'empty'}
+                                    id={id}
+                                    type="file"
+                                    className="input"
+                                    onChange={(event) => form.setData('file', event.target.files?.[0] ?? null)}
+                                />
+                            )}
+                        </Field>
+                        <button type="submit" disabled={form.processing} className="btn btn-primary w-full justify-center">
+                            Create assignment
+                        </button>
+                    </form>
                 </aside>
             </div>
         </>

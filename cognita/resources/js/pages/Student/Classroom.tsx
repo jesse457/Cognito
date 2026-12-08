@@ -2,25 +2,41 @@ import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowLeft,
     ArrowRight,
-    BookOpen,
     CalendarCheck,
+    CheckCircle,
+    ClipboardText,
     Clock,
     FilePdf,
     LockSimple,
     Microphone,
-    PenNib,
     Users,
 } from '@phosphor-icons/react';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import KeyChip from '@/components/ui/KeyChip';
-import Stat from '@/components/ui/Stat';
 import LiveChip from '@/components/ui/LiveChip';
+import Stat from '@/components/ui/Stat';
 import { routes } from '@/lib/routes';
 import { cn, formatBytes, formatMoment, formatUntil, pluralize } from '@/lib/utils';
 import type { ClassSession, PaymentState, SessionState } from '@/types';
 
+interface AssignmentRow {
+    id: number;
+    title: string;
+    description: string | null;
+    classroom: string | null;
+    course: string | null;
+    due_at: string | null;
+    file_name: string | null;
+    status: string | null;
+    grade: number | null;
+    overdue: boolean;
+    max_points: number;
+    url: string;
+}
+
 interface ClassDetailProps {
+    assignments: AssignmentRow[];
     classroom: {
         id: number;
         name: string;
@@ -30,12 +46,6 @@ interface ClassDetailProps {
         members: number;
         live: boolean;
         call_url: string;
-        board: {
-            surface: string;
-            has_document: boolean;
-            /** Whether the instructor handed this student the pen. */
-            can_draw: boolean;
-        };
         class_days: number;
     };
     summary: {
@@ -55,6 +65,34 @@ interface ClassDetailProps {
     payment: PaymentState;
 }
 
+const SESSION_COPY: Record<SessionState, string> = {
+    live: 'The room is open right now.',
+    waiting: 'A session is scheduled — you can enter when it starts.',
+    passed: 'The last session has ended. A finished session cannot be rejoined.',
+    none: 'Your instructor has not announced a session for this class yet.',
+};
+
+const sessionLabel = (session: ClassSession): string =>
+    [formatMoment(session.starts_at) ?? session.when, session.state === 'waiting' ? formatUntil(session.starts_at) : null]
+        .filter(Boolean)
+        .join(' · ');
+
+const assignmentStatus = (assignment: AssignmentRow): { chip: string; label: string } => {
+    if (assignment.status === 'graded') {
+        return { chip: 'chip-live', label: `Graded · ${assignment.grade}/${assignment.max_points}` };
+    }
+
+    if (assignment.status === 'submitted') {
+        return { chip: 'chip-brand', label: 'Submitted' };
+    }
+
+    if (assignment.overdue) {
+        return { chip: 'chip-danger', label: 'Overdue' };
+    }
+
+    return { chip: 'chip-neutral', label: 'To do' };
+};
+
 export default function StudentClassroom({
     classroom,
     summary,
@@ -62,8 +100,21 @@ export default function StudentClassroom({
     materials,
     session_state,
     sessions,
+    assignments,
     payment,
 }: ClassDetailProps) {
+    const locked = payment.required && !payment.can_access;
+    const joinLabel = locked
+        ? 'Pay to join'
+        : session_state === 'live'
+          ? 'Join the call'
+          : session_state === 'waiting'
+            ? 'Enter waiting room'
+            : session_state === 'passed'
+              ? 'Session ended'
+              : 'No session yet';
+    const canJoin = !locked && (session_state === 'live' || session_state === 'waiting');
+
     return (
         <>
             <Head title={classroom.name} />
@@ -81,25 +132,26 @@ export default function StudentClassroom({
                 <div className="min-w-0">
                     <p className="eyebrow">{classroom.course ?? 'Class'}</p>
                     <h1 className="page-title mt-1.5 truncate">{classroom.name}</h1>
-                    <div className="mt-3 flex flex-wrap items-center gap-3">
-                        <span className="flex items-center gap-1.5 text-xs text-ink-muted">
-                            Class key
-                            <KeyChip code={classroom.join_code} compact />
-                        </span>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                        {classroom.instructor ? (
+                            <span className="chip chip-neutral">
+                                <Users size={13} aria-hidden="true" />
+                                {classroom.instructor}
+                            </span>
+                        ) : null}
                         <span className="chip chip-neutral">
                             <Users size={13} aria-hidden="true" />
-                            {pluralize(classroom.members, 'member')}
+                            {pluralize(classroom.members, 'classmate')}
                         </span>
-                        {classroom.live ? (
-                            <LiveChip label="Live now" />
-                        ) : null}
+                        {classroom.live ? <LiveChip label="Live now" /> : null}
                         {payment.required ? (
                             payment.can_access ? (
-                                <span className="chip chip-live">Paid · live room unlocked</span>
+                                <span className="chip chip-live">Paid · room unlocked</span>
                             ) : (
                                 <span className="chip chip-brand">
                                     <LockSimple size={13} aria-hidden="true" />
-                                    Payment required · {payment.price_label}
+                                    {payment.price_label ?? 'Payment'} due
                                 </span>
                             )
                         ) : null}
@@ -111,148 +163,124 @@ export default function StudentClassroom({
                         All classes
                     </Link>
                     <Link
-                        href={
-                            payment.required && !payment.can_access
-                                ? (payment.payment_page_url ?? classroom.call_url)
-                                : classroom.call_url
-                        }
-                        className={cn('btn', session_state === 'live' || session_state === 'waiting' ? 'btn-primary' : 'btn-outline')}
+                        href={locked ? (payment.payment_page_url ?? classroom.call_url) : classroom.call_url}
+                        className={cn('btn', canJoin ? 'btn-primary' : 'btn-outline')}
                     >
                         <Microphone size={16} aria-hidden="true" />
-                        {payment.required && !payment.can_access
-                            ? 'Pay to join'
-                            : session_state === 'live'
-                              ? 'Join the call'
-                              : session_state === 'waiting'
-                                ? 'Enter the waiting room'
-                                : session_state === 'passed'
-                                  ? 'Session ended'
-                                  : 'No session yet'}
+                        {joinLabel}
                     </Link>
                 </div>
             </header>
 
+            {locked ? (
+                <section className="card border-brand/30 bg-brand-soft/25 p-4" aria-labelledby="payment-heading">
+                    <div className="flex items-start gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
+                            <LockSimple size={18} aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                            <h2 id="payment-heading" className="section-title">
+                                The live room is locked
+                            </h2>
+                            <p className="mt-1 text-[13px] leading-relaxed text-ink-muted">
+                                This is a paid course. The class key gets you into the class, but the live room opens
+                                only after your instructor confirms your payment of{' '}
+                                <span className="font-semibold text-ink">{payment.price_label}</span>.
+                            </p>
+                            {payment.payment_instructions ? (
+                                <p className="mt-2 whitespace-pre-line text-[12.5px] leading-relaxed text-ink-muted">
+                                    {payment.payment_instructions}
+                                </p>
+                            ) : null}
+                            {payment.status === 'pending' ? (
+                                <p className="mt-2 text-[12.5px] font-medium text-brand">
+                                    Payment submitted. Waiting for your instructor to confirm it.
+                                </p>
+                            ) : null}
+
+                            <div className="mt-3 flex flex-wrap gap-2">
+                                {payment.checkout_url ? (
+                                    <Button
+                                        size="sm"
+                                        onClick={() => router.post(payment.checkout_url!, {}, { preserveScroll: true })}
+                                    >
+                                        Pay {payment.price_label} by card
+                                        <ArrowRight size={14} weight="bold" aria-hidden="true" />
+                                    </Button>
+                                ) : null}
+                                {payment.payment_url ? (
+                                    <a
+                                        href={payment.payment_url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="btn btn-outline btn-sm"
+                                    >
+                                        Pay via payment link
+                                        <ArrowRight size={14} weight="bold" aria-hidden="true" />
+                                    </a>
+                                ) : null}
+                                {payment.submit_url && payment.status !== 'pending' ? (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => router.post(payment.submit_url!, {}, { preserveScroll: true })}
+                                    >
+                                        I have paid
+                                    </Button>
+                                ) : null}
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            ) : null}
+
             <section aria-label="Your attendance at a glance" className="kpi-row grid-cols-2 xl:grid-cols-4">
-                <Stat label="Sessions" value={summary.sessions} hint="call joins recorded" icon={Microphone} />
+                <Stat label="Sessions" value={summary.sessions} hint="calls you joined" icon={Microphone} />
                 <Stat label="Time in class" value={summary.time_in_class} hint="across all calls" icon={Clock} />
                 <Stat label="Days attended" value={summary.days} hint="days with a call" icon={CalendarCheck} />
-                <Stat
-                    label="Class has met"
-                    value={pluralize(classroom.class_days, 'day')}
-                    hint="days with any attendance"
-                    icon={BookOpen}
-                />
+                <Stat label="Classmates" value={classroom.members} hint="students in this class" icon={Users} />
             </section>
 
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
                 <div className="flex flex-col gap-6">
-                    {payment.required && !payment.can_access ? (
-                        <section className="card border-brand/30 bg-brand-soft/25 p-4" aria-labelledby="payment-heading">
-                            <div className="flex items-start gap-3">
-                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
-                                    <LockSimple size={18} aria-hidden="true" />
-                                </span>
-                                <div className="min-w-0">
-                                    <h2 id="payment-heading" className="section-title">
-                                        The live room is locked
-                                    </h2>
-                                    <p className="mt-1 text-[13px] leading-relaxed text-ink-muted">
-                                        This is a paid course. The class key gets you into the class, but the live
-                                        room opens only after your instructor confirms your payment of{' '}
-                                        <span className="font-semibold text-ink">{payment.price_label}</span>.
-                                    </p>
-                                    {payment.payment_instructions ? (
-                                        <p className="mt-2 whitespace-pre-line text-[12.5px] leading-relaxed text-ink-muted">
-                                            {payment.payment_instructions}
-                                        </p>
-                                    ) : null}
-                                    {payment.status === 'pending' ? (
-                                        <p className="mt-2 text-[12.5px] font-medium text-brand">
-                                            Payment submitted. Waiting for your instructor to confirm it.
-                                        </p>
-                                    ) : null}
-
-                                    <div className="mt-3 flex flex-wrap gap-2">
-                                        {payment.checkout_url ? (
-                                            <Button
-                                                size="sm"
-                                                onClick={() =>
-                                                    router.post(payment.checkout_url!, {}, { preserveScroll: true })
-                                                }
-                                            >
-                                                Pay {payment.price_label} by card
-                                                <ArrowRight size={14} weight="bold" aria-hidden="true" />
-                                            </Button>
-                                        ) : null}
-                                        {payment.payment_url ? (
-                                            <a
-                                                href={payment.payment_url}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="btn btn-outline btn-sm"
-                                            >
-                                                Pay via payment link
-                                                <ArrowRight size={14} weight="bold" aria-hidden="true" />
-                                            </a>
-                                        ) : null}
-                                        {payment.submit_url && payment.status !== 'pending' ? (
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() =>
-                                                    router.post(payment.submit_url!, {}, { preserveScroll: true })
-                                                }
-                                            >
-                                                I have paid
-                                            </Button>
-                                        ) : null}
-                                    </div>
-                                </div>
-                            </div>
-                        </section>
-                    ) : null}
-
                     <section className="card" aria-labelledby="sessions-heading">
                         <div className="card-head">
                             <div>
                                 <h2 id="sessions-heading" className="section-title">
                                     Sessions
                                 </h2>
-                                <p className="meta mt-0.5">
-                                    {session_state === 'waiting'
-                                        ? 'A session is scheduled. You can wait in the room from the moment it starts.'
-                                        : session_state === 'live'
-                                          ? 'The session is open right now.'
-                                          : session_state === 'passed'
-                                            ? 'The last session has ended. A finished session cannot be entered again.'
-                                            : 'Your instructor has not announced a session for this class yet.'}
-                                </p>
+                                <p className="meta mt-0.5">{SESSION_COPY[session_state]}</p>
                             </div>
+                            <span className="chip chip-neutral">{pluralize(sessions.length, 'session')}</span>
                         </div>
 
                         {sessions.length === 0 ? (
                             <EmptyState
                                 title="No sessions yet"
-                                body="Sessions appear here as soon as your instructor announces them. Only an announced session can be entered."
+                                body="Sessions appear here as soon as your instructor announces them."
                             />
                         ) : (
                             <ul className="divide-y divide-line">
                                 {sessions.map((session) => (
                                     <li key={session.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                                        <span
+                                            className={cn(
+                                                'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
+                                                session.state === 'live'
+                                                    ? 'bg-live-soft text-live'
+                                                    : 'bg-surface-sunken text-ink-muted',
+                                            )}
+                                        >
+                                            <Microphone size={16} weight="duotone" aria-hidden="true" />
+                                        </span>
+
                                         <div className="min-w-0 flex-1">
                                             <p className="truncate text-[13.5px] font-medium text-ink">
                                                 {session.title ?? 'Class session'}
                                             </p>
-                                            <p className="meta mt-0.5">
-                                                {[
-                                                    formatMoment(session.starts_at) ?? session.when,
-                                                    session.state === 'waiting' ? formatUntil(session.starts_at) : null,
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(' · ')}
-                                            </p>
+                                            <p className="meta mt-0.5">{sessionLabel(session)}</p>
                                             {session.description ? (
-                                                <p className="mt-1.5 max-w-[70ch] text-[12.5px] leading-relaxed text-ink-muted">
+                                                <p className="mt-1 max-w-[70ch] text-[12.5px] leading-relaxed text-ink-muted">
                                                     {session.description}
                                                 </p>
                                             ) : null}
@@ -293,44 +321,64 @@ export default function StudentClassroom({
                         )}
                     </section>
 
-                    <section className="card" aria-labelledby="recent-heading">
+                    <section className="card" aria-labelledby="assignments-heading">
                         <div className="card-head">
                             <div>
-                                <h2 id="recent-heading" className="section-title">
-                                    Your sessions in this class
+                                <h2 id="assignments-heading" className="section-title">
+                                    Assignments
                                 </h2>
-                                <p className="meta mt-0.5">{summary.last_attended}.</p>
+                                <p className="meta mt-0.5">Work set for this class.</p>
                             </div>
-                            <span className="chip chip-neutral">{pluralize(summary.sessions, 'session')}</span>
+                            <Link href={routes.student.assignments} className="btn btn-quiet btn-sm">
+                                All assignments
+                                <ArrowRight size={13} weight="bold" aria-hidden="true" />
+                            </Link>
                         </div>
 
-                        {recent.length === 0 ? (
+                        {assignments.length === 0 ? (
                             <EmptyState
-                                title="No sessions yet"
-                                body="Your attendance starts by itself when you join this class's call."
-                                action={
-                                    <Link href={classroom.call_url} className="btn btn-primary">
-                                        Open the call
-                                    </Link>
-                                }
+                                title="No assignments yet"
+                                body="Assignments appear here as soon as your instructor sets them."
                             />
                         ) : (
                             <ul className="divide-y divide-line">
-                                {recent.map((session) => (
-                                    <li key={session.id} className="flex items-center gap-3 px-4 py-2.5">
-                                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-ink-muted">
-                                            <Microphone size={15} weight="duotone" aria-hidden="true" />
-                                        </span>
-                                        <p className="min-w-0 flex-1 truncate text-sm font-medium text-ink tabular">
-                                            {session.when}
-                                        </p>
-                                        {session.live ? (
-                                            <LiveChip label="In the call" />
-                                        ) : (
-                                            <span className="text-xs text-ink-muted tabular">{session.duration}</span>
-                                        )}
-                                    </li>
-                                ))}
+                                {assignments.map((assignment) => {
+                                    const status = assignmentStatus(assignment);
+
+                                    return (
+                                        <li key={assignment.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-ink-muted">
+                                                {assignment.status === 'graded' ? (
+                                                    <CheckCircle size={16} weight="fill" aria-hidden="true" />
+                                                ) : (
+                                                    <ClipboardText size={16} weight="duotone" aria-hidden="true" />
+                                                )}
+                                            </span>
+
+                                            <div className="min-w-0 flex-1">
+                                                <Link
+                                                    href={routes.student.assignment(assignment.id)}
+                                                    className="truncate text-[13.5px] font-medium text-ink hover:text-brand"
+                                                >
+                                                    {assignment.title}
+                                                </Link>
+                                                <p className="meta mt-0.5">
+                                                    {assignment.due_at
+                                                        ? `Due ${formatMoment(assignment.due_at)}`
+                                                        : 'No due date'}
+                                                </p>
+                                                {assignment.file_name ? (
+                                                    <span className="chip chip-neutral mt-1.5">
+                                                        <FilePdf size={13} aria-hidden="true" />
+                                                        {assignment.file_name}
+                                                    </span>
+                                                ) : null}
+                                            </div>
+
+                                            <span className={cn('chip', status.chip)}>{status.label}</span>
+                                        </li>
+                                    );
+                                })}
                             </ul>
                         )}
                     </section>
@@ -419,26 +467,45 @@ export default function StudentClassroom({
                         </div>
                     </section>
 
-                    <section className="card p-4">
-                        <h2 className="section-title">Board</h2>
-                        <div className="mt-3 flex items-start gap-3 rounded-xl border border-line bg-surface-sunken/60 p-3">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
-                                <PenNib size={16} weight="duotone" aria-hidden="true" />
-                            </span>
-                            <div className="min-w-0">
-                                <p className="text-sm font-medium text-ink">
-                                    {classroom.board.surface === 'pdf' ? 'A PDF is on the board' : 'Blank canvas'}
-                                </p>
-                                <p className="mt-0.5 text-xs text-ink-muted">
-                                    {classroom.board.can_draw
-                                        ? 'The instructor has given you the pen for this lesson.'
-                                        : 'The instructor has the pen. You can watch the board live.'}
-                                </p>
+                    <section className="card" aria-labelledby="recent-heading">
+                        <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+                            <div>
+                                <h2 id="recent-heading" className="section-title">
+                                    Your attendance
+                                </h2>
+                                <p className="meta mt-0.5">{summary.last_attended}</p>
                             </div>
+                            <span className="chip chip-neutral">{pluralize(summary.sessions, 'session')}</span>
                         </div>
-                        <p className="hint">
-                            The board lives with the call. Join the room to see what the class is working on.
-                        </p>
+
+                        {recent.length === 0 ? (
+                            <div className="px-4 py-4">
+                                <p className="text-[12.5px] leading-relaxed text-ink-muted">
+                                    Your attendance starts by itself when you join this class&rsquo;s call.
+                                </p>
+                                <Link href={classroom.call_url} className="btn btn-primary btn-sm mt-3">
+                                    Open the call
+                                </Link>
+                            </div>
+                        ) : (
+                            <ul className="divide-y divide-line">
+                                {recent.map((session) => (
+                                    <li key={session.id} className="flex items-center gap-3 px-4 py-2.5">
+                                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-ink-muted">
+                                            <Microphone size={15} weight="duotone" aria-hidden="true" />
+                                        </span>
+                                        <p className="min-w-0 flex-1 truncate text-sm font-medium text-ink tabular">
+                                            {session.when}
+                                        </p>
+                                        {session.live ? (
+                                            <LiveChip label="In the call" />
+                                        ) : (
+                                            <span className="text-xs text-ink-muted tabular">{session.duration}</span>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
                     </section>
                 </aside>
             </div>

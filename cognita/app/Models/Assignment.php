@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\EnrollmentStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-/** Work an instructor sets for one class. */
+/** Work an instructor sets for one class, or for a whole course. */
 class Assignment extends Model
 {
     /** @var list<string> */
@@ -82,5 +84,40 @@ class Assignment extends Model
     public function isOverdue(): bool
     {
         return $this->due_at !== null && $this->due_at->isPast();
+    }
+
+    /** A course assignment is not tied to one class. */
+    public function isCourseScoped(): bool
+    {
+        return $this->classroom_id === null && $this->course_id !== null;
+    }
+
+    /** The line the UI shows under the title: the class, the course, or both. */
+    public function audienceLabel(): string
+    {
+        return $this->classroom?->name
+            ?? $this->course?->title
+            ?? 'All students';
+    }
+
+    /**
+     * The assignments a student may see: work for a class they belong to, plus
+     * course assignments for a course they are enrolled in.
+     *
+     * @param  Builder<Assignment>  $query
+     * @return Builder<Assignment>
+     */
+    public function scopeVisibleToStudent(Builder $query, User $student): Builder
+    {
+        return $query->where(function (Builder $query) use ($student): void {
+            $query->whereHas('classroom.memberships', fn (Builder $members): Builder => $members
+                ->where('student_id', $student->getKey()))
+                ->orWhere(function (Builder $query) use ($student): void {
+                    $query->whereNull('classroom_id')
+                        ->whereHas('course.enrollments', fn (Builder $enrollments): Builder => $enrollments
+                            ->where('student_id', $student->getKey())
+                            ->whereIn('status', EnrollmentStatus::values()));
+                });
+        });
     }
 }

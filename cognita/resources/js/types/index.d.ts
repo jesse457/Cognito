@@ -131,6 +131,8 @@ export interface AuthUser {
     name: string;
     email: string;
     role: 'admin' | 'instructor' | 'student';
+    /** Every role the account holds. Today one, kept as a list for the sidebar. */
+    roles?: string[];
     role_label: string;
     initials: string;
 }
@@ -450,6 +452,8 @@ export interface StudentAssignmentView {
     description: string | null;
     classroom: string | null;
     course: string | null;
+    /** The class or course this work belongs to, already phrased for the UI. */
+    audience?: string;
     due_at: string | null;
     overdue: boolean;
     max_points: number;
@@ -464,6 +468,7 @@ export interface AssignmentDetailView {
     instructions: string | null;
     classroom: string | null;
     course: string | null;
+    audience?: string;
     lesson: string | null;
     due_at: string | null;
     overdue: boolean;
@@ -478,6 +483,7 @@ export interface InstructorAssignmentView {
     title: string;
     classroom: string | null;
     course: string | null;
+    audience?: string;
     due_at: string | null;
     overdue: boolean;
     max_points: number;

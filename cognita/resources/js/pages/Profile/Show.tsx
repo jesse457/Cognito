@@ -1,8 +1,9 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { Books, ChatsCircle, HouseLine, SignOut, UserCircle } from '@phosphor-icons/react';
 import Avatar from '@/components/ui/Avatar';
 import RoleChip from '@/components/ui/RoleChip';
 import Stat from '@/components/ui/Stat';
+import { signOut } from '@/lib/alerts';
 import { routes } from '@/lib/routes';
 
 interface ProfileProps {
@@ -94,7 +95,7 @@ export default function Profile({ user, totals }: ProfileProps) {
             </section>
 
             <div className="flex justify-start">
-                <button type="button" className="btn btn-quiet btn-sm" onClick={() => router.post(routes.logout)}>
+                <button type="button" className="btn btn-quiet btn-sm" onClick={() => void signOut()}>
                     <SignOut size={14} aria-hidden="true" />
                     Sign out
                 </button>

@@ -28,8 +28,10 @@ class AssignmentController extends Controller
         /** @var User $student */
         $student = $request->user();
 
-        $rows = Assignment::query()
-            ->whereHas('classroom.memberships', fn ($query) => $query->where('student_id', $student->getKey()))
+        $this->authorize('viewAny', Assignment::class);
+
+        $assignments = Assignment::query()
+            ->visibleToStudent($student)
             ->with([
                 'classroom:id,name',
                 'course:id,title',
@@ -38,28 +40,20 @@ class AssignmentController extends Controller
             ->orderByRaw('due_at is null')
             ->orderBy('due_at')
             ->orderByDesc('id')
-            ->get()
-            ->map(fn (Assignment $assignment): array => [
-                'id' => (int) $assignment->getKey(),
-                'title' => $assignment->title,
-                'description' => $assignment->description,
-                'classroom' => $assignment->classroom?->name,
-                'course' => $assignment->course?->title,
-                'due_at' => $assignment->due_at?->toIso8601String(),
-                'overdue' => $assignment->isOverdue(),
-                'max_points' => (int) $assignment->max_points,
-                'submission' => $this->submissionRow($assignment->submissionFor),
-                'url' => route('student.assignments.show', ['assignment' => $assignment->getKey()]),
-            ])
-            ->values()
-            ->all();
+            ->get();
+
+        $submitted = $assignments->filter(fn (Assignment $assignment): bool => $assignment->submissionFor !== null)->count();
+        $graded = $assignments->filter(fn (Assignment $assignment): bool => $assignment->submissionFor?->status === 'graded')->count();
 
         return Inertia::render('Student/Assignments', [
-            'assignments' => $rows,
+            'assignments' => $assignments
+                ->map(fn (Assignment $assignment): array => $this->row($assignment))
+                ->values()
+                ->all(),
             'stats' => [
-                'total' => count($rows),
-                'submitted' => count(array_filter($rows, static fn (array $row): bool => $row['submission'] !== null)),
-                'graded' => count(array_filter($rows, static fn (array $row): bool => ($row['submission']['status'] ?? null) === 'graded')),
+                'total' => $assignments->count(),
+                'submitted' => $submitted,
+                'graded' => $graded,
             ],
         ]);
     }
@@ -82,6 +76,7 @@ class AssignmentController extends Controller
                 'instructions' => $assignment->instructions,
                 'classroom' => $assignment->classroom?->name,
                 'course' => $assignment->course?->title,
+                'audience' => $assignment->audienceLabel(),
                 'lesson' => $assignment->lesson?->title,
                 'due_at' => $assignment->due_at?->toIso8601String(),
                 'overdue' => $assignment->isOverdue(),
@@ -159,6 +154,25 @@ class AssignmentController extends Controller
         );
     }
 
+    /** @return array<string, mixed> */
+    private function row(Assignment $assignment): array
+    {
+        return [
+            'id' => (int) $assignment->getKey(),
+            'title' => $assignment->title,
+            'description' => $assignment->description,
+            'classroom' => $assignment->classroom?->name,
+            'course' => $assignment->course?->title,
+            'audience' => $assignment->audienceLabel(),
+            'file_name' => $assignment->file_name,
+            'due_at' => $assignment->due_at?->toIso8601String(),
+            'overdue' => $assignment->isOverdue(),
+            'max_points' => (int) $assignment->max_points,
+            'submission' => $this->submissionRow($assignment->submissionFor),
+            'url' => route('student.assignments.show', ['assignment' => $assignment->getKey()]),
+        ];
+    }
+
     /** @return array<string, mixed>|null */
     private function submissionRow(?AssignmentSubmission $submission): ?array
     {
@@ -167,6 +181,12 @@ class AssignmentController extends Controller
         }
 
         return [
+            'id' => (int) $submission->getKey(),
+            'body' => $submission->body,
+            'file_name' => $submission->file_name,
+            'file_url' => $submission->file_path === null
+                ? null
+                : route('student.assignments.file', ['assignment' => $submission->assignment_id]),
             'status' => $submission->status,
             'grade' => $submission->grade,
             'feedback' => $submission->feedback,

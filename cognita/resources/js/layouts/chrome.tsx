@@ -6,12 +6,13 @@
  * account block and the same sign-out button out longhand. They live here now,
  * once, so a change to the account menu is a change in one place.
  */
-import { Link, router } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import { Books, CaretDown, ChatsCircle, HouseLine, SignOut, UserCircle } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import Avatar from '@/components/ui/Avatar';
 import ThemeToggle from '@/components/ui/ThemeToggle';
+import { signOut } from '@/lib/alerts';
 import { routes } from '@/lib/routes';
 import { cn } from '@/lib/utils';
 import type { AuthUser } from '@/types';
@@ -188,7 +189,10 @@ export function AccountMenu({ user }: { user: AuthUser }): ReactNode {
                         <button
                             type="button"
                             role="menuitem"
-                            onClick={() => router.post(routes.logout)}
+                            onClick={() => {
+                                setOpen(false);
+                                void signOut();
+                            }}
                             className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-[12.5px] text-danger transition-colors hover:bg-danger-soft"
                         >
                             <SignOut size={15} className="shrink-0" aria-hidden="true" />
@@ -207,7 +211,7 @@ export function SignOutButton(): ReactNode {
         <button
             type="button"
             className="btn btn-quiet btn-icon btn-sm"
-            onClick={() => router.post(routes.logout)}
+            onClick={() => void signOut()}
             title="Sign out"
             aria-label="Sign out"
         >
