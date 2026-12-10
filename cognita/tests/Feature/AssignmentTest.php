@@ -415,4 +415,34 @@ class AssignmentTest extends TestCase
             ->get(route('instructor.classes.assignments.create', ['classroom' => $classroom->getKey()]))
             ->assertForbidden();
     }
+
+    public function test_the_assignments_index_filters_by_class_and_due_state(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->getKey(), 'course_id' => null]);
+        $otherClassroom = Classroom::factory()->create(['instructor_id' => $instructor->getKey(), 'course_id' => null]);
+
+        $overdue = Assignment::query()->create([
+            'classroom_id' => $classroom->getKey(), 'created_by' => $instructor->getKey(),
+            'title' => 'Overdue set', 'due_at' => now()->subDay(), 'max_points' => 10,
+        ]);
+        Assignment::query()->create([
+            'classroom_id' => $otherClassroom->getKey(), 'created_by' => $instructor->getKey(),
+            'title' => 'Other class set', 'due_at' => now()->subDay(), 'max_points' => 10,
+        ]);
+        Assignment::query()->create([
+            'classroom_id' => $classroom->getKey(), 'created_by' => $instructor->getKey(),
+            'title' => 'Future set', 'due_at' => now()->addWeek(), 'max_points' => 10,
+        ]);
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.assignments.index', ['classroom_id' => $classroom->getKey(), 'due' => 'overdue']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Instructor/Assignments')
+                ->has('assignments', 1)
+                ->where('assignments.0.id', $overdue->getKey())
+                ->where('filters.due', 'overdue'),
+            );
+    }
 }

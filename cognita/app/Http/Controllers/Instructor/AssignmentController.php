@@ -32,7 +32,27 @@ class AssignmentController extends Controller
         /** @var User $instructor */
         $instructor = $request->user();
 
+        $search = trim((string) $request->query('q', ''));
+        $classroomId = $request->integer('classroom_id') ?: null;
+        $courseId = $request->integer('course_id') ?: null;
+        $due = (string) $request->query('due', '');
+
+        if (! in_array($due, ['overdue', 'upcoming', 'none'], true)) {
+            $due = '';
+        }
+
         $rows = Assignment::query()
+            ->when($search !== '', function ($query) use ($search): void {
+                $like = '%'.mb_strtolower($search).'%';
+                $query->where(fn ($inner) => $inner
+                    ->whereRaw('LOWER(title) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(description) LIKE ?', [$like]));
+            })
+            ->when($classroomId !== null, fn ($query) => $query->where('classroom_id', $classroomId))
+            ->when($courseId !== null, fn ($query) => $query->where('course_id', $courseId))
+            ->when($due === 'overdue', fn ($query) => $query->whereNotNull('due_at')->where('due_at', '<', now()))
+            ->when($due === 'upcoming', fn ($query) => $query->whereNotNull('due_at')->where('due_at', '>=', now()))
+            ->when($due === 'none', fn ($query) => $query->whereNull('due_at'))
             ->where(function ($query) use ($instructor): void {
                 $query->where('created_by', $instructor->getKey())
                     ->orWhereHas('classroom', fn ($classroom) => $classroom
@@ -78,6 +98,12 @@ class AssignmentController extends Controller
             'assignments' => $rows,
             'classrooms' => $classrooms,
             'courses' => $courses,
+            'filters' => [
+                'q' => $search,
+                'classroom_id' => $classroomId,
+                'course_id' => $courseId,
+                'due' => $due,
+            ],
         ]);
     }
 

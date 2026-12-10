@@ -240,14 +240,6 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                                                     <Microphone size={15} weight="duotone" aria-hidden="true" />
                                                     {classroom.live ? 'Join call' : 'Start call'}
                                                 </Link>
-                                                <Link href={classroom.attendance_url} className="btn btn-quiet btn-sm">
-                                                    <CalendarCheck size={14} weight="duotone" aria-hidden="true" />
-                                                    Register
-                                                </Link>
-                                                <Link href={classroom.class_url} className="btn btn-quiet btn-sm">
-                                                    Details
-                                                    <ArrowRight size={13} weight="bold" aria-hidden="true" />
-                                                </Link>
                                             </div>
                                         </td>
                                     </tr>

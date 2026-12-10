@@ -17,6 +17,8 @@ use App\Models\Section;
 use App\Services\LessonAssessmentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -86,7 +88,20 @@ class CurriculumController extends Controller
                                 'title' => $lesson->assessment->title,
                                 'source' => $lesson->assessment->source,
                                 'pass_percent' => (int) $lesson->assessment->pass_percent,
-                                'questions_count' => $lesson->assessment->questions()->count(),
+                                'questions_count' => $lesson->assessment->questions->count(),
+                                'questions' => $lesson->assessment->questions
+                                    ->map(static fn ($question): array => [
+                                        'type' => $question->type->value,
+                                        'prompt' => $question->prompt,
+                                        'options' => $question->options ?? [],
+                                        'correct_index' => $question->correct_index,
+                                        'concept' => $question->concept,
+                                        'explanation' => $question->explanation,
+                                        'model_answer' => $question->model_answer,
+                                        'key_points' => $question->key_points ?? [],
+                                    ])
+                                    ->values()
+                                    ->all(),
                             ],
                             'assessment_url' => route('instructor.lessons.assessment.store', ['lesson' => $lesson->getKey()]),
                         ])
@@ -116,6 +131,39 @@ class CurriculumController extends Controller
                 'label' => $status->label(),
             ], LessonStatus::cases()),
         ];
+    }
+
+    /**
+     * Persist outline order after a drag in the editor: section sequence
+     * and the lesson sequence inside each section, in one transaction.
+     */
+    public function reorder(Request $request, Course $course): RedirectResponse
+    {
+        $this->authorize('manageCurriculum', $course);
+
+        $data = $request->validate([
+            'sections' => ['sometimes', 'array'],
+            'sections.*' => ['integer', 'distinct', Rule::exists('sections', 'id')->where('course_id', $course->getKey())],
+            'lessons' => ['sometimes', 'array'],
+            'lessons.*' => ['array'],
+            'lessons.*.*' => ['integer', 'distinct'],
+        ]);
+
+        DB::transaction(function () use ($course, $data): void {
+            foreach (($data['sections'] ?? []) as $index => $sectionId) {
+                Section::query()->whereKey($sectionId)->update(['position' => $index + 1]);
+            }
+
+            foreach (($data['lessons'] ?? []) as $sectionId => $lessonIds) {
+                $section = $course->sections()->findOrFail((int) $sectionId);
+
+                foreach (array_values($lessonIds) as $index => $lessonId) {
+                    $section->lessons()->whereKey($lessonId)->update(['position' => $index + 1]);
+                }
+            }
+        });
+
+        return back()->with('success', 'Outline order saved.');
     }
 
     public function storeSection(StoreSectionRequest $request, Course $course): RedirectResponse

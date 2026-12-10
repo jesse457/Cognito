@@ -24,7 +24,7 @@ export default function ModalFooter({
             <Button variant="quiet" onClick={onCancel}>
                 Cancel
             </Button>
-            <Button type="submit" variant="primary" disabled={busy}>
+            <Button type="submit" variant="primary" loading={busy}>
                 {busy && busyLabel ? busyLabel : submitLabel}
                 {icon}
             </Button>

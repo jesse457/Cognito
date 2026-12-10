@@ -54,6 +54,17 @@ export default function SectionQuestionsPanel({ section, onClose }: SectionQuest
     const [generating, setGenerating] = useState(false);
     const [saving, setSaving] = useState(false);
     const [notice, setNotice] = useState<string | null>(null);
+    const [entered, setEntered] = useState(false);
+
+    useEffect(() => {
+        const frame = requestAnimationFrame(() => setEntered(true));
+        return () => cancelAnimationFrame(frame);
+    }, []);
+
+    function close(): void {
+        setEntered(false);
+        window.setTimeout(onClose, 240);
+    }
 
     useEffect(() => {
         setDrafts([]);
@@ -117,7 +128,7 @@ export default function SectionQuestionsPanel({ section, onClose }: SectionQuest
             },
             {
                 preserveScroll: true,
-                onSuccess: () => onClose(),
+                onSuccess: () => close(),
                 onFinish: () => setSaving(false),
             },
         );
@@ -128,10 +139,18 @@ export default function SectionQuestionsPanel({ section, onClose }: SectionQuest
             <button
                 type="button"
                 aria-label="Close questions panel"
-                onClick={onClose}
-                className="absolute inset-0 cursor-default bg-black/40 backdrop-blur-[2px]"
+                onClick={close}
+                className={cn(
+                    'absolute inset-0 cursor-default bg-black/40 backdrop-blur-[2px] transition-opacity duration-300',
+                    entered ? 'opacity-100' : 'opacity-0',
+                )}
             />
-            <aside className="absolute inset-y-0 right-0 flex w-full max-w-[560px] flex-col border-l border-line bg-canvas shadow-float">
+            <aside
+                className={cn(
+                    'absolute inset-y-0 right-0 flex w-full max-w-[560px] flex-col border-l border-line bg-canvas shadow-float transition-transform duration-300 ease-out',
+                    entered ? 'translate-x-0' : 'translate-x-full',
+                )}
+            >
                 <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3.5">
                     <div>
                         <h2 className="text-[15px] font-semibold text-ink">Section questions</h2>
@@ -142,7 +161,7 @@ export default function SectionQuestionsPanel({ section, onClose }: SectionQuest
                     <button
                         type="button"
                         aria-label="Close"
-                        onClick={onClose}
+                        onClick={close}
                         className="rounded-md p-1.5 text-ink-muted transition hover:bg-surface-sunken hover:text-ink"
                     >
                         <X size={16} aria-hidden="true" />
@@ -294,7 +313,7 @@ export default function SectionQuestionsPanel({ section, onClose }: SectionQuest
                             ? 'Every multiple-choice draft needs 4 options and a marked correct answer.'
                             : 'Saved as the “Section check” quiz lesson.'}
                     </p>
-                    <Button variant="quiet" onClick={onClose}>Cancel</Button>
+                    <Button variant="quiet" onClick={close}>Cancel</Button>
                     <Button
                         variant="primary"
                         loading={saving}

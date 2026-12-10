@@ -1,6 +1,9 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     ArrowLeft,
+    ArrowsIn,
+    ArrowsOut,
+    DotsSixVertical,
     BookOpenText,
     CaretDown,
     CaretRight,
@@ -9,9 +12,9 @@ import {
     Eye,
     FilePdf,
     FloppyDisk,
-    ListBullets,
     PencilSimple,
     PlayCircle,
+    SidebarSimple,
     Plus,
     Sparkle,
     Trash,
@@ -43,7 +46,23 @@ interface Lesson {
     duration_minutes: number | null;
     position: number;
     materials_count: number;
-    assessment: { id: number; title: string; source: string; pass_percent: number; questions_count: number } | null;
+    assessment: {
+        id: number;
+        title: string;
+        source: string;
+        pass_percent: number;
+        questions_count: number;
+        questions: Array<{
+            type: string;
+            prompt: string;
+            options: string[];
+            correct_index: number | null;
+            concept: string;
+            explanation: string | null;
+            model_answer: string | null;
+            key_points: string[];
+        }>;
+    } | null;
     assessment_url: string;
 }
 
@@ -127,12 +146,81 @@ export default function CourseEditor(props: CourseEditorProps) {
     const [activeId, setActiveId] = useState<number | null>(flat.length > 0 ? flat[0].lesson.id : null);
     const [preview, setPreview] = useState(false);
     const [questionsSection, setQuestionsSection] = useState<Section | null>(null);
-    const [outlineOpen, setOutlineOpen] = useState(false);
+    const [outlineVisible, setOutlineVisible] = useState<boolean>(() => {
+        try {
+            return localStorage.getItem('cognita:editor-outline') !== '0';
+        } catch {
+            return true;
+        }
+    });
+
+    useEffect(() => {
+        try {
+            localStorage.setItem('cognita:editor-outline', outlineVisible ? '1' : '0');
+        } catch {
+            // Private browsing: the toggle still works for this visit.
+        }
+    }, [outlineVisible]);
+
+    function closeOutlineOnMobile(): void {
+        if (window.innerWidth < 1024) {
+            setOutlineVisible(false);
+        }
+    }
     const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
     const [newSectionTitle, setNewSectionTitle] = useState('');
     const [editingSection, setEditingSection] = useState<number | null>(null);
     const [sectionTitleDraft, setSectionTitleDraft] = useState('');
     const [saving, setSaving] = useState(false);
+    const [collapsed, setCollapsed] = useState<Record<number, boolean>>({});
+    const [dragLesson, setDragLesson] = useState<{ id: number; sectionId: number } | null>(null);
+    const [dropLessonId, setDropLessonId] = useState<number | null>(null);
+    const [dragSectionId, setDragSectionId] = useState<number | null>(null);
+    const [armedSectionId, setArmedSectionId] = useState<number | null>(null);
+    const [dropSectionId, setDropSectionId] = useState<number | null>(null);
+    const [isFullscreen, setIsFullscreen] = useState(false);
+    const editorRegionRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const sync = (): void => setIsFullscreen(document.fullscreenElement !== null);
+        document.addEventListener('fullscreenchange', sync);
+        return () => document.removeEventListener('fullscreenchange', sync);
+    }, []);
+
+    function toggleFullscreen(): void {
+        if (document.fullscreenElement !== null) {
+            void document.exitFullscreen();
+            return;
+        }
+
+        void editorRegionRef.current?.requestFullscreen();
+    }
+
+    function persistReorder(payload: { sections?: number[]; lessons?: Record<number, number[]> }): void {
+        router.post(routes.instructor.courseReorder(course.id), payload, { preserveScroll: true });
+    }
+
+    function dropLessonOn(section: Section, targetId: number | null): void {
+        if (dragLesson === null || dragLesson.sectionId !== section.id) {
+            return;
+        }
+
+        const ids = section.lessons.map((lesson) => lesson.id).filter((id) => id !== dragLesson.id);
+        const at = targetId === null ? ids.length : ids.indexOf(targetId);
+        ids.splice(at < 0 ? ids.length : at, 0, dragLesson.id);
+        persistReorder({ lessons: { [section.id]: ids } });
+    }
+
+    function dropSectionOn(targetId: number): void {
+        if (dragSectionId === null || dragSectionId === targetId) {
+            return;
+        }
+
+        const ids = sections.map((section) => section.id).filter((id) => id !== dragSectionId);
+        const at = ids.indexOf(targetId);
+        ids.splice(at < 0 ? ids.length : at, 0, dragSectionId);
+        persistReorder({ sections: ids });
+    }
 
     const courseForm = useForm({
         title: course.title,
@@ -180,9 +268,15 @@ export default function CourseEditor(props: CourseEditorProps) {
         JSON.stringify(drafts[id] ?? null) !== JSON.stringify(baselines[id] ?? null);
 
     function openLesson(id: number): void {
+        const owner = sections.find((section) => section.lessons.some((lesson) => lesson.id === id));
+
+        if (owner !== undefined) {
+            setCollapsed((current) => ({ ...current, [owner.id]: false }));
+        }
+
         setOpenTabs((tabs) => (tabs.includes(id) ? tabs : [...tabs, id]));
         setActiveId(id);
-        setOutlineOpen(false);
+        closeOutlineOnMobile();
     }
 
     function closeTab(id: number): void {
@@ -269,7 +363,7 @@ export default function CourseEditor(props: CourseEditorProps) {
                     if (created !== undefined) {
                         setOpenTabs((tabs) => [...tabs, created]);
                         setActiveId(created);
-                        setOutlineOpen(false);
+                        closeOutlineOnMobile();
                     }
                 },
             },
@@ -324,8 +418,59 @@ export default function CourseEditor(props: CourseEditorProps) {
                 </p>
             ) : (
                 sections.map((section) => (
-                    <div key={section.id}>
-                        <div className="group flex items-center gap-1.5">
+                    <div
+                        key={section.id}
+                        onDragOver={(event) => {
+                            if (dragSectionId !== null && dragSectionId !== section.id) {
+                                event.preventDefault();
+                                setDropSectionId(section.id);
+                            }
+                        }}
+                        onDrop={(event) => {
+                            event.preventDefault();
+                            dropSectionOn(section.id);
+                            setDragSectionId(null);
+                            setDropSectionId(null);
+                        }}
+                    >
+                        <div
+                            className={cn(
+                                'group flex items-center gap-1 rounded-md px-0.5',
+                                dropSectionId === section.id && dragSectionId !== section.id && 'bg-brand-soft',
+                            )}
+                            draggable={armedSectionId === section.id}
+                            onDragStart={(event) => {
+                                event.dataTransfer.setData('text/plain', String(section.id));
+                                event.dataTransfer.effectAllowed = 'move';
+                                setDragSectionId(section.id);
+                            }}
+                            onDragEnd={() => {
+                                setDragSectionId(null);
+                                setDropSectionId(null);
+                                setArmedSectionId(null);
+                            }}
+                        >
+                            <button
+                                type="button"
+                                aria-label={`${collapsed[section.id] ? 'Expand' : 'Collapse'} ${section.title}`}
+                                aria-expanded={!collapsed[section.id]}
+                                onClick={() => setCollapsed((current) => ({ ...current, [section.id]: !current[section.id] }))}
+                                className="rounded p-0.5 text-ink-soft transition hover:text-ink"
+                            >
+                                {collapsed[section.id] ? (
+                                    <CaretRight size={13} aria-hidden="true" />
+                                ) : (
+                                    <CaretDown size={13} aria-hidden="true" />
+                                )}
+                            </button>
+                            <span
+                                role="presentation"
+                                title="Drag to reorder section"
+                                className="cursor-grab rounded p-0.5 text-ink-soft/60 active:cursor-grabbing"
+                                onMouseDown={() => setArmedSectionId(section.id)}
+                            >
+                                <DotsSixVertical size={13} aria-hidden="true" />
+                            </span>
                             {editingSection === section.id ? (
                                 <input
                                     autoFocus
@@ -377,18 +522,48 @@ export default function CourseEditor(props: CourseEditorProps) {
                             )}
                         </div>
 
-                        <ul className="mt-1.5 flex flex-col">
+                        {!collapsed[section.id] ? (
+                            <>
+                        <ul
+                            className="mt-1.5 flex flex-col"
+                            onDragOver={(event) => {
+                                if (dragLesson !== null && dragLesson.sectionId === section.id) {
+                                    event.preventDefault();
+                                    const target = (event.target as HTMLElement).closest('[data-lesson-id]');
+                                    setDropLessonId(target === null ? null : Number(target.getAttribute('data-lesson-id')));
+                                }
+                            }}
+                            onDrop={(event) => {
+                                event.preventDefault();
+                                dropLessonOn(section, dropLessonId);
+                                setDragLesson(null);
+                                setDropLessonId(null);
+                            }}
+                            onDragLeave={() => setDropLessonId(null)}
+                        >
                             {section.lessons.map((lesson) => (
-                                <li key={lesson.id}>
+                                <li key={lesson.id} data-lesson-id={lesson.id}>
                                     <button
                                         type="button"
+                                        draggable
+                                        onDragStart={(event) => {
+                                            event.dataTransfer.setData('text/plain', String(lesson.id));
+                                            event.dataTransfer.effectAllowed = 'move';
+                                            setDragLesson({ id: lesson.id, sectionId: section.id });
+                                        }}
+                                        onDragEnd={() => {
+                                            setDragLesson(null);
+                                            setDropLessonId(null);
+                                        }}
                                         onClick={() => openLesson(lesson.id)}
                                         aria-current={activeId === lesson.id ? 'true' : undefined}
                                         className={cn(
-                                            'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition',
+                                            'flex w-full cursor-grab items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition active:cursor-grabbing',
                                             activeId === lesson.id
                                                 ? 'bg-brand-soft font-medium text-brand'
                                                 : 'text-ink-muted hover:bg-surface-sunken hover:text-ink',
+                                            dropLessonId === lesson.id && dragLesson?.id !== lesson.id && 'ring-2 ring-brand/60',
+                                            dragLesson?.id === lesson.id && 'opacity-40',
                                         )}
                                     >
                                         {lesson.type === 'video' ? (
@@ -419,6 +594,8 @@ export default function CourseEditor(props: CourseEditorProps) {
                                 </button>
                             ))}
                         </div>
+                            </>
+                        ) : null}
                     </div>
                 ))
             )}
@@ -457,13 +634,29 @@ export default function CourseEditor(props: CourseEditorProps) {
                     <div className="ml-auto flex flex-wrap items-center gap-2">
                         <button
                             type="button"
-                            onClick={() => setOutlineOpen((open) => !open)}
-                            className="btn btn-outline btn-sm lg:hidden"
-                            aria-expanded={outlineOpen}
+                            onClick={() => setOutlineVisible((visible) => !visible)}
+                            aria-pressed={outlineVisible}
+                            aria-expanded={outlineVisible}
+                            title={outlineVisible ? 'Hide outline' : 'Show outline'}
+                            aria-label={outlineVisible ? 'Hide outline' : 'Show outline'}
+                            className="btn btn-outline btn-sm"
                         >
-                            <ListBullets size={15} aria-hidden="true" />
-                            Outline
-                            {outlineOpen ? <CaretDown size={13} aria-hidden="true" /> : <CaretRight size={13} aria-hidden="true" />}
+                            <SidebarSimple size={15} aria-hidden="true" />
+                            <span className="hidden sm:inline">Outline</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={toggleFullscreen}
+                            aria-pressed={isFullscreen}
+                            title={isFullscreen ? 'Exit full screen' : 'Maximize editor'}
+                            aria-label={isFullscreen ? 'Exit full screen' : 'Maximize editor'}
+                            className="btn btn-outline btn-sm"
+                        >
+                            {isFullscreen ? (
+                                <ArrowsIn size={15} aria-hidden="true" />
+                            ) : (
+                                <ArrowsOut size={15} aria-hidden="true" />
+                            )}
                         </button>
                         <Button
                             variant="primary"
@@ -519,16 +712,18 @@ export default function CourseEditor(props: CourseEditorProps) {
                 </div>
             </header>
 
-            {outlineOpen ? (
+            {outlineVisible ? (
                 <section className="card p-4 lg:hidden" aria-label="Course outline">
                     {outline}
                 </section>
             ) : null}
 
-            <div className="flex items-start gap-5">
-                <aside className="sticky top-24 hidden w-[260px] shrink-0 lg:block" aria-label="Course outline">
-                    {outline}
-                </aside>
+            <div ref={editorRegionRef} className="editor-maximize-region flex items-start gap-5">
+                {outlineVisible ? (
+                    <aside className="sticky top-20 hidden w-[260px] shrink-0 lg:block" aria-label="Course outline">
+                        {outline}
+                    </aside>
+                ) : null}
 
                 <main className="min-w-0 flex-1">
                     {flat.length === 0 ? (
@@ -710,6 +905,64 @@ export default function CourseEditor(props: CourseEditorProps) {
                                                 }
                                             />
                                         )}
+
+                                        {activeLesson.assessment !== null && activeLesson.assessment.questions.length > 0 ? (
+                                            <section aria-label="Quiz preview" className="overflow-hidden rounded-xl border border-line">
+                                                <p className="border-b border-line bg-surface-sunken/60 px-4 py-2.5 text-[12px] font-semibold tracking-[0.06em] text-ink-soft uppercase">
+                                                    Quiz preview · {activeLesson.assessment.pass_percent}% to pass
+                                                </p>
+                                                <ol className="flex flex-col divide-y divide-line">
+                                                    {activeLesson.assessment.questions.map((question, qIndex) => (
+                                                        <li key={qIndex} className="flex flex-col gap-2 px-4 py-3">
+                                                            <p className="text-[13.5px] font-medium text-ink">
+                                                                {qIndex + 1}. {question.prompt}
+                                                            </p>
+                                                            {question.type === 'essay' ? (
+                                                                <>
+                                                                    {question.model_answer ? (
+                                                                        <p className="text-[13px] leading-relaxed text-ink-muted">
+                                                                            <span className="font-medium text-ink">Model answer: </span>
+                                                                            {question.model_answer}
+                                                                        </p>
+                                                                    ) : null}
+                                                                    {question.key_points.length > 0 ? (
+                                                                        <p className="flex flex-wrap gap-1.5">
+                                                                            {question.key_points.map((point, pointIndex) => (
+                                                                                <span key={pointIndex} className="chip chip-neutral">{point}</span>
+                                                                            ))}
+                                                                        </p>
+                                                                    ) : null}
+                                                                </>
+                                                            ) : (
+                                                                <ul className="flex flex-col gap-1">
+                                                                    {question.options.map((option, optionIndex) => (
+                                                                        <li
+                                                                            key={optionIndex}
+                                                                            className={cn(
+                                                                                'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px]',
+                                                                                question.correct_index === optionIndex
+                                                                                    ? 'bg-brand-soft font-medium text-brand'
+                                                                                    : 'text-ink-muted',
+                                                                            )}
+                                                                        >
+                                                                            {question.correct_index === optionIndex ? (
+                                                                                <Check size={14} weight="bold" aria-hidden="true" />
+                                                                            ) : (
+                                                                                <span className="size-[14px] shrink-0" aria-hidden="true" />
+                                                                            )}
+                                                                            {option}
+                                                                        </li>
+                                                                    ))}
+                                                                </ul>
+                                                            )}
+                                                            {question.explanation ? (
+                                                                <p className="meta">{question.explanation}</p>
+                                                            ) : null}
+                                                        </li>
+                                                    ))}
+                                                </ol>
+                                            </section>
+                                        ) : null}
 
                                         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
                                             <p className="text-[13px] text-ink-muted">

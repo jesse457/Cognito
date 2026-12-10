@@ -175,4 +175,27 @@ class CourseEditorTest extends TestCase
         $this->assertSame(1, $check->assessment->questions()->count());
         $this->assertSame('What is momentum?', $check->assessment->questions()->first()->prompt);
     }
+
+    public function test_the_outline_reorder_persists_lesson_and_section_order(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        [$course, $lesson] = $this->ownedLesson($instructor);
+        $second = $lesson->section->lessons()->create([
+            'title' => 'Second lesson', 'type' => 'article', 'status' => 'draft', 'position' => 2,
+        ]);
+        $section2 = Section::query()->create([
+            'course_id' => $course->getKey(), 'title' => 'Week 2', 'position' => 2,
+        ]);
+
+        $this->actingAs($instructor)
+            ->post(route('instructor.courses.reorder', ['course' => $course->getKey()]), [
+                'sections' => [$section2->getKey(), $lesson->section->getKey()],
+                'lessons' => [$lesson->section->getKey() => [$second->getKey(), $lesson->getKey()]],
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(1, (int) $second->fresh()->position);
+        $this->assertSame(2, (int) $lesson->fresh()->position);
+        $this->assertSame(1, (int) $section2->fresh()->position);
+    }
 }

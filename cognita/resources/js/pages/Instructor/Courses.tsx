@@ -120,6 +120,8 @@ export default function InstructorCourses({ courses }: CoursesProps) {
         });
     }
 
+    const [creating, setCreating] = useState(false);
+
     return (
         <>
             <Head title="Courses" />
@@ -132,215 +134,218 @@ export default function InstructorCourses({ courses }: CoursesProps) {
                         to write.
                     </p>
                 </div>
-                <Link href={routes.instructor.dashboard} className="btn btn-quiet">
-                    Back to overview
-                </Link>
+                <Button variant="primary" onClick={() => setCreating(true)}>
+                    <Plus size={16} weight="bold" aria-hidden="true" />
+                    New course
+                </Button>
             </header>
 
-            <div className="grid items-start gap-5 lg:grid-cols-[360px_1fr] lg:gap-6">
-                <form onSubmit={create} className="card order-2 p-4 lg:order-1 lg:sticky lg:top-20">
-                    <div className="flex items-center gap-2">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft text-brand">
-                            <Plus size={16} weight="bold" aria-hidden="true" />
-                        </span>
-                        <h2 className="section-title">New course</h2>
+            <section className="flex flex-col gap-4" aria-labelledby="course-list-heading">
+                <div className="flex flex-wrap items-center gap-3">
+                    <h2 id="course-list-heading" className="section-title">
+                        {query.trim() === '' ? 'All courses' : `${visible.length} ${visible.length === 1 ? 'match' : 'matches'}`}
+                    </h2>
+                    <p className="meta">{pluralize(courses.length, 'course')}</p>
+                    {courses.length > 0 ? (
+                        <SearchInput
+                            className="ml-auto w-full sm:w-64"
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Search courses"
+                            ariaLabel="Search courses"
+                        />
+                    ) : null}
+                </div>
+
+                {courses.length === 0 ? (
+                    <div className="card">
+                        <EmptyState
+                            title="No courses yet"
+                            body="Create your first course, then open it to write its sections and lessons."
+                            action={
+                                <Button variant="primary" onClick={() => setCreating(true)}>
+                                    <Plus size={15} weight="bold" aria-hidden="true" />
+                                    New course
+                                </Button>
+                            }
+                        />
                     </div>
-
-                    <div className="mt-4 flex flex-col gap-4">
-                        <Field label="Title" error={form.errors.title}>
-                            {(id) => (
-                                <TextInput
-                                    id={id}
-                                    value={form.data.title}
-                                    onChange={(event) => form.setData('title', event.target.value)}
-                                    placeholder="Foundations of Applied Physics"
-                                    invalid={Boolean(form.errors.title)}
-                                />
-                            )}
-                        </Field>
-
-                        <Field
-                            label="Description"
-                            hint="Optional, two lines are plenty."
-                            error={form.errors.description}
-                        >
-                            {(id) => (
-                                <TextArea
-                                    id={id}
-                                    value={form.data.description}
-                                    onChange={(event) => form.setData('description', event.target.value)}
-                                    placeholder="Mechanics, momentum and energy, taught live twice a week."
-                                    rows={3}
-                                    invalid={Boolean(form.errors.description)}
-                                />
-                            )}
-                        </Field>
-
-                        <Field label="Status" error={form.errors.status}>
-                            {(id) => (
-                                <Select
-                                    id={id}
-                                    value={form.data.status}
-                                    onChange={(status) => form.setData('status', status)}
-                                    options={COURSE_STATUSES}
-                                />
-                            )}
-                        </Field>
-
-                        <CourseVisibilityField form={form} />
-
-                        <Button type="submit" variant="primary" loading={form.processing} disabled={form.data.title.trim() === ''}>
-                            {form.processing ? 'Creating' : 'Create course'}
-                        </Button>
+                ) : visible.length === 0 ? (
+                    <div className="card">
+                        <EmptyState
+                            title="No courses match"
+                            body="Try another word, or clear the search to see every course you teach."
+                            action={
+                                <Button variant="outline" onClick={() => setQuery('')}>
+                                    Clear search
+                                </Button>
+                            }
+                        />
                     </div>
-                </form>
-
-                <section className="order-1 flex flex-col gap-4 lg:order-2" aria-labelledby="course-list-heading">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        <h2 id="course-list-heading" className="section-title">
-                            All courses
-                        </h2>
-                        {courses.length > 0 ? (
-                            <SearchInput
-                                className="w-full sm:w-64"
-                                value={query}
-                                onChange={setQuery}
-                                placeholder="Search courses"
-                                ariaLabel="Search courses"
-                            />
-                        ) : null}
-                    </div>
-
-                    {courses.length === 0 ? (
-                        <div className="card">
-                            <EmptyState
-                                title="No courses yet"
-                                body="Create your first course, then open it to write its sections and lessons."
-                            />
-                        </div>
-                    ) : visible.length === 0 ? (
-                        <div className="card">
-                            <EmptyState
-                                title="No courses match"
-                                body="Try another word, or clear the search to see every course you teach."
-                                action={
-                                    <Button variant="outline" onClick={() => setQuery('')}>
-                                        Clear search
-                                    </Button>
-                                }
-                            />
-                        </div>
-                    ) : (
-                        <ul className="flex flex-col gap-3">
-                            {visible.map((course) => (
-                                <li key={course.id} className="card flex items-start gap-3 p-4">
+                ) : (
+                    <ul className="grid gap-4 md:grid-cols-2">
+                        {visible.map((course) => (
+                            <li key={course.id} className="card flex flex-col gap-3 p-4">
+                                <div className="flex items-start gap-3">
                                     <span className="hidden h-14 w-20 shrink-0 overflow-hidden rounded-lg border border-line bg-surface-sunken sm:block">
                                         <CourseCover title={course.title} description={course.description} />
                                     </span>
-                                    <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-3">
-                                        <div className="min-w-0">
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <h3 className="text-[15px] font-semibold">{course.title}</h3>
-                                                <span
-                                                    className={
-                                                        course.status === 'published'
-                                                            ? 'chip chip-brand'
-                                                            : 'chip chip-neutral'
-                                                    }
-                                                >
-                                                    {course.status_label ?? 'Published'}
-                                                </span>
-                                                {course.is_private ? (
-                                                    <span className="chip chip-neutral">
-                                                        <EyeSlash size={12} aria-hidden="true" />
-                                                        Private
-                                                    </span>
-                                                ) : null}
-                                            </div>
-                                            <p className="meta mt-1">
-                                                {pluralize(course.classrooms_count, 'class')}
-                                                {course.created_at ? ` · created ${course.created_at}` : ''}
-                                            </p>
-                                        </div>
-                                        <div className="flex flex-wrap items-center gap-1">
-                                            <Link href={routes.instructor.courseEdit(course.id)} className="btn btn-primary btn-sm">
-                                                <Books size={15} aria-hidden="true" />
-                                                Write
-                                            </Link>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <h3 className="text-[15px] font-semibold text-ink">{course.title}</h3>
+                                            <span
+                                                className={
+                                                    course.status === 'published'
+                                                        ? 'chip chip-brand'
+                                                        : 'chip chip-neutral'
+                                                }
+                                            >
+                                                {course.status_label ?? 'Published'}
+                                            </span>
                                             {course.is_private ? (
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-quiet btn-sm"
-                                                    onClick={() => void copyPrivateLink(course)}
-                                                >
-                                                    <LinkSimple size={15} aria-hidden="true" />
-                                                    Copy link
-                                                </button>
+                                                <span className="chip chip-neutral">
+                                                    <EyeSlash size={12} aria-hidden="true" />
+                                                    Private
+                                                </span>
                                             ) : null}
-                                            <button
-                                                type="button"
-                                                className="btn btn-quiet btn-sm"
-                                                onClick={() => toggleStatus(course)}
-                                            >
-                                                {course.status === 'published' ? 'Unpublish' : 'Publish'}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="btn btn-quiet btn-sm"
-                                                onClick={() => setEditing(course)}
-                                            >
-                                                <PencilSimple size={15} aria-hidden="true" />
-                                                Edit
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="btn btn-quiet btn-sm text-danger hover:bg-danger-soft"
-                                                onClick={() => setConfirming(course.id)}
-                                            >
-                                                <Trash size={15} aria-hidden="true" />
-                                                Delete
-                                            </button>
                                         </div>
+                                        <p className="meta mt-1">
+                                            {pluralize(course.classrooms_count, 'class')}
+                                            {course.created_at ? ` · created ${course.created_at}` : ''}
+                                        </p>
+                                        <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+                                            {course.description ?? 'No description yet.'}
+                                        </p>
                                     </div>
+                                </div>
 
-                                    <p className="mt-2 max-w-[62ch] text-sm leading-relaxed text-ink-muted">
-                                        {course.description ?? 'No description yet.'}
-                                    </p>
-
-                                    {confirming === course.id ? (
-                                        <form
-                                            onSubmit={(event) => {
-                                                event.preventDefault();
-                                                setConfirming(null);
-                                            }}
-                                            className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-danger/20 bg-danger-soft/60 px-3 py-2.5"
+                                <div className="flex flex-wrap items-center gap-1 border-t border-line pt-3">
+                                    <Link href={routes.instructor.courseEdit(course.id)} className="btn btn-primary btn-sm">
+                                        <Books size={15} aria-hidden="true" />
+                                        Write
+                                    </Link>
+                                    {course.is_private ? (
+                                        <button
+                                            type="button"
+                                            className="btn btn-quiet btn-sm"
+                                            onClick={() => void copyPrivateLink(course)}
                                         >
-                                            <p className="text-sm text-ink">Delete this course? Its classes are kept.</p>
-                                            <div className="ml-auto flex gap-2">
-                                                <Button variant="quiet" size="sm" onClick={() => setConfirming(null)}>
-                                                    Cancel
-                                                </Button>
-                                                <Button
-                                                    variant="danger"
-                                                    size="sm"
-                                                    onClick={() =>
-                                                        destroy.delete(routes.instructor.course(course.id), {
-                                                            preserveScroll: true,
-                                                            onFinish: () => setConfirming(null),
-                                                        })
-                                                    }
-                                                >
-                                                    Delete course
-                                                </Button>
-                                            </div>
-                                        </form>
+                                            <LinkSimple size={15} aria-hidden="true" />
+                                            Copy link
+                                        </button>
                                     ) : null}
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </section>
-            </div>
+                                    <button
+                                        type="button"
+                                        className="btn btn-quiet btn-sm"
+                                        onClick={() => toggleStatus(course)}
+                                    >
+                                        {course.status === 'published' ? 'Unpublish' : 'Publish'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn btn-quiet btn-sm"
+                                        onClick={() => setEditing(course)}
+                                    >
+                                        <PencilSimple size={15} aria-hidden="true" />
+                                        Edit
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn btn-quiet btn-sm text-danger hover:bg-danger-soft"
+                                        onClick={() => setConfirming(course.id)}
+                                    >
+                                        <Trash size={15} aria-hidden="true" />
+                                        Delete
+                                    </button>
+                                </div>
+
+                                {confirming === course.id ? (
+                                    <form
+                                        onSubmit={(event) => {
+                                            event.preventDefault();
+                                            setConfirming(null);
+                                        }}
+                                        className="flex flex-wrap items-center gap-2 rounded-xl border border-danger/20 bg-danger-soft/60 px-3 py-2.5"
+                                    >
+                                        <p className="text-sm text-ink">Delete this course? Its classes are kept.</p>
+                                        <div className="ml-auto flex gap-2">
+                                            <Button variant="quiet" size="sm" onClick={() => setConfirming(null)}>
+                                                Cancel
+                                            </Button>
+                                            <Button
+                                                variant="danger"
+                                                size="sm"
+                                                loading={destroy.processing}
+                                                onClick={() =>
+                                                    destroy.delete(routes.instructor.course(course.id), {
+                                                        preserveScroll: true,
+                                                        onFinish: () => setConfirming(null),
+                                                    })
+                                                }
+                                            >
+                                                Delete course
+                                            </Button>
+                                        </div>
+                                    </form>
+                                ) : null}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </section>
+
+            <Modal open={creating} title="New course" description="Name it, then write it in the textbook editor." onClose={() => setCreating(false)}>
+                <form onSubmit={create} className="flex flex-col gap-4">
+                    <Field label="Title" error={form.errors.title}>
+                        {(id) => (
+                            <TextInput
+                                id={id}
+                                value={form.data.title}
+                                onChange={(event) => form.setData('title', event.target.value)}
+                                placeholder="Foundations of Applied Physics"
+                                invalid={Boolean(form.errors.title)}
+                            />
+                        )}
+                    </Field>
+
+                    <Field
+                        label="Description"
+                        hint="Optional, two lines are plenty."
+                        error={form.errors.description}
+                    >
+                        {(id) => (
+                            <TextArea
+                                id={id}
+                                value={form.data.description}
+                                onChange={(event) => form.setData('description', event.target.value)}
+                                placeholder="Mechanics, momentum and energy, taught live twice a week."
+                                rows={3}
+                                invalid={Boolean(form.errors.description)}
+                            />
+                        )}
+                    </Field>
+
+                    <Field label="Status" error={form.errors.status}>
+                        {(id) => (
+                            <Select
+                                id={id}
+                                value={form.data.status}
+                                onChange={(status) => form.setData('status', status)}
+                                options={COURSE_STATUSES}
+                            />
+                        )}
+                    </Field>
+
+                    <CourseVisibilityField form={form} />
+
+                    <ModalFooter
+                        onCancel={() => setCreating(false)}
+                        submitLabel="Create course"
+                        busyLabel="Creating"
+                        busy={form.processing}
+                    />
+                </form>
+            </Modal>
 
             <Modal open={editing !== null} title="Edit course" onClose={() => setEditing(null)}>
                 {editing ? <EditCourseForm course={editing} onDone={() => setEditing(null)} /> : null}

@@ -37,6 +37,7 @@ export const routes = {
         lesson: (id: number) => `/instructor/lessons/${id}`,
         lessonAssessment: (id: number) => `/instructor/lessons/${id}/assessment`,
         courseEdit: (id: number) => `/instructor/courses/${id}/edit`,
+        courseReorder: (id: number) => `/instructor/courses/${id}/reorder`,
         editorImage: (courseId: number, lessonId: number) =>
             `/instructor/courses/${courseId}/lessons/${lessonId}/editor-image`,
         assignments: '/instructor/assignments',

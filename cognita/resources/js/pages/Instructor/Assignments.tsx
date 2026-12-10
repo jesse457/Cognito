@@ -1,9 +1,12 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowRight, ClipboardText, Plus } from '@phosphor-icons/react';
+import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
+import SearchInput from '@/components/ui/SearchInput';
 import DateTimePicker from '@/components/ui/DateTimePicker';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
 import Select from '@/components/ui/Select';
+import { useEffect, useRef, useState } from 'react';
 import { cn, formatMoment } from '@/lib/utils';
 import { routes } from '@/lib/routes';
 import type { InstructorAssignmentView } from '@/types';
@@ -12,9 +15,64 @@ interface AssignmentsProps {
     assignments: InstructorAssignmentView[];
     classrooms: Array<{ id: number; name: string; course_id: number | null; course: string | null }>;
     courses: Array<{ id: number; title: string }>;
+    filters: { q: string; classroom_id: number | null; course_id: number | null; due: string };
 }
 
-export default function InstructorAssignments({ assignments, classrooms, courses }: AssignmentsProps) {
+const DUE_OPTIONS = [
+    { value: '', label: 'All dates' },
+    { value: 'overdue', label: 'Overdue' },
+    { value: 'upcoming', label: 'Upcoming' },
+    { value: 'none', label: 'No due date' },
+];
+
+export default function InstructorAssignments({ assignments, classrooms, courses, filters }: AssignmentsProps) {
+    const [q, setQ] = useState(filters.q);
+    const [classroomId, setClassroomId] = useState(filters.classroom_id === null ? '' : String(filters.classroom_id));
+    const [courseId, setCourseId] = useState(filters.course_id === null ? '' : String(filters.course_id));
+    const [due, setDue] = useState(filters.due);
+    const firstSearch = useRef(true);
+
+    function navigate(overrides: { q?: string; classroomId?: string; courseId?: string; due?: string } = {}): void {
+        const next = {
+            q: (overrides.q ?? q).trim(),
+            classroom: overrides.classroomId ?? classroomId,
+            course: overrides.courseId ?? courseId,
+            due: overrides.due ?? due,
+        };
+
+        router.get(
+            routes.instructor.assignments,
+            {
+                q: next.q === '' ? undefined : next.q,
+                classroom_id: next.classroom === '' ? undefined : next.classroom,
+                course_id: next.course === '' ? undefined : next.course,
+                due: next.due === '' ? undefined : next.due,
+            },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    }
+
+    useEffect(() => {
+        if (firstSearch.current) {
+            firstSearch.current = false;
+            return;
+        }
+
+        const timer = setTimeout(() => navigate({ q }), 400);
+
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [q]);
+
+    function resetFilters(): void {
+        setQ('');
+        setClassroomId('');
+        setCourseId('');
+        setDue('');
+        router.get(routes.instructor.assignments, {}, { preserveState: true, preserveScroll: true, replace: true });
+    }
+
+    const filtering = filters.q !== '' || filters.classroom_id !== null || filters.course_id !== null || filters.due !== '';
     const form = useForm<{
         classroom_id: string;
         course_id: string;
@@ -68,11 +126,85 @@ export default function InstructorAssignments({ assignments, classrooms, courses
 
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
                 <section className="flex flex-col gap-3">
-                    <h2 className="section-title">Your assignments</h2>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <h2 className="section-title">Your assignments</h2>
+                        <div className="ml-auto flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                            <SearchInput
+                                className="min-w-[170px] flex-1 sm:flex-none sm:w-[190px]"
+                                value={q}
+                                onChange={setQ}
+                                placeholder="Search assignments"
+                                ariaLabel="Search assignments"
+                            />
+                            <div className="w-[160px]">
+                                <Select
+                                    value={classroomId}
+                                    ariaLabel="Filter by class"
+                                    onChange={(value) => {
+                                        setClassroomId(value);
+                                        navigate({ classroomId: value });
+                                    }}
+                                    options={[
+                                        { value: '', label: 'All classes' },
+                                        ...classrooms.map((classroom) => ({
+                                            value: String(classroom.id),
+                                            label: classroom.course ? `${classroom.name} · ${classroom.course}` : classroom.name,
+                                        })),
+                                    ]}
+                                />
+                            </div>
+                            <div className="w-[150px]">
+                                <Select
+                                    value={courseId}
+                                    ariaLabel="Filter by course"
+                                    onChange={(value) => {
+                                        setCourseId(value);
+                                        navigate({ courseId: value });
+                                    }}
+                                    options={[
+                                        { value: '', label: 'All courses' },
+                                        ...courses.map((course) => ({ value: String(course.id), label: course.title })),
+                                    ]}
+                                />
+                            </div>
+                            <div className="w-[130px]">
+                                <Select
+                                    value={due}
+                                    ariaLabel="Filter by due date"
+                                    onChange={(value) => {
+                                        setDue(value);
+                                        navigate({ due: value });
+                                    }}
+                                    options={DUE_OPTIONS}
+                                />
+                            </div>
+                            {filtering ? (
+                                <button
+                                    type="button"
+                                    onClick={resetFilters}
+                                    className="text-[13px] font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline"
+                                >
+                                    Clear all
+                                </button>
+                            ) : null}
+                        </div>
+                    </div>
 
                     {assignments.length === 0 ? (
                         <div className="card">
-                            <EmptyState title="No assignments yet" body="Create the first piece of work for a class or a course." />
+                            {filtering ? (
+                                <EmptyState
+                                    title="No assignments match"
+                                    body="Try another search or filter, or clear them all."
+                                    action={
+                                        <Button variant="outline" onClick={resetFilters}>
+                                            Clear filters
+                                        </Button>
+                                    }
+                                />
+                            ) : (
+                                <EmptyState title="No assignments yet" body="Create the first piece of work for a class or a course." />
+                            )}
                         </div>
                     ) : (
                         <ul className="flex flex-col gap-2">
@@ -191,9 +323,9 @@ export default function InstructorAssignments({ assignments, classrooms, courses
                                 />
                             )}
                         </Field>
-                        <button type="submit" disabled={form.processing} className="btn btn-primary w-full justify-center">
-                            Create assignment
-                        </button>
+                        <Button type="submit" variant="primary" loading={form.processing} className="w-full justify-center">
+                            {form.processing ? 'Creating' : 'Create assignment'}
+                        </Button>
                     </form>
                 </aside>
             </div>

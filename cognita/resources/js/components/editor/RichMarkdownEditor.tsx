@@ -431,7 +431,7 @@ function withImageWidths(editor: NonNullable<ReturnType<typeof useEditor>>): str
     let markdown = editor.getMarkdown();
     let index = 0;
     markdown = markdown.replace(
-        /!\[([^\]]*)\]\(([^)\s]+)\)/g,
+        /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"\d+")?\)/g,
         (match: string, alt: string, src: string) => {
             const width = widths[index];
             index += 1;

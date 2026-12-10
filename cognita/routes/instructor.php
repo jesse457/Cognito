@@ -44,6 +44,7 @@ Route::post('courses', [CourseController::class, 'store'])->name('courses.store'
 Route::get('courses/{course}/edit', [CurriculumController::class, 'edit'])->whereNumber('course')->name('courses.edit');
 Route::get('courses/{course}', [CurriculumController::class, 'show'])->whereNumber('course')->name('courses.show');
 Route::patch('courses/{course}', [CourseController::class, 'update'])->whereNumber('course')->name('courses.update');
+Route::post('courses/{course}/reorder', [CurriculumController::class, 'reorder'])->whereNumber('course')->name('courses.reorder');
 Route::delete('courses/{course}', [CourseController::class, 'destroy'])->whereNumber('course')->name('courses.destroy');
 
 // Curriculum: modules, lessons and course files.
