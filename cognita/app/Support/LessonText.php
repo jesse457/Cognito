@@ -112,12 +112,12 @@ final class LessonText
     public static function readingSeconds(?string $content): int
     {
         $words = str_word_count(self::plain($content));
-        $perMinute = max(80, (int) config('study.auto_complete.reading_words_per_minute', 200));
+        $perMinute = max(80, (int) config('services.study.auto_complete.reading_words_per_minute', 200));
         $seconds = (int) ceil($words / $perMinute * 60);
 
         return max(
-            max(1, (int) config('study.auto_complete.min_seconds', 20)),
-            min(max(30, (int) config('study.auto_complete.max_reading_seconds', 900)), $seconds),
+            max(1, (int) config('services.study.auto_complete.min_seconds', 20)),
+            min(max(30, (int) config('services.study.auto_complete.max_reading_seconds', 900)), $seconds),
         );
     }
 

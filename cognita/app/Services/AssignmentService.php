@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\AssignmentSubmissionStatus;
 use App\Models\Assignment;
 use App\Models\AssignmentSubmission;
 use App\Models\Classroom;
@@ -91,7 +92,7 @@ class AssignmentService
 
         $attributes = [
             'body' => $data['body'] ?? null,
-            'status' => 'submitted',
+            'status' => AssignmentSubmissionStatus::Submitted,
             'grade' => null,
             'feedback' => null,
             'submitted_at' => now(),
@@ -135,7 +136,7 @@ class AssignmentService
     public function grade(User $instructor, AssignmentSubmission $submission, array $data): AssignmentSubmission
     {
         $submission->forceFill([
-            'status' => 'graded',
+            'status' => AssignmentSubmissionStatus::Graded,
             'grade' => $data['grade'],
             'feedback' => $data['feedback'] ?? null,
             'graded_at' => now(),

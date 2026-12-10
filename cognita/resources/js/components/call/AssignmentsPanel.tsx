@@ -2,6 +2,7 @@ import { CheckCircle, ClipboardText, DownloadSimple, Plus, X } from '@phosphor-i
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { postForm } from '@/lib/http';
+import DateTimePicker from '@/components/ui/DateTimePicker';
 import { routes } from '@/lib/routes';
 import { cn, formatMoment, pluralize } from '@/lib/utils';
 import type { ClassAssignmentView } from '@/types';
@@ -199,13 +200,13 @@ export default function AssignmentsPanel({
                         <div className="grid grid-cols-2 gap-2">
                             <label className="flex flex-col gap-1">
                                 <span className="text-[10px] font-medium text-stage-ink/45">Due</span>
-                                <input
-                                    type="datetime-local"
+                                <DateTimePicker
+                                    mode="datetime"
                                     value={form.due_at}
-                                    onChange={(event) =>
-                                        setForm((current) => ({ ...current, due_at: event.target.value }))
+                                    onChange={(value) =>
+                                        setForm((current) => ({ ...current, due_at: value }))
                                     }
-                                    className="rounded-lg border border-stage-ink/15 bg-stage-ink/5 px-2.5 py-1.5 text-[11px] text-stage-ink focus:border-stage-ink/40 focus:outline-none"
+                                    ariaLabel="Due date and time"
                                 />
                             </label>
                             <label className="flex flex-col gap-1">

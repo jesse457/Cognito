@@ -11,28 +11,15 @@ export const routes = {
     profile: '/profile',
     join: '/join',
 
-    community: {
-        groups: {
-            index: '/community/groups',
-            store: '/community/groups',
-            show: (id: number) => `/community/groups/${id}`,
-            join: (id: number) => `/community/groups/${id}/join`,
-            leave: (id: number) => `/community/groups/${id}/leave`,
-        },
-    },
-
     admin: {
         dashboard: '/admin',
         users: '/admin/users',
         courses: '/admin/courses',
         classrooms: '/admin/classrooms',
-        moderation: {
-            index: '/admin/moderation',
-            update: (id: number) => `/admin/moderation/${id}`,
-            destroy: (id: number) => `/admin/moderation/${id}`,
-        },
         user: (id: number) => `/admin/users/${id}`,
         userRole: (id: number) => `/admin/users/${id}/role`,
+        assistant: '/admin/assistant',
+        assistantChat: '/admin/assistant/chat',
     },
 
     instructor: {
@@ -45,8 +32,13 @@ export const routes = {
         courseSections: (id: number) => `/instructor/courses/${id}/sections`,
         section: (id: number) => `/instructor/sections/${id}`,
         sectionLessons: (id: number) => `/instructor/sections/${id}/lessons`,
+        sectionQuestions: (id: number) => `/instructor/sections/${id}/questions`,
+        sectionQuestionsGenerate: (id: number) => `/instructor/sections/${id}/questions/generate`,
         lesson: (id: number) => `/instructor/lessons/${id}`,
         lessonAssessment: (id: number) => `/instructor/lessons/${id}/assessment`,
+        courseEdit: (id: number) => `/instructor/courses/${id}/edit`,
+        editorImage: (courseId: number, lessonId: number) =>
+            `/instructor/courses/${courseId}/lessons/${lessonId}/editor-image`,
         assignments: '/instructor/assignments',
         assignment: (id: number) => `/instructor/assignments/${id}`,
         assignmentBrief: (id: number) => `/instructor/assignments/${id}/brief`,
@@ -61,6 +53,7 @@ export const routes = {
         attendance: '/instructor/attendance',
         classrooms: '/instructor/classes',
         classroom: (id: number) => `/instructor/classes/${id}`,
+        assignmentCreate: (classroomId: number) => `/instructor/classes/${classroomId}/assignments/new`,
         classroomKey: (id: number) => `/instructor/classes/${id}/key`,
         classMaterials: (id: number) => `/instructor/classes/${id}/materials`,
         classMaterial: (classroomId: number, documentId: number) =>
@@ -71,6 +64,8 @@ export const routes = {
             `/instructor/classes/${classroomId}/students/${studentId}/drawing`,
         studentPayment: (classroomId: number, studentId: number) =>
             `/instructor/classes/${classroomId}/students/${studentId}/payment`,
+        assistant: '/instructor/assistant',
+        assistantChat: '/instructor/assistant/chat',
         attendanceExport: (classroomId: number, format: 'xlsx' | 'pdf', date: string) =>
             `/instructor/classes/${classroomId}/attendance/export/${format}?date=${encodeURIComponent(date)}`,
     },
@@ -94,6 +89,8 @@ export const routes = {
         courseCheckout: (id: number) => `/student/courses/${id}/checkout`,
         lesson: (id: number) => `/student/lessons/${id}`,
         lessonTutor: (id: number) => `/student/lessons/${id}/tutor`,
+        assistant: '/student/assistant',
+        assistantChat: '/student/assistant/chat',
         assessment: {
             show: (lessonId: number) => `/student/lessons/${lessonId}/assessment`,
             submit: (lessonId: number) => `/student/lessons/${lessonId}/assessment`,
@@ -116,19 +113,4 @@ export const routes = {
     callPollClose: (classroomId: number, pollId: number) =>
         `/classes/${classroomId}/call/polls/${pollId}/close`,
 
-    questions: {
-        index: '/questions',
-        store: '/questions',
-        show: (id: number) => `/questions/${id}`,
-        media: (id: number) => `/questions/media/${id}`,
-        vote: (id: number) => `/questions/${id}/vote`,
-        answers: {
-            store: (questionId: number) => `/questions/${questionId}/answers`,
-        },
-    },
-
-    answers: {
-        vote: (id: number) => `/answers/${id}/vote`,
-        accept: (id: number) => `/answers/${id}/accept`,
-    },
 };

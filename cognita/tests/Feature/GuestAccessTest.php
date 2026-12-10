@@ -33,7 +33,7 @@ class GuestAccessTest extends TestCase
             'student classroom' => ['get', '/student/classes/1'],
             'call token' => ['post', '/classes/1/call/token'],
             'board update' => ['patch', '/classes/1/board'],
-            'post a question' => ['post', '/questions'],
+            'ask the tutor' => ['post', '/student/lessons/1/tutor'],
         ];
     }
 }

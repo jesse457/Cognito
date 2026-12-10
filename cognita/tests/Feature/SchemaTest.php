@@ -11,9 +11,10 @@ use Tests\TestCase;
 /**
  * Cognita is a new system, not an update of an older one.
  *
- * These tests are the rule in executable form: the schema is written by a
- * single migration, and no table carries a column from a shape the product
- * does not have any more.
+ * These tests are the rule in executable form: the product schema is
+ * written by one migration (Spatie adds its permission tables alongside,
+ * and later migrations only add indexes), and no table carries a column
+ * from a shape the product does not have any more.
  */
 class SchemaTest extends TestCase
 {
@@ -25,7 +26,16 @@ class SchemaTest extends TestCase
 
         $this->assertSame([
             '0001_01_01_000000_create_cognita_schema.php',
+            '0001_01_01_000001_create_permission_tables.php',
+            '2026_12_10_090300_add_query_indexes.php',
         ], array_map('basename', $files));
+    }
+
+    public function test_the_permission_tables_exist(): void
+    {
+        foreach (['roles', 'permissions', 'model_has_roles', 'model_has_permissions', 'role_has_permissions'] as $table) {
+            $this->assertTrue(Schema::hasTable($table), "The table `{$table}` is missing.");
+        }
     }
 
     public function test_the_schema_has_no_column_from_an_earlier_shape(): void
@@ -64,18 +74,6 @@ class SchemaTest extends TestCase
         ]));
         $this->assertFalse(Schema::hasColumn('users', 'momo_phone'));
         $this->assertTrue(Schema::hasColumn('users', 'stripe_account_id'));
-
-        // A verdict is typed data, not a string that happens to contain JSON.
-        $this->assertTrue(Schema::hasColumns('moderation_flags', [
-            'risk',
-            'decision',
-            'status',
-            'labels',
-            'reasons',
-            'snapshot',
-            'reviewed_at',
-        ]));
-        $this->assertFalse(Schema::hasColumn('moderation_flags', 'provider_risk'));
     }
 
     public function test_every_table_of_the_product_is_created(): void
@@ -92,19 +90,10 @@ class SchemaTest extends TestCase
             'attendance_records',
             'payment_transactions',
             'payouts',
-            'groups',
-            'group_members',
-            'questions',
-            'answers',
-            'question_votes',
-            'answer_votes',
             'polls',
             'poll_options',
             'poll_responses',
             'call_seats',
-            'post_media',
-            'post_embeddings',
-            'moderation_flags',
             'classroom_memberships',
             'lesson_assessments',
             'assessment_questions',

@@ -39,6 +39,28 @@ enum PaymentStatus: string
         return $this === self::Pending;
     }
 
+    /**
+     * The only legal moves on a paid enrolment: unpaid → pending → paid.
+     * The instructor may also send a pending claim back to unpaid when the
+     * reported payment does not check out. A free enrolment never moves.
+     *
+     * @return list<self>
+     */
+    public function transitions(): array
+    {
+        return match ($this) {
+            self::Free => [],
+            self::Unpaid => [self::Pending, self::Paid],
+            self::Pending => [self::Paid, self::Unpaid],
+            self::Paid => [self::Unpaid],
+        };
+    }
+
+    public function canTransitionTo(self $target): bool
+    {
+        return in_array($target, $this->transitions(), true);
+    }
+
     /** Values the instructor may set on a paid enrolment. */
     public static function assignable(): array
     {

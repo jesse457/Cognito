@@ -45,10 +45,18 @@ export default function Stat({
     const tile = (
         <div className={cn('stat', href !== undefined && 'transition hover:bg-surface-sunken/60')}>
             <div className="flex items-start justify-between gap-3">
-                <p className={cn('text-[11.5px] font-medium text-ink-soft', labelClassName)}>{label}</p>
+                <p className={cn('flex items-center gap-1.5 text-[11.5px] font-medium tracking-[0.01em] text-ink-soft uppercase', labelClassName)}>
+                    {tone === 'live' ? (
+                        <span className="relative flex size-1.5" aria-hidden="true">
+                            <span className="absolute inline-flex size-full animate-ping rounded-full bg-live opacity-60" />
+                            <span className="relative inline-flex size-1.5 rounded-full bg-live" />
+                        </span>
+                    ) : null}
+                    {label}
+                </p>
                 {Glyph ? (
-                    <span className="shrink-0 text-ink-soft">
-                        <Glyph size={15} aria-hidden="true" />
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-surface-sunken text-ink-soft">
+                        <Glyph size={14} aria-hidden="true" />
                     </span>
                 ) : null}
             </div>

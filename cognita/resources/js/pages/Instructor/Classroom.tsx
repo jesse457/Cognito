@@ -13,6 +13,7 @@ import {
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import Button from '@/components/ui/Button';
+import DateTimePicker from '@/components/ui/DateTimePicker';
 import EmptyState from '@/components/ui/EmptyState';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
 import KeyChip from '@/components/ui/KeyChip';
@@ -100,35 +101,6 @@ export default function InstructorClassroom({
     });
     const upload = useForm({ document: null as File | null });
     const [uploadKey, setUploadKey] = useState(0);
-    const assignmentForm = useForm<{
-        classroom_id: string;
-        title: string;
-        description: string;
-        instructions: string;
-        due_at: string;
-        max_points: string;
-        file: File | null;
-    }>({
-        classroom_id: String(classroom.id),
-        title: '',
-        description: '',
-        instructions: '',
-        due_at: '',
-        max_points: '20',
-        file: null,
-    });
-
-    function createAssignment(event: FormEvent): void {
-        event.preventDefault();
-
-        assignmentForm.post(routes.instructor.assignments, {
-            forceFormData: true,
-            preserveScroll: true,
-            onSuccess: () =>
-                assignmentForm.reset('title', 'description', 'instructions', 'due_at', 'max_points', 'file'),
-        });
-    }
-
     function saveSettings(event: FormEvent): void {
         event.preventDefault();
         settings.patch(routes.instructor.classroom(classroom.id), { preserveScroll: true });
@@ -202,7 +174,7 @@ export default function InstructorClassroom({
 
             <header className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
-                    <p className="eyebrow">{classroom.course ?? 'Unassigned course'}</p>
+                    <p className="eyebrow">{classroom.course ?? 'Standalone class'}</p>
                     <h1 className="page-title mt-1.5 truncate">{classroom.name}</h1>
                     <div className="mt-3 flex flex-wrap items-center gap-3">
                         <span className="flex items-center gap-1.5 text-xs text-ink-muted">
@@ -276,24 +248,26 @@ export default function InstructorClassroom({
 
                                 <Field label="Starts" error={schedule.errors.starts_at}>
                                     {(id) => (
-                                        <TextInput
+                                        <DateTimePicker
                                             id={id}
-                                            type="datetime-local"
+                                            mode="datetime"
                                             value={schedule.data.starts_at}
-                                            onChange={(event) => schedule.setData('starts_at', event.target.value)}
+                                            onChange={(value) => schedule.setData('starts_at', value)}
                                             invalid={Boolean(schedule.errors.starts_at)}
+                                            ariaLabel="Session start"
                                         />
                                     )}
                                 </Field>
 
                                 <Field label="Ends" error={schedule.errors.ends_at}>
                                     {(id) => (
-                                        <TextInput
+                                        <DateTimePicker
                                             id={id}
-                                            type="datetime-local"
+                                            mode="datetime"
                                             value={schedule.data.ends_at}
-                                            onChange={(event) => schedule.setData('ends_at', event.target.value)}
+                                            onChange={(value) => schedule.setData('ends_at', value)}
                                             invalid={Boolean(schedule.errors.ends_at)}
+                                            ariaLabel="Session end"
                                         />
                                     )}
                                 </Field>
@@ -426,6 +400,9 @@ export default function InstructorClassroom({
                         </div>
                         <div className="flex items-center gap-2">
                             <span className="chip chip-neutral">{pluralize(assignments.length, 'assignment')}</span>
+                            <Link href={routes.instructor.assignmentCreate(classroom.id)} className="btn btn-quiet btn-sm">
+                                New assignment
+                            </Link>
                             <Link href={routes.instructor.assignments} className="btn btn-quiet btn-sm">
                                 All assignments
                                 <ArrowRight size={14} aria-hidden="true" />
@@ -436,7 +413,7 @@ export default function InstructorClassroom({
                     {assignments.length === 0 ? (
                         <EmptyState
                             title="No assignments yet"
-                            body="Set the first piece of work below. Students see it as soon as you create it, including during a live class."
+                            body="Create the first piece of work for this class. Students see it as soon as you create it, including during a live class."
                         />
                     ) : (
                         <ul className="divide-y divide-line">
@@ -476,95 +453,6 @@ export default function InstructorClassroom({
                         </ul>
                     )}
 
-                    <form onSubmit={createAssignment} className="flex flex-col gap-3 border-t border-line px-4 py-4">
-                        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_210px_120px]">
-                            <Field label="Title" error={assignmentForm.errors.title}>
-                                {(id) => (
-                                    <TextInput
-                                        id={id}
-                                        value={assignmentForm.data.title}
-                                        onChange={(event) => assignmentForm.setData('title', event.target.value)}
-                                        placeholder="Momentum problem set"
-                                        invalid={Boolean(assignmentForm.errors.title)}
-                                    />
-                                )}
-                            </Field>
-                            <Field label="Due" error={assignmentForm.errors.due_at}>
-                                {(id) => (
-                                    <TextInput
-                                        id={id}
-                                        type="datetime-local"
-                                        value={assignmentForm.data.due_at}
-                                        onChange={(event) => assignmentForm.setData('due_at', event.target.value)}
-                                        invalid={Boolean(assignmentForm.errors.due_at)}
-                                    />
-                                )}
-                            </Field>
-                            <Field label="Max points" error={assignmentForm.errors.max_points}>
-                                {(id) => (
-                                    <TextInput
-                                        id={id}
-                                        type="number"
-                                        min={1}
-                                        max={1000}
-                                        value={assignmentForm.data.max_points}
-                                        onChange={(event) => assignmentForm.setData('max_points', event.target.value)}
-                                        invalid={Boolean(assignmentForm.errors.max_points)}
-                                    />
-                                )}
-                            </Field>
-                        </div>
-                        <Field label="Description" error={assignmentForm.errors.description}>
-                            {(id) => (
-                                <TextArea
-                                    id={id}
-                                    rows={2}
-                                    value={assignmentForm.data.description}
-                                    onChange={(event) => assignmentForm.setData('description', event.target.value)}
-                                    placeholder="What students need to hand in."
-                                    invalid={Boolean(assignmentForm.errors.description)}
-                                />
-                            )}
-                        </Field>
-                        <Field label="Instructions" error={assignmentForm.errors.instructions}>
-                            {(id) => (
-                                <TextArea
-                                    id={id}
-                                    rows={3}
-                                    value={assignmentForm.data.instructions}
-                                    onChange={(event) => assignmentForm.setData('instructions', event.target.value)}
-                                    placeholder="Questions, working requirements, or how the work will be marked."
-                                    invalid={Boolean(assignmentForm.errors.instructions)}
-                                />
-                            )}
-                        </Field>
-                        <Field
-                            label="Brief (optional)"
-                            error={assignmentForm.errors.file}
-                            hint="Up to 10 MB. Attach a worksheet or PDF students can download."
-                        >
-                            {(id) => (
-                                <input
-                                    key={assignmentForm.data.file ? 'picked' : 'empty'}
-                                    id={id}
-                                    type="file"
-                                    className="input w-full text-xs file:mr-3 file:rounded-full file:border-0 file:bg-brand/10 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-brand"
-                                    onChange={(event) =>
-                                        assignmentForm.setData('file', event.target.files?.[0] ?? null)
-                                    }
-                                />
-                            )}
-                        </Field>
-                        <div>
-                            <Button type="submit" variant="primary" disabled={assignmentForm.processing}>
-                                {assignmentForm.processing ? 'Creating' : 'Create assignment'}
-                            </Button>
-                            <p className="hint mt-2">
-                                Students can submit an answer, a file, or both. You can also set work from inside the
-                                live class.
-                            </p>
-                        </div>
-                    </form>
                 </section>
 
                 <section className="card" aria-labelledby="materials-heading">
@@ -825,11 +713,11 @@ export default function InstructorClassroom({
                         <div className="mt-4 flex flex-col gap-3">
                             <Field label="Attendance date">
                                 {(id) => (
-                                    <TextInput
+                                    <DateTimePicker
                                         id={id}
-                                        type="date"
                                         value={attendanceDate}
-                                        onChange={(event) => changeAttendanceDate(event.target.value)}
+                                        onChange={(value) => changeAttendanceDate(value)}
+                                        ariaLabel="Attendance date"
                                     />
                                 )}
                             </Field>

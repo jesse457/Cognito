@@ -27,6 +27,7 @@ class CourseFactory extends Factory
             'title' => $this->faker->catchPhrase(),
             'description' => $this->faker->sentence(12),
             'status' => CourseStatus::Published,
+            'is_private' => false,
             'is_paid' => false,
             'price_cents' => 0,
             'currency' => 'USD',

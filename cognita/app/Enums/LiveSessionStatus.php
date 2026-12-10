@@ -31,6 +31,28 @@ enum LiveSessionStatus: string
         return $this === self::Live;
     }
 
+    /**
+     * The only legal moves: scheduled → live → completed. A completed
+     * session is history and can never reopen; a live session that the
+     * instructor never opened ends as completed when its window passes
+     * (see BoardSessions), which is the scheduled → completed move.
+     *
+     * @return list<self>
+     */
+    public function transitions(): array
+    {
+        return match ($this) {
+            self::Scheduled => [self::Live, self::Completed],
+            self::Live => [self::Completed],
+            self::Completed => [],
+        };
+    }
+
+    public function canTransitionTo(self $target): bool
+    {
+        return in_array($target, $this->transitions(), true);
+    }
+
     /** Values stored in the status column. */
     public static function values(): array
     {

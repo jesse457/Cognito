@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastProvider } from '@/components/ui/Toast';
 import { ThemeProvider } from '@/hooks/useTheme';
-import CommunityShell from '@/layouts/CommunityShell';
 import DashboardShell from '@/layouts/DashboardShell';
+import EditorShell from '@/layouts/EditorShell';
 import GuestShell from '@/layouts/GuestShell';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Cognita';
@@ -15,16 +15,13 @@ const BARE_PAGES = ['LiveCall/Room'];
 /** Guest pages share the split brand/auth layout. */
 const GUEST_PAGES = ['Welcome', 'Auth/SignIn', 'Auth/Register'];
 
-/** The community has its own shell; everything else signed-in is a dashboard. */
-const COMMUNITY_PREFIXES = ['Community/', 'Questions/'];
-
 const withBare = (page: ReactNode) => page;
 
 const withGuest = (page: ReactNode) => <GuestShell>{page}</GuestShell>;
 
-const withCommunity = (page: ReactNode) => <CommunityShell>{page}</CommunityShell>;
-
 const withDashboard = (page: ReactNode) => <DashboardShell>{page}</DashboardShell>;
+
+const withEditor = (page: ReactNode) => <EditorShell>{page}</EditorShell>;
 
 /**
  * Which shell a page wears.
@@ -38,12 +35,12 @@ function shellFor(name: string): (page: ReactNode) => ReactNode {
         return withBare;
     }
 
-    if (GUEST_PAGES.includes(name)) {
-        return withGuest;
+    if (name === 'Instructor/CourseEditor') {
+        return withEditor;
     }
 
-    if (COMMUNITY_PREFIXES.some((prefix) => name.startsWith(prefix))) {
-        return withCommunity;
+    if (GUEST_PAGES.includes(name)) {
+        return withGuest;
     }
 
     return withDashboard;
@@ -79,7 +76,7 @@ createInertiaApp({
             </ThemeProvider>,
         );
     },
-    progress: {
-        color: '#00b87c',
-    },
+    // No top progress bar: create/update/delete actions show their own
+    // loading state on the button that triggered them instead.
+    progress: false,
 });

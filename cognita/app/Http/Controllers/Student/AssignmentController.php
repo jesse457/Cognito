@@ -43,7 +43,7 @@ class AssignmentController extends Controller
             ->get();
 
         $submitted = $assignments->filter(fn (Assignment $assignment): bool => $assignment->submissionFor !== null)->count();
-        $graded = $assignments->filter(fn (Assignment $assignment): bool => $assignment->submissionFor?->status === 'graded')->count();
+        $graded = $assignments->filter(fn (Assignment $assignment): bool => ($assignment->submissionFor?->status?->isGraded() ?? false))->count();
 
         return Inertia::render('Student/Assignments', [
             'assignments' => $assignments
@@ -93,7 +93,7 @@ class AssignmentController extends Controller
                 'file_url' => $submission->file_path === null
                     ? null
                     : route('student.assignments.file', ['assignment' => $assignment->getKey()]),
-                'status' => $submission->status,
+                'status' => $submission->status->value,
                 'grade' => $submission->grade,
                 'feedback' => $submission->feedback,
                 'submitted_at' => $submission->submitted_at?->toIso8601String(),
@@ -187,7 +187,7 @@ class AssignmentController extends Controller
             'file_url' => $submission->file_path === null
                 ? null
                 : route('student.assignments.file', ['assignment' => $submission->assignment_id]),
-            'status' => $submission->status,
+            'status' => $submission->status->value,
             'grade' => $submission->grade,
             'feedback' => $submission->feedback,
             'submitted_at' => $submission->submitted_at?->toIso8601String(),

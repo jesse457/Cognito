@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use App\Enums\AssignmentSubmissionStatus;
 use App\Models\Assignment;
 use App\Models\AssignmentSubmission;
 use App\Models\Classroom;
@@ -55,7 +56,7 @@ class AssignmentSeeder extends Seeder
                 ],
                 [
                     'body' => 'I set right as positive and solved all three. The second collision needed the kinetic-energy check to show it was partly inelastic.',
-                    'status' => 'graded',
+                    'status' => AssignmentSubmissionStatus::Graded,
                     'grade' => 18,
                     'feedback' => 'Clear sign convention and a good energy check. Watch the rounding in question three.',
                     'submitted_at' => now()->subDays(2),
@@ -90,7 +91,7 @@ class AssignmentSeeder extends Seeder
                     ],
                     [
                         'body' => 'Submitted the lift and ramp diagrams. I am still unsure about the friction direction on the ramp.',
-                        'status' => 'submitted',
+                        'status' => AssignmentSubmissionStatus::Submitted,
                         'submitted_at' => now()->subHours(6),
                     ],
                 );

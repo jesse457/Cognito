@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Enums\PaymentStatus;
+use App\Enums\PayoutStatus;
 use App\Enums\TransactionStatus;
 use App\Models\Course;
 use App\Models\Enrollment;
@@ -356,7 +357,7 @@ class StripePaymentTest extends TestCase
             'instructor_id' => $instructor->getKey(),
             'amount_cents' => 1000,
             'currency' => 'USD',
-            'status' => Payout::STATUS_PAID,
+            'status' => PayoutStatus::Paid,
             'reference' => 'tr_test_old',
             'paid_at' => now(),
         ]);
@@ -407,7 +408,7 @@ class StripePaymentTest extends TestCase
             'instructor_id' => $instructor->getKey(),
             'amount_cents' => 4655,
             'currency' => 'USD',
-            'status' => Payout::STATUS_PAID,
+            'status' => PayoutStatus::Paid,
             'reference' => 'tr_test_new',
         ]);
 
@@ -437,7 +438,7 @@ class StripePaymentTest extends TestCase
             'instructor_id' => $instructor->getKey(),
             'amount_cents' => 4655,
             'currency' => 'USD',
-            'status' => Payout::STATUS_PAID,
+            'status' => PayoutStatus::Paid,
             'reference' => 'tr_test_done',
             'paid_at' => now(),
         ]);

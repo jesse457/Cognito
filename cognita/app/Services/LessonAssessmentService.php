@@ -85,7 +85,7 @@ class LessonAssessmentService
             'title' => $lesson->title.' check',
             'type' => 'quiz',
             'source' => $instructor === null ? 'ai' : 'instructor',
-            'pass_percent' => max(1, min(100, (int) config('study.assessment.pass_percent', 70))),
+            'pass_percent' => max(1, min(100, (int) config('services.study.assessment.pass_percent', 70))),
         ])->save();
 
         $assessment->questions()->delete();
@@ -215,7 +215,7 @@ class LessonAssessmentService
      */
     public function outline(Lesson $lesson, Course $course): array
     {
-        $excerpt = max(200, (int) config('study.assessment.excerpt_characters', 1600));
+        $excerpt = max(200, (int) config('services.study.assessment.excerpt_characters', 1600));
 
         return [
             'lesson_id' => (int) $lesson->getKey(),
@@ -233,7 +233,7 @@ class LessonAssessmentService
      */
     private function isMajorLesson(Lesson $lesson, Course $course): bool
     {
-        $minimumWords = max(1, (int) config('study.assessment.major_lesson.min_words', 350));
+        $minimumWords = max(1, (int) config('services.study.assessment.major_lesson.min_words', 350));
         $words = $this->lessonWords($lesson);
 
         if ($words < $minimumWords) {
@@ -253,8 +253,8 @@ class LessonAssessmentService
         $total = (int) $sizes->sum();
         $average = $total / max(1, $sizes->count());
         $share = $total > 0 ? $words / $total : 0.0;
-        $averageMultiple = max(1.0, (float) config('study.assessment.major_lesson.average_multiple', 1.5));
-        $courseShare = max(0.0, min(1.0, (float) config('study.assessment.major_lesson.course_share', 0.2)));
+        $averageMultiple = max(1.0, (float) config('services.study.assessment.major_lesson.average_multiple', 1.5));
+        $courseShare = max(0.0, min(1.0, (float) config('services.study.assessment.major_lesson.course_share', 0.2)));
 
         return $share >= $courseShare || $words >= $average * $averageMultiple;
     }
@@ -267,14 +267,14 @@ class LessonAssessmentService
     private function quizQuestionCount(bool $isMajor): int
     {
         $default = $isMajor ? 4 : 5;
-        $key = $isMajor ? 'study.assessment.major_lesson.quiz_questions' : 'study.assessment.questions_per_lesson';
+        $key = $isMajor ? 'services.study.assessment.major_lesson.quiz_questions' : 'services.study.assessment.questions_per_lesson';
 
         return max(3, min(8, (int) config($key, $default)));
     }
 
     private function essayQuestionCount(): int
     {
-        return max(0, min(2, (int) config('study.assessment.major_lesson.essay_questions', 1)));
+        return max(0, min(2, (int) config('services.study.assessment.major_lesson.essay_questions', 1)));
     }
 
     private function recordProgress(User $student, Lesson $lesson, bool $passed): void
@@ -512,7 +512,7 @@ class LessonAssessmentService
     private function gradeEssayLocally(AssessmentQuestion $question, string $answer): array
     {
         $answer = trim($answer);
-        $minimumWords = max(1, (int) config('study.assessment.essay.min_words', 20));
+        $minimumWords = max(1, (int) config('services.study.assessment.essay.min_words', 20));
 
         if ($answer === '' || str_word_count($answer) < $minimumWords) {
             return [
@@ -542,7 +542,7 @@ class LessonAssessmentService
         }
 
         $coverage = $hits / count($keywords);
-        $threshold = max(0.0, min(1.0, (float) config('study.assessment.essay.keyword_threshold', 0.35)));
+        $threshold = max(0.0, min(1.0, (float) config('services.study.assessment.essay.keyword_threshold', 0.35)));
 
         if ($coverage >= $threshold) {
             return ['correct' => true, 'feedback' => 'Your answer covers the main ideas in the lesson.'];

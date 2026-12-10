@@ -6,12 +6,10 @@ namespace App\Http\Controllers\Student;
 
 use App\Enums\LessonProgressStatus;
 use App\Http\Controllers\Controller;
-use App\Models\Answer;
 use App\Models\AttendanceRecord;
 use App\Models\CallSession;
 use App\Models\Classroom;
 use App\Models\LessonProgress;
-use App\Models\Question;
 use App\Models\User;
 use App\Services\AttendanceTracker;
 use App\Services\BoardSessions;
@@ -112,9 +110,6 @@ class HomeController extends Controller
             'role_label' => $student->role?->label() ?? 'Student',
             'status_label' => $student->status?->label() ?? 'Active',
             'member_since' => $student->created_at?->toFormattedDateString() ?? '—',
-            'posts' => (int) Question::query()->where('created_at', '>=', now()->subDays(30))->where('user_id', $student->getKey())->count(),
-            'answers' => (int) Answer::query()->where('created_at', '>=', now()->subDays(30))->where('user_id', $student->getKey())->count(),
-            'groups' => (int) $student->joinedGroups()->count(),
             'lessons_completed' => (int) LessonProgress::query()
                 ->where('user_id', $student->getKey())
                 ->where('status', LessonProgressStatus::Completed->value)
@@ -123,7 +118,6 @@ class HomeController extends Controller
                 ->where('user_id', $student->getKey())
                 ->where('created_at', '>=', now()->subDays(30))
                 ->count(),
-            'total_posts_platform' => (int) Question::query()->where('created_at', '>=', now()->subDays(30))->count(),
             'total_members_platform' => (int) User::query()->where('created_at', '>=', now()->subDays(30))->count(),
         ];
     }

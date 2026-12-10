@@ -60,7 +60,7 @@ class UserController extends Controller
         /** @var array{role: string} $data */
         $data = $request->validated();
 
-        $user->update(['role' => UserRole::from($data['role'])]);
+        $user->syncRoles(UserRole::from($data['role'])->provision());
 
         return back()->with('success', $user->name.' is now '.UserRole::from($data['role'])->label().'.');
     }

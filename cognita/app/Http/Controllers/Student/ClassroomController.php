@@ -104,7 +104,7 @@ class ClassroomController extends Controller
             ],
             'courses' => $courses,
             'classrooms' => $filtered
-                ->map(function (Classroom $classroom) use ($liveIds, $summaries, $documents, $request, $student): array {
+                ->map(function (Classroom $classroom) use ($liveIds, $summaries, $documents, $student): array {
                     $id = (int) $classroom->getKey();
                     $summary = $summaries[$id] ?? $this->emptySummary();
 
@@ -113,7 +113,7 @@ class ClassroomController extends Controller
                         'name' => $classroom->name,
                         'join_code' => $classroom->join_code,
                         'course' => $classroom->course?->title,
-                        'is_member' => $classroom->hasMember($request->user()),
+                        'is_member' => $classroom->memberships->isNotEmpty(),
                         'instructor' => $classroom->instructor?->name,
                         'members' => (int) $classroom->memberships_count,
                         'live' => in_array($id, $liveIds, true),
@@ -199,7 +199,7 @@ class ClassroomController extends Controller
                 'course' => $assignment->course?->title,
                 'due_at' => $assignment->due_at?->toIso8601String(),
                 'overdue' => $assignment->isOverdue(),
-                'status' => $assignment->submissionFor?->status,
+                'status' => $assignment->submissionFor?->status?->value,
                 'grade' => $assignment->submissionFor?->grade,
                 'max_points' => (int) $assignment->max_points,
                 'url' => route('student.assignments.show', ['assignment' => $assignment->getKey()]),
@@ -285,17 +285,23 @@ class ClassroomController extends Controller
             return [];
         }
 
+        // One grouped aggregate instead of loading every attendance row
+        // into PHP. The CASE mirrors AttendanceRecord::seconds(): rows
+        // without a call session derive their length from timestamps.
         return AttendanceRecord::query()
             ->where('user_id', $student->getKey())
             ->whereIn('classroom_id', $ids)
+            ->groupBy('classroom_id')
+            ->selectRaw('classroom_id, count(*) as sessions, count(distinct attended_on) as days, max(attended_on) as last_on')
+            ->selectRaw('sum(case when call_session_id is null then extract(epoch from (coalesce(left_at, last_seen_at) - joined_at)) else present_seconds end) as seconds')
+            ->toBase()
             ->get()
-            ->groupBy(static fn (AttendanceRecord $record): int => (int) $record->classroom_id)
-            ->map(static fn (Collection $records): array => [
-                'sessions' => $records->count(),
-                'seconds' => (int) $records->sum(static fn (AttendanceRecord $record): int => $record->seconds()),
-                'days' => $records->pluck('attended_on')->map(static fn ($day): string => $day->toDateString())->unique()->count(),
-                'last_on' => $records->sortByDesc('attended_on')->first()?->attended_on?->toDateString(),
-            ])
+            ->mapWithKeys(static fn (object $row): array => [(int) $row->classroom_id => [
+                'sessions' => (int) $row->sessions,
+                'seconds' => max(0, (int) round((float) $row->seconds)),
+                'days' => (int) $row->days,
+                'last_on' => $row->last_on === null ? null : substr((string) $row->last_on, 0, 10),
+            ]])
             ->all();
     }
 

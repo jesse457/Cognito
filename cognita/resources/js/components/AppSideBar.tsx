@@ -7,8 +7,8 @@ import {
     DotsThreeIcon,
     FilePdf,
     HouseLine,
+    Robot,
     type Icon,
-    ShieldCheck,
     SquaresFour,
     StudentIcon,
     UsersThreeIcon,
@@ -16,7 +16,6 @@ import {
     X,
 } from '@phosphor-icons/react';
 import { useMemo } from 'react';
-import SidebarWidget from '@/components/SidebarWidget';
 import { useSidebar } from '@/context/SidebarContext';
 import { BrandLink } from '@/layouts/chrome';
 import { routes } from '@/lib/routes';
@@ -45,7 +44,7 @@ export const navItems: NavItem[] = [
     { name: 'People', icon: UsersThreeIcon, path: routes.admin.users, roles: ['admin'] },
     { name: 'Courses', icon: Books, path: routes.admin.courses, roles: ['admin'] },
     { name: 'Classes', icon: ChalkboardTeacherIcon, path: routes.admin.classrooms, roles: ['admin'] },
-    { name: 'Moderation', icon: ShieldCheck, path: routes.admin.moderation.index, roles: ['admin'] },
+    { name: 'Assistant', icon: Robot, path: routes.admin.assistant, roles: ['admin'] },
 
     { name: 'Overview', icon: SquaresFour, path: routes.instructor.dashboard, roles: ['instructor'], exact: true },
     { name: 'Classes', icon: ChalkboardTeacherIcon, path: routes.instructor.classrooms, roles: ['instructor'] },
@@ -54,6 +53,7 @@ export const navItems: NavItem[] = [
     { name: 'My courses', icon: Books, path: routes.instructor.courses, roles: ['instructor'] },
     { name: 'Assignments', icon: ClipboardText, path: routes.instructor.assignments, roles: ['instructor'] },
     { name: 'Payouts', icon: WalletIcon, path: routes.instructor.payouts, roles: ['instructor'] },
+    { name: 'Assistant', icon: Robot, path: routes.instructor.assistant, roles: ['instructor'] },
 
     { name: 'Overview', icon: HouseLine, path: routes.student.home, roles: ['student'], exact: true },
     { name: 'My courses', icon: Books, path: routes.student.courses, roles: ['student'] },
@@ -61,6 +61,7 @@ export const navItems: NavItem[] = [
     { name: 'Assignments', icon: ClipboardText, path: routes.student.assignments, roles: ['student'] },
     { name: 'Attendance', icon: CalendarCheck, path: routes.student.attendance, roles: ['student'] },
     { name: 'Materials', icon: FilePdf, path: routes.student.materials, roles: ['student'] },
+    { name: 'Assistant', icon: Robot, path: routes.student.assistant, roles: ['student'] },
 ];
 
 /**
@@ -205,7 +206,6 @@ const AppSidebar: React.FC = () => {
                     </div>
                 </nav>
 
-                {showLabel ? <SidebarWidget /> : null}
             </div>
         </aside>
     );

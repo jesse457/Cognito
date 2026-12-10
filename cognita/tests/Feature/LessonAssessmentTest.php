@@ -37,7 +37,7 @@ class LessonAssessmentTest extends TestCase
     {
         parent::setUp();
 
-        config(['study.enabled' => false]);
+        config(['services.study.enabled' => false]);
     }
 
     /** @return array{0: Course, 1: User, 2: list<Lesson>} */
@@ -363,8 +363,8 @@ class LessonAssessmentTest extends TestCase
         [, , [$lesson]] = $this->courseWithLessons(['Momentum in depth'], [$long]);
 
         config([
-            'study.enabled' => true,
-            'study.provider' => 'openai',
+            'services.study.enabled' => true,
+            'services.study.provider' => 'openai',
             'ai.providers.openai.key' => 'test-key',
         ]);
 
@@ -536,8 +536,8 @@ class LessonAssessmentTest extends TestCase
         Storage::fake('local');
         config([
             'filesystems.media_disk' => 'local',
-            'study.enabled' => true,
-            'study.provider' => 'openai',
+            'services.study.enabled' => true,
+            'services.study.provider' => 'openai',
             'ai.providers.openai.key' => 'test-key',
         ]);
 
@@ -585,8 +585,8 @@ class LessonAssessmentTest extends TestCase
     public function test_the_tutor_tells_the_student_when_it_falls_back_to_the_lesson(): void
     {
         config([
-            'study.enabled' => true,
-            'study.provider' => 'openai',
+            'services.study.enabled' => true,
+            'services.study.provider' => 'openai',
             'ai.providers.openai.key' => 'test-key',
         ]);
 

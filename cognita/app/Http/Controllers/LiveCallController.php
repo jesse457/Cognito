@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Contracts\RealtimeProvider;
+use App\Enums\AssignmentSubmissionStatus;
 use App\Models\Assignment;
 use App\Models\CallSession;
 use App\Models\Classroom;
@@ -232,7 +233,7 @@ class LiveCallController extends Controller
         return $classroom->assignments()
             ->withCount([
                 'submissions',
-                'submissions as graded_count' => fn ($query) => $query->where('status', 'graded'),
+                'submissions as graded_count' => fn ($query) => $query->where('status', AssignmentSubmissionStatus::Graded),
             ])
             ->orderByRaw('due_at is null')
             ->orderBy('due_at')

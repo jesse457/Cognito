@@ -19,6 +19,7 @@ import { useEffect, useState } from 'react';
 import AssessmentCard from '@/components/learning/AssessmentCard';
 import LessonNotes from '@/components/learning/LessonNotes';
 import LessonOutline from '@/components/learning/LessonOutline';
+import Markdown from '@/components/learning/Markdown';
 import TutorPanel from '@/components/learning/TutorPanel';
 import DocumentViewer from '@/components/lesson/DocumentViewer';
 import VideoPlayer from '@/components/lesson/VideoPlayer';
@@ -112,7 +113,6 @@ export default function StudentLesson({
     const embed = embedUrl(lesson.video_url);
     const videos = lesson.materials.filter((material) => material.kind === 'video');
     const files = lesson.materials.filter((material) => material.kind !== 'video');
-    const paragraphs = (lesson.content ?? '').split(/\n{2,}/).filter((part) => part.trim() !== '');
     const flatLessons = sections.flatMap((section) => section.lessons);
     const lessonIndex = flatLessons.findIndex((item) => item.id === lesson.id);
     const sectionIndex = sections.findIndex((section) => section.lessons.some((item) => item.id === lesson.id));
@@ -420,20 +420,9 @@ export default function StudentLesson({
                                                 <span className="h-px flex-1 bg-line" aria-hidden="true" />
                                             </div>
 
-                                            {paragraphs.length > 0 ? (
-                                                <div className="mt-4 flex flex-col gap-4">
-                                                    {paragraphs.map((paragraph, index) => (
-                                                        <p
-                                                            key={index}
-                                                            className={
-                                                                index === 0
-                                                                    ? 'text-[16px] leading-[1.8] text-ink'
-                                                                    : 'text-[14.5px] leading-[1.9] text-ink'
-                                                            }
-                                                        >
-                                                            {paragraph}
-                                                        </p>
-                                                    ))}
+                                            {(lesson.content ?? '').trim() !== '' ? (
+                                                <div className="mt-5 max-w-[68ch]">
+                                                    <Markdown source={lesson.content ?? ''} variant="lesson" />
                                                 </div>
                                             ) : (
                                                 <div className="mt-4">

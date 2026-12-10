@@ -8,7 +8,6 @@ use App\Models\Classroom;
 use App\Models\Course;
 use App\Models\CourseMaterial;
 use App\Models\Lesson;
-use App\Models\Question;
 use App\Models\Section;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -141,32 +140,5 @@ class LessonMaterialsTest extends TestCase
             ->assertHeader('Content-Range', 'bytes 2-5/10')
             ->assertHeader('Accept-Ranges', 'bytes')
             ->assertHeader('Content-Length', '4');
-    }
-
-    public function test_the_feed_includes_photo_urls_for_viewing(): void
-    {
-        Storage::fake('local');
-        config(['filesystems.media_disk' => 'local']);
-
-        $student = User::factory()->student()->create();
-        $post = Question::factory()->general()->create(['user_id' => $student->getKey()]);
-        $media = $post->media()->create([
-            'user_id' => $student->getKey(),
-            'name' => 'diagram.png',
-            'path' => 'community/questions/'.$post->getKey().'/diagram.png',
-            'disk' => 'local',
-            'mime' => 'image/png',
-            'size' => 10,
-        ]);
-        Storage::disk('local')->put($media->path, 'bytes');
-
-        $this->actingAs($student)
-            ->get(route('questions.index'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->where('posts.data.0.media_count', 1)
-                ->where('posts.data.0.media.0.id', $media->getKey())
-                ->where('posts.data.0.media.0.url', route('questions.media.show', ['media' => $media->getKey()], absolute: false))
-            );
     }
 }

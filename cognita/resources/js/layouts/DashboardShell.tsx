@@ -85,23 +85,6 @@ function DashboardFrame({ children }: { children: ReactNode }): ReactNode {
                     </p>
 
                     <div className="ml-auto flex items-center gap-1.5">
-                        <Link
-                            href={routes.questions.index}
-                            className="btn btn-quiet btn-icon btn-sm sm:hidden"
-                            aria-label="Community"
-                            title="Community"
-                        >
-                            <ChatsCircle size={18} aria-hidden="true" />
-                        </Link>
-                        <Link
-                            href={routes.questions.index}
-                            className="btn btn-quiet btn-sm hidden sm:inline-flex"
-                            title="Community"
-                        >
-                            <ChatsCircle size={16} aria-hidden="true" />
-                            Community
-                        </Link>
-                        <span className="mx-0.5 h-5 w-px bg-line" aria-hidden="true" />
                         <AccountMenu user={user} />
                     </div>
                 </header>

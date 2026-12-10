@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Instructor;
 
+use App\Enums\AssignmentSubmissionStatus;
 use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreClassroomRequest;
@@ -224,7 +225,7 @@ class ClassroomController extends Controller
             'assignments' => $classroom->assignments()
                 ->withCount([
                     'submissions',
-                    'submissions as graded_count' => fn ($query) => $query->where('status', 'graded'),
+                    'submissions as graded_count' => fn ($query) => $query->where('status', AssignmentSubmissionStatus::Graded),
                 ])
                 ->orderByRaw('due_at is null')
                 ->orderBy('due_at')

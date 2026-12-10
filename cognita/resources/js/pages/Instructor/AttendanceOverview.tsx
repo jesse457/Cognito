@@ -1,15 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowRight,
-    CalendarCheck,
-    ChartBar,
     Microphone,
-    Percent,
-    Users,
 } from '@phosphor-icons/react';
 import EmptyState from '@/components/ui/EmptyState';
+import DateTimePicker from '@/components/ui/DateTimePicker';
 import { Field, TextInput } from '@/components/ui/Field';
-import Stat from '@/components/ui/Stat';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
 
@@ -85,12 +81,11 @@ export default function InstructorAttendanceOverview({ filters, stats, report }:
                     <div className="w-[190px]">
                         <Field label="Day" htmlFor="attendance-overview-date">
                             {(id) => (
-                                <TextInput
+                                <DateTimePicker
                                     id={id}
-                                    type="date"
-                                    max={report.today}
                                     value={filters.date}
-                                    onChange={(event) => showDate(event.target.value)}
+                                    onChange={(value) => showDate(value)}
+                                    ariaLabel="Attendance day"
                                 />
                             )}
                         </Field>
@@ -103,24 +98,6 @@ export default function InstructorAttendanceOverview({ filters, stats, report }:
                     </Link>
                 </div>
             </header>
-
-            <section aria-label="Attendance at a glance" className="kpi-row grid-cols-2 xl:grid-cols-4">
-                <Stat
-                    label="Present"
-                    value={stats.present}
-                    hint={`of ${pluralize(stats.students, 'student')} enrolled`}
-                    tone={stats.present > 0 ? 'live' : 'neutral'}
-                    icon={Users}
-                />
-                <Stat label="Absent" value={stats.absent} hint="enrolled but not in a call" icon={CalendarCheck} />
-                <Stat
-                    label="Attendance rate"
-                    value={stats.rate === null ? '—' : `${stats.rate}%`}
-                    hint={stats.students === 0 ? 'No enrollments yet' : 'present ÷ enrolled, for the day'}
-                    icon={Percent}
-                />
-                <Stat label="Classes" value={stats.classes} hint="sittings covered by this report" icon={ChartBar} />
-            </section>
 
             <section className="card p-4" aria-labelledby="trend-heading">
                 <div className="flex flex-wrap items-start justify-between gap-3">

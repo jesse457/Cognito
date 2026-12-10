@@ -30,6 +30,8 @@ class HandleInertiaRequests extends Middleware
         /** @var User|null $user */
         $user = $request->user();
 
+        $user?->loadMissing('roles');
+
         return [
             ...parent::share($request),
             'appName' => config('app.name'),
@@ -39,7 +41,7 @@ class HandleInertiaRequests extends Middleware
                     'name' => $user->name,
                     'email' => $user->email,
                     'role' => $user->role->value,
-                    'roles' => [$user->role->value],
+                    'roles' => $user->roles->pluck('name')->all() ?: [$user->role->value],
                     'role_label' => $user->role->label(),
                     'initials' => $user->initials(),
                 ],

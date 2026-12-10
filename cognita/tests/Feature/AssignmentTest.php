@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Enums\AssignmentSubmissionStatus;
 use App\Models\Assignment;
 use App\Models\AssignmentSubmission;
 use App\Models\Classroom;
@@ -349,7 +350,7 @@ class AssignmentTest extends TestCase
 
         $submission->refresh();
 
-        $this->assertSame('graded', $submission->status);
+        $this->assertSame(AssignmentSubmissionStatus::Graded, $submission->status);
         $this->assertSame(18, $submission->grade);
         $this->assertSame('Clear and correct.', $submission->feedback);
         $this->assertSame($instructor->getKey(), $submission->graded_by);
@@ -389,6 +390,29 @@ class AssignmentTest extends TestCase
             ->assertForbidden();
 
         $this->assertNull($submission->fresh()->grade);
-        $this->assertSame('submitted', $submission->fresh()->status);
+        $this->assertSame(AssignmentSubmissionStatus::Submitted, $submission->fresh()->status);
+    }
+
+    public function test_the_create_assignment_page_is_scoped_to_the_class(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $other = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create([
+            'instructor_id' => $instructor->getKey(),
+            'course_id' => null,
+        ]);
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.classes.assignments.create', ['classroom' => $classroom->getKey()]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Instructor/AssignmentCreate')
+                ->where('classroom.id', $classroom->getKey())
+                ->where('classroom.course_id', null),
+            );
+
+        $this->actingAs($other)
+            ->get(route('instructor.classes.assignments.create', ['classroom' => $classroom->getKey()]))
+            ->assertForbidden();
     }
 }

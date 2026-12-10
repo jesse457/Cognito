@@ -1,6 +1,7 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowRight, ClipboardText, Plus } from '@phosphor-icons/react';
 import EmptyState from '@/components/ui/EmptyState';
+import DateTimePicker from '@/components/ui/DateTimePicker';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
 import Select from '@/components/ui/Select';
 import { cn, formatMoment } from '@/lib/utils';
@@ -170,7 +171,7 @@ export default function InstructorAssignments({ assignments, classrooms, courses
                         <div className="grid grid-cols-2 gap-3">
                             <Field label="Due date" error={form.errors.due_at}>
                                 {(id) => (
-                                    <TextInput id={id} type="datetime-local" value={form.data.due_at} onChange={(event) => form.setData('due_at', event.target.value)} />
+                                    <DateTimePicker id={id} mode="datetime" value={form.data.due_at} onChange={(value) => form.setData('due_at', value)} invalid={Boolean(form.errors.due_at)} ariaLabel="Due date and time" />
                                 )}
                             </Field>
                             <Field label="Max points" error={form.errors.max_points}>

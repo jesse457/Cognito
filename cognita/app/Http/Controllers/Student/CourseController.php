@@ -48,6 +48,10 @@ class CourseController extends Controller
 
         $courses = Course::query()
             ->where('status', CourseStatus::Published)
+            ->where(function ($query) use ($student): void {
+                $query->where('is_private', false)
+                    ->orWhereHas('enrollments', fn ($query) => $query->where('student_id', $student->getKey()));
+            })
             ->with([
                 'instructor:id,name',
                 'sections.lessons' => fn ($query) => $query->where('status', LessonStatus::Published),
@@ -81,6 +85,7 @@ class CourseController extends Controller
                     'instructor' => $course->instructor?->name,
                     'sections_count' => (int) $course->sections_count,
                     'lessons_count' => (int) $course->lessons_count,
+                    'is_private' => $course->is_private,
                     'is_paid' => $course->requiresPayment(),
                     'price_label' => $course->requiresPayment() ? $course->priceLabel() : null,
                     'enrolled' => $enrollment !== null,
@@ -168,6 +173,7 @@ class CourseController extends Controller
                 'title' => $course->title,
                 'description' => $course->description,
                 'instructor' => $course->instructor?->name,
+                'is_private' => $course->is_private,
                 'is_paid' => $course->requiresPayment(),
                 'price_label' => $course->requiresPayment() ? $course->priceLabel() : null,
                 'url' => route('student.courses.show', ['course' => $course->getKey()]),
@@ -388,7 +394,7 @@ class CourseController extends Controller
                 'score' => null,
                 'total' => 0,
                 'percent' => null,
-                'pass_percent' => (int) config('study.assessment.pass_percent', 70),
+                'pass_percent' => (int) config('services.study.assessment.pass_percent', 70),
                 'url' => null,
             ];
         }
@@ -415,7 +421,7 @@ class CourseController extends Controller
             'id' => 0,
             'title' => $lesson->title.' check',
             'preparing' => true,
-            'pass_percent' => (int) config('study.assessment.pass_percent', 70),
+            'pass_percent' => (int) config('services.study.assessment.pass_percent', 70),
             'questions' => [],
             'attempt' => null,
         ];

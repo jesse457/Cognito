@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Instructor\AssignmentController;
+use App\Http\Controllers\Instructor\AssistantController;
 use App\Http\Controllers\Instructor\AttendanceController;
 use App\Http\Controllers\Instructor\AttendanceExportController;
 use App\Http\Controllers\Instructor\ClassroomController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\Instructor\LessonAssessmentController;
 use App\Http\Controllers\Instructor\MaterialController;
 use App\Http\Controllers\Instructor\PaymentController;
 use App\Http\Controllers\Instructor\PayoutController;
+use App\Http\Controllers\Instructor\SectionQuestionController;
 use App\Http\Controllers\Instructor\StudentController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +29,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', DashboardController::class)->name('dashboard');
 
+// Subject-matter assistant: drafts from the instructor's own courses.
+Route::get('assistant', [AssistantController::class, 'index'])->name('assistant.index');
+Route::post('assistant/chat', [AssistantController::class, 'store'])->middleware('throttle:20,1')->name('assistant.chat');
+
 // Earnings and withdrawals ---------------------------------------------------
 Route::get('payouts', [PayoutController::class, 'index'])->name('payouts');
 Route::post('payouts/withdraw', [PayoutController::class, 'withdraw'])->name('payouts.withdraw');
@@ -35,6 +41,7 @@ Route::post('payouts/onboarding', [PayoutController::class, 'onboarding'])->name
 // Courses -------------------------------------------------------------------
 Route::get('courses', [CourseController::class, 'index'])->name('courses.index');
 Route::post('courses', [CourseController::class, 'store'])->name('courses.store');
+Route::get('courses/{course}/edit', [CurriculumController::class, 'edit'])->whereNumber('course')->name('courses.edit');
 Route::get('courses/{course}', [CurriculumController::class, 'show'])->whereNumber('course')->name('courses.show');
 Route::patch('courses/{course}', [CourseController::class, 'update'])->whereNumber('course')->name('courses.update');
 Route::delete('courses/{course}', [CourseController::class, 'destroy'])->whereNumber('course')->name('courses.destroy');
@@ -49,6 +56,14 @@ Route::patch('sections/{section}', [CurriculumController::class, 'updateSection'
 Route::delete('sections/{section}', [CurriculumController::class, 'destroySection'])
     ->whereNumber('section')
     ->name('sections.destroy');
+Route::post('sections/{section}/questions/generate', [SectionQuestionController::class, 'generate'])
+    ->whereNumber('section')
+    ->middleware('throttle:10,1')
+    ->name('sections.questions.generate');
+Route::post('sections/{section}/questions', [SectionQuestionController::class, 'store'])
+    ->whereNumber('section')
+    ->middleware('throttle:30,1')
+    ->name('sections.questions.store');
 Route::post('sections/{section}/lessons', [CurriculumController::class, 'storeLesson'])
     ->whereNumber('section')
     ->name('sections.lessons.store');
@@ -61,6 +76,10 @@ Route::delete('lessons/{lesson}', [CurriculumController::class, 'destroyLesson']
 Route::post('lessons/{lesson}/assessment', [LessonAssessmentController::class, 'store'])
     ->whereNumber('lesson')
     ->name('lessons.assessment.store');
+Route::post('courses/{course}/lessons/{lesson}/editor-image', [CourseMaterialController::class, 'storeEditorImage'])
+    ->whereNumber(['course', 'lesson'])
+    ->middleware('throttle:30,1')
+    ->name('courses.lessons.editor-image');
 Route::post('courses/{course}/materials', [CourseMaterialController::class, 'store'])
     ->whereNumber('course')
     ->name('courses.materials.store');
@@ -69,6 +88,9 @@ Route::delete('courses/{course}/materials/{material}', [CourseMaterialController
     ->name('courses.materials.destroy');
 
 // Assignments ---------------------------------------------------------------
+Route::get('classes/{classroom}/assignments/new', [AssignmentController::class, 'create'])
+    ->whereNumber('classroom')
+    ->name('classes.assignments.create');
 Route::get('assignments', [AssignmentController::class, 'index'])->name('assignments.index');
 Route::post('assignments', [AssignmentController::class, 'store'])->name('assignments.store');
 Route::get('assignments/{assignment}', [AssignmentController::class, 'show'])

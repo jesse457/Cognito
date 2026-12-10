@@ -150,15 +150,6 @@ export interface SharedProps {
     [key: string]: unknown;
 }
 
-/** An image attached to a question or an answer, served through an access check. */
-export interface PostMedia {
-    id: number;
-    url: string;
-    name: string;
-    mime: string;
-    size: number;
-}
-
 export interface PaginationLink {
     url: string | null;
     label: string;
@@ -192,6 +183,8 @@ export interface CourseSummary {
     description: string | null;
     status?: CourseStatus;
     status_label?: string;
+    /** Hidden from the student catalogue; still reachable by its direct link. */
+    is_private: boolean;
     classrooms_count: number;
     created_at?: string | null;
     /** A paid course keeps its live rooms locked until a student's payment is confirmed. */
@@ -280,6 +273,7 @@ export interface StudentCourseView {
     instructor: string | null;
     sections_count: number;
     lessons_count: number;
+    is_private: boolean;
     is_paid: boolean;
     price_label: string | null;
     enrolled: boolean;
@@ -421,6 +415,29 @@ export interface TutorAnswerView {
         resources: string[];
     };
 }
+
+/**
+ * What a role assistant reports about the material it used.
+ *
+ * `resources` holds the course/lesson (or snapshot) labels behind the
+ * answer; any other keys are role-specific (weak concepts, course scope,
+ * the admin snapshot) and are read by the page that asked.
+ */
+export interface AssistantAnswerContext {
+    resources?: string[];
+    courses?: Array<{ id: number; title: string }>;
+    weak?: Array<{ concept: string; mastery: number }>;
+    mastered?: Array<{ concept: string; mastery: number }>;
+    snapshot?: Record<string, unknown>;
+    [key: string]: unknown;
+}
+
+/** One frame from a role assistant's server-sent answer stream. */
+export type AssistantStreamEvent =
+    | { type: 'start' }
+    | { type: 'delta'; text: string }
+    | { type: 'notice'; message: string }
+    | { type: 'done'; source: 'ai' | 'local'; context: AssistantAnswerContext };
 
 /** One frame from the tutor's server-sent answer stream. */
 export type TutorStreamEvent =

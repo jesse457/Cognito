@@ -31,21 +31,36 @@ class CurriculumController extends Controller
     {
         $this->authorize('manageCurriculum', $course);
 
+        return Inertia::render('Instructor/Curriculum', $this->editorProps($course));
+    }
+
+    /** The textbook editor: the same outline, opened as a writing surface. */
+    public function edit(Request $request, Course $course): Response
+    {
+        $this->authorize('manageCurriculum', $course);
+
+        return Inertia::render('Instructor/CourseEditor', array_merge($this->editorProps($course), [
+            'editor_image_template' => '/instructor/courses/'.$course->getKey().'/lessons/{lesson}/editor-image',
+        ]));
+    }
+
+    /** @return array<string, mixed> */
+    private function editorProps(Course $course): array
+    {
         $course->load([
             'sections.lessons.materials',
             'sections.lessons.assessment',
             'materials.lesson:id,title',
         ]);
 
-        return Inertia::render('Instructor/Curriculum', [
+        return [
             'course' => [
                 'id' => (int) $course->getKey(),
                 'title' => $course->title,
                 'description' => $course->description,
                 'status' => $course->status?->value,
                 'status_label' => $course->status?->label(),
-                'is_paid' => $course->requiresPayment(),
-                'price_label' => $course->requiresPayment() ? $course->priceLabel() : null,
+                'is_private' => (bool) $course->is_private,
             ],
             'sections' => $course->sections
                 ->map(fn (Section $section): array => [
@@ -100,7 +115,7 @@ class CurriculumController extends Controller
                 'value' => $status->value,
                 'label' => $status->label(),
             ], LessonStatus::cases()),
-        ]);
+        ];
     }
 
     public function storeSection(StoreSectionRequest $request, Course $course): RedirectResponse

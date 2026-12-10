@@ -6,6 +6,11 @@ import { cn } from '@/lib/utils';
 interface MarkdownProps {
     source: string;
     className?: string;
+    /**
+     * `lesson` renders authored course content at reading size with
+     * textbook hierarchy; the default `tutor` size is for chat answers.
+     */
+    variant?: 'tutor' | 'lesson';
 }
 
 type CodeBlock = Extract<MarkdownBlock, { type: 'code' }>;
@@ -277,26 +282,46 @@ function mergeDemo(group: CodeBlock[]): CodeBlock | null {
 }
 
 /** Renders an AI answer as Markdown: headings, lists, quotes and code blocks. */
-export default function Markdown({ source, className }: MarkdownProps) {
+export default function Markdown({ source, className, variant = 'tutor' }: MarkdownProps) {
     const blocks = combineCodeBlocks(parseAnswer(source));
+    const lesson = variant === 'lesson';
 
     return (
-        <div className={cn('flex flex-col gap-3', className)}>
+        <div className={cn('flex flex-col', lesson ? 'gap-5' : 'gap-3', className)}>
             {blocks.map((block, index) => (
-                <Block key={index} block={block} />
+                <Block key={index} block={block} lesson={lesson} />
             ))}
         </div>
     );
 }
 
-function Block({ block }: { block: MarkdownBlock }) {
+function Block({ block, lesson = false }: { block: MarkdownBlock; lesson?: boolean }) {
     switch (block.type) {
         case 'heading': {
+            if (lesson) {
+                const sizes = {
+                    1: 'text-[26px] font-bold tracking-[-0.02em] border-b border-line pb-3',
+                    2: 'text-[20px] font-semibold tracking-[-0.01em]',
+                    3: 'text-[17px] font-semibold',
+                    4: 'text-[15.5px] font-semibold',
+                    5: 'text-[15px] font-semibold',
+                    6: 'text-[14px] font-semibold text-ink-muted',
+                } as const;
+
+                return (
+                    <p className={cn('mt-4 leading-snug text-ink first:mt-0', sizes[block.level])}>
+                        {inline(block.text, true)}
+                    </p>
+                );
+            }
+
             const sizes = {
                 1: 'text-[16px]',
                 2: 'text-[15px]',
                 3: 'text-[14px]',
                 4: 'text-[13.5px]',
+                5: 'text-[13.5px]',
+                6: 'text-[13.5px]',
             } as const;
 
             return (
@@ -308,23 +333,87 @@ function Block({ block }: { block: MarkdownBlock }) {
 
         case 'list': {
             const items = block.items.map((item, index) => (
-                <li key={index} className="text-[13.5px] leading-relaxed text-ink">
-                    {inline(item)}
+                <li
+                    key={index}
+                    className={lesson ? 'text-[16px] leading-[1.7] text-ink' : 'text-[13.5px] leading-relaxed text-ink'}
+                >
+                    {inline(item, lesson)}
                 </li>
             ));
 
             return block.ordered ? (
-                <ol className="ml-4 flex list-decimal flex-col gap-1.5">{items}</ol>
+                <ol className={cn('ml-5 flex list-decimal flex-col marker:font-semibold marker:text-brand', lesson ? 'gap-2.5' : 'gap-1.5')}>
+                    {items}
+                </ol>
             ) : (
-                <ul className="ml-4 flex list-disc flex-col gap-1.5">{items}</ul>
+                <ul className={cn('ml-5 flex list-disc flex-col marker:text-brand', lesson ? 'gap-2.5' : 'gap-1.5')}>
+                    {items}
+                </ul>
             );
         }
 
-        case 'code':
-            return <CodeSandbox language={block.language} code={block.code} />;
+        case 'table':
+            return (
+                <div className="overflow-x-auto rounded-xl border border-line">
+                    <table className="w-full border-collapse text-left">
+                        <thead>
+                            <tr className="bg-surface-sunken/70">
+                                {block.header.map((cell, cellIndex) => (
+                                    <th
+                                        key={cellIndex}
+                                        className={cn(
+                                            'border-b border-line px-3.5 py-2.5 font-semibold text-ink',
+                                            lesson ? 'text-[13.5px]' : 'text-[12.5px]',
+                                        )}
+                                    >
+                                        {inline(cell, lesson)}
+                                    </th>
+                                ))}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {block.rows.map((row, rowIndex) => (
+                                <tr key={rowIndex} className={cn(rowIndex % 2 === 1 && 'bg-surface-sunken/40')}>
+                                    {row.map((cell, cellIndex) => (
+                                        <td
+                                            key={cellIndex}
+                                            className={cn(
+                                                'border-b border-line/60 px-3.5 py-2.5 align-top text-ink',
+                                                lesson ? 'text-[15px] leading-relaxed' : 'text-[13px]',
+                                            )}
+                                        >
+                                            {inline(cell, lesson)}
+                                        </td>
+                                    ))}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            );
+
+        case 'code': {
+            const runnable = ['html', 'htm', 'css', 'js', 'javascript'].includes(
+                block.language.toLowerCase(),
+            );
+
+            if (!lesson || runnable) {
+                return <CodeSandbox language={block.language} code={block.code} />;
+            }
+
+            return (
+                <pre className="overflow-x-auto rounded-xl border border-line bg-surface-sunken/60 p-4 font-mono text-[13.5px] leading-relaxed text-ink">
+                    <code>{block.code}</code>
+                </pre>
+            );
+        }
 
         case 'quote':
-            return (
+            return lesson ? (
+                <blockquote className="rounded-r-xl border-l-4 border-brand bg-brand-soft/50 px-4 py-3 text-[15.5px] leading-relaxed text-ink">
+                    {inline(block.text, true)}
+                </blockquote>
+            ) : (
                 <blockquote className="border-l-2 border-brand/50 pl-3 text-[13.5px] italic leading-relaxed text-ink-muted">
                     {inline(block.text)}
                 </blockquote>
@@ -335,13 +424,15 @@ function Block({ block }: { block: MarkdownBlock }) {
 
         default:
             return (
-                <p className="text-[13.5px] leading-relaxed text-ink">{inline(block.text)}</p>
+                <p className={lesson ? 'text-[16px] leading-[1.75] text-ink' : 'text-[13.5px] leading-relaxed text-ink'}>
+                    {inline(block.text, lesson)}
+                </p>
             );
     }
 }
 
 /** Render the inline pieces of one line. */
-function inline(text: string): ReactNode {
+function inline(text: string, lesson = false): ReactNode {
     return parseInline(text).map((token: InlineToken, index: number) => {
         switch (token.type) {
             case 'strong':
@@ -378,7 +469,17 @@ function inline(text: string): ReactNode {
                 );
 
             case 'image':
-                return (
+                return lesson ? (
+                    <img
+                        key={index}
+                        src={token.src}
+                        alt={token.value}
+                        loading="lazy"
+                        decoding="async"
+                        style={token.width === undefined ? undefined : { width: token.width }}
+                        className="mx-auto my-2 max-h-[420px] w-auto max-w-full rounded-xl border border-line bg-surface-sunken/40 object-contain"
+                    />
+                ) : (
                     <img
                         key={index}
                         src={token.src}

@@ -1,17 +1,13 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowRight,
-    BookOpen,
     FilePdf,
-    Files,
-    Stack,
 } from '@phosphor-icons/react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import SearchInput from '@/components/ui/SearchInput';
-import Stat from '@/components/ui/Stat';
 import { routes } from '@/lib/routes';
 import { pluralize } from '@/lib/utils';
 
@@ -72,13 +68,6 @@ export default function StudentMaterials({ filters, stats, documents }: Material
                     between calls.
                 </p>
             </header>
-
-            <section aria-label="Materials at a glance" className="kpi-row grid-cols-2 xl:grid-cols-4">
-                <Stat label="Files" value={stats.documents} hint="shared with your classes" icon={Files} />
-                <Stat label="Classes" value={stats.classes} hint="with at least one file" icon={BookOpen} />
-                <Stat label="Pages" value={stats.pages} hint="across all documents" icon={Stack} />
-                <Stat label="Total size" value={stats.size} hint="stored for the class" icon={FilePdf} />
-            </section>
 
             <form onSubmit={submit} className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
                 <SearchInput

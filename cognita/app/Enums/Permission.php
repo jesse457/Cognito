@@ -21,6 +21,13 @@ enum Permission: string
     case ConfirmPayments = 'confirm-payments';
     case Learn = 'learn';
     case AskQuestions = 'ask-questions';
+    case UseAssistant = 'use-assistant';
+
+    /** @return list<string> Values stored as Spatie permission names. */
+    public static function values(): array
+    {
+        return array_map(static fn (self $permission): string => $permission->value, self::cases());
+    }
 
     public function label(): string
     {
@@ -35,6 +42,7 @@ enum Permission: string
             self::ConfirmPayments => 'Confirm course payments',
             self::Learn => 'Learn in enrolled courses',
             self::AskQuestions => 'Ask and answer questions',
+            self::UseAssistant => 'Use the role assistant',
         };
     }
 }

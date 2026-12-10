@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LogAction;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Spatie\Permission\Middleware\RoleMiddleware;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -21,7 +21,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(LogAction::class);
 
         $middleware->alias([
-            'role' => EnsureUserHasRole::class,
+            // Spatie role gate: `role:admin` or `role:student|instructor`.
+            'role' => RoleMiddleware::class,
         ]);
 
         // Inertia shares the signed-in actor and one-shot flash messages with

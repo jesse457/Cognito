@@ -286,6 +286,10 @@ class BoardSessions
             return $this->openUnlocked($classroom, $host);
         }
 
+        if (! $session->status->canTransitionTo(LiveSessionStatus::Live)) {
+            return $this->openUnlocked($classroom, $host);
+        }
+
         $session->forceFill([
             'status' => LiveSessionStatus::Live,
             'opened_by' => $host?->getKey() ?? $session->opened_by,

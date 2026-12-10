@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Student\AssignmentController;
+use App\Http\Controllers\Student\AssistantController;
 use App\Http\Controllers\Student\AttendanceController;
 use App\Http\Controllers\Student\ClassroomController;
 use App\Http\Controllers\Student\CourseController;
@@ -80,3 +81,7 @@ Route::get('classes/{classroom}', [ClassroomController::class, 'show'])
 
 Route::get('attendance', [AttendanceController::class, 'index'])->name('attendance.index');
 Route::get('materials', [MaterialController::class, 'index'])->name('materials.index');
+
+// Workspace assistant across enrolled courses (the lesson tutor stays per-lesson).
+Route::get('assistant', [AssistantController::class, 'index'])->name('assistant.index');
+Route::post('assistant/chat', [AssistantController::class, 'store'])->middleware('throttle:20,1')->name('assistant.chat');

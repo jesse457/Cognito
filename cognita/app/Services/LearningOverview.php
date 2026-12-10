@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\CourseStatus;
+use App\Enums\LessonStatus;
 use App\Enums\LiveSessionStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Assignment;
@@ -28,7 +29,7 @@ class LearningOverview
             ->whereHas('course', fn ($query) => $query->where('status', CourseStatus::Published))
             ->with([
                 'course.instructor:id,name',
-                'course.sections.lessons' => fn ($query) => $query->where('status', 'published'),
+                'course.sections.lessons' => fn ($query) => $query->where('status', LessonStatus::Published),
             ])
             ->orderByDesc('enrolled_at')
             ->orderByDesc('id')

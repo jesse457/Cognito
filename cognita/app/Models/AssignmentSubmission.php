@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\AssignmentSubmissionStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -30,6 +31,7 @@ class AssignmentSubmission extends Model
     protected function casts(): array
     {
         return [
+            'status' => AssignmentSubmissionStatus::class,
             'size' => 'integer',
             'grade' => 'integer',
             'submitted_at' => 'datetime',
@@ -57,6 +59,6 @@ class AssignmentSubmission extends Model
 
     public function isGraded(): bool
     {
-        return $this->status === 'graded';
+        return $this->status->isGraded();
     }
 }

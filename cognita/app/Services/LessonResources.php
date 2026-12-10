@@ -9,6 +9,7 @@ use App\Models\Lesson;
 use App\Support\LessonText;
 use App\Support\MediaDisk;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Throwable;
 use ZipArchive;
@@ -131,7 +132,7 @@ class LessonResources
             return [$right['score'], $left['index']] <=> [$left['score'], $right['index']];
         });
 
-        $limit = max(1, (int) config('study.tutor.context_passages', 3));
+        $limit = max(1, (int) config('services.study.tutor.context_passages', 3));
 
         return array_values(array_map(
             static fn (array $row): array => $row['passage'],
@@ -213,9 +214,24 @@ class LessonResources
         return $chunks;
     }
 
+    /**
+     * Extracted text for one attached file, cached by identity.
+     *
+     * Parsing PDFs/DOCX/PPTX on every tutor question is the expensive part
+     * of retrieval, and the same file is re-read for every student asking
+     * about the same lesson — so the extracted text is cached under a key
+     * that changes whenever the file is replaced (path + size + mtime).
+     */
     private function materialText(CourseMaterial $material): string
     {
-        $maximum = max(100_000, (int) config('study.tutor.resource_bytes', 2_000_000));
+        $key = 'lesson-resource:'.sha1($material->path.'|'.$material->size.'|'.($material->updated_at?->timestamp ?? 0));
+
+        return Cache::remember($key, now()->addHour(), fn (): string => $this->extractMaterialText($material));
+    }
+
+    private function extractMaterialText(CourseMaterial $material): string
+    {
+        $maximum = max(100_000, (int) config('services.study.tutor.resource_bytes', 2_000_000));
 
         if ((int) $material->size > $maximum) {
             return '';

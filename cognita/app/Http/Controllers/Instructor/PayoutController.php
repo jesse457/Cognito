@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Instructor;
 
+use App\Enums\PayoutStatus;
 use App\Enums\TransactionStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PaymentTransactionResource;
@@ -129,7 +130,7 @@ class PayoutController extends Controller
             'instructor_id' => $instructor->getKey(),
             'amount_cents' => $amountCents,
             'currency' => $currency,
-            'status' => Payout::STATUS_PAID,
+            'status' => PayoutStatus::Paid,
             'reference' => $reference,
             'paid_at' => now(),
         ]);

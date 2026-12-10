@@ -1,0 +1,51 @@
+# Cognita LiveKit server (production)
+#
+# Follows https://docs.livekit.io/transport/self-hosting/deployment/ :
+# TLS is terminated at the reverse proxy in front of the app (wss://), so
+# this server only speaks plain signalling on 7880 inside the Docker
+# network. Browsers are told the public address through LIVEKIT_URL with
+# LIVEKIT_URL_MODE=fixed in cognita/.env — never the request-derived
+# "auto" mode the local .dev/livekit.sh flow relies on.
+#
+# Firewall: open 7880+7881 TCP, 7882 UDP (media) and 3478 UDP (TURN) to
+# the internet. Signalling 7880 should ideally only be reachable through
+# your HTTPS proxy (wss://livekit.example.com -> livekit:7880); the media
+# ports must stay direct — a proxy cannot carry WebRTC media.
+#
+# TURN/TLS: behind corporate firewalls that block UDP, give TURN its own
+# domain + certificate (mounted into this container) and uncomment:
+#
+#   tls_port: 5349
+#   domain: turn.example.com        # must match the certificate
+#   cert_file: /etc/livekit/turn.crt
+#   key_file: /etc/livekit/turn.key
+#
+# API keys come from LIVEKIT_KEYS (docker-compose.prod.yml), never from
+# this file. Redis is recommended for production and required the moment
+# a second LiveKit node joins; the bundled redis service satisfies both.
+
+port: 7880
+log_level: info
+
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  # Cloud hosts: discover the public IP via STUN instead of advertising a
+  # container address. If you pin LIVEKIT_NODE_IP instead, set this false.
+  use_external_ip: true
+
+redis:
+  address: redis:6379
+
+turn:
+  enabled: true
+  udp_port: 3478
+  domain: livekit.example.com
+  # tls_port: 5349
+  # cert_file: /etc/livekit/turn.crt
+  # key_file: /etc/livekit/turn.key
+
+room:
+  auto_create: true
+  empty_timeout: 300
+  departure_timeout: 20

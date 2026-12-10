@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Admin\AssistantController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\InventoryController;
-use App\Http\Controllers\Admin\ModerationController;
 use App\Http\Controllers\Admin\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -18,13 +18,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', DashboardController::class)->name('dashboard');
 
-Route::get('moderation', [ModerationController::class, 'index'])->name('moderation.index');
-Route::patch('moderation/{flag}', [ModerationController::class, 'update'])
-    ->whereNumber('flag')
-    ->name('moderation.update');
-Route::delete('moderation/{flag}', [ModerationController::class, 'destroy'])
-    ->whereNumber('flag')
-    ->name('moderation.destroy');
+// System informant: read-only answers from live platform aggregates.
+Route::get('assistant', [AssistantController::class, 'index'])->name('assistant.index');
+Route::post('assistant/chat', [AssistantController::class, 'store'])->middleware('throttle:20,1')->name('assistant.chat');
 
 Route::get('users', [UserController::class, 'index'])->name('users.index');
 Route::patch('users/{user}/role', [UserController::class, 'updateRole'])->whereNumber('user')->name('users.role');

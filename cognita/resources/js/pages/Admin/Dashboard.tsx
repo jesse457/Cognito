@@ -3,11 +3,7 @@ import {
     ArrowRight,
     Books,
     CalendarCheck,
-    ChatCircleDots,
-    ChatsCircle,
     ChalkboardTeacher,
-    Images,
-    ShieldCheck,
     Student,
     UserPlus,
     UsersThree,
@@ -31,24 +27,9 @@ interface AdminDashboardProps {
         admins: number;
         courses: number;
         classrooms: number;
-        posts: number;
-        answers: number;
-        groups: number;
-        photos: number;
         sessions: number;
         new_users: number;
-        hidden_posts: number;
     };
-    moderation: { pending: number; hidden: number; reviews_today: number };
-    recentFlags: Array<{
-        id: number;
-        kind: string;
-        risk: number;
-        decision: string;
-        title: string;
-        author: string;
-        created_at: string;
-    }>;
     recentUsers: Array<{
         id: number;
         name: string;
@@ -65,23 +46,20 @@ interface Shortcut {
     icon: Icon;
 }
 
-export default function AdminDashboard({ counts, moderation, recentFlags, recentUsers }: AdminDashboardProps) {
+export default function AdminDashboard({ counts, recentUsers }: AdminDashboardProps) {
     const user = usePage<SharedProps>().props.auth.user;
     const firstName = user?.name.split(' ')[0] ?? 'there';
 
     const shortcuts: Shortcut[] = [
-        { label: 'Moderation', detail: `${pluralize(moderation.pending, 'flag')} to review`, href: routes.admin.moderation.index, icon: ShieldCheck },
         { label: 'People', detail: 'Accounts and roles', href: routes.admin.users, icon: UsersThree },
         { label: 'Courses', detail: pluralize(counts.courses, 'course'), href: routes.admin.courses, icon: Books },
         { label: 'Classes', detail: pluralize(counts.classrooms, 'class'), href: routes.admin.classrooms, icon: ChalkboardTeacher },
         { label: 'Students', detail: pluralize(counts.students, 'student'), href: routes.admin.users, icon: Student },
     ];
 
-    const community = [
-        { label: 'Posts', value: counts.posts, icon: ChatsCircle, tone: 'brand' },
-        { label: 'Answers', value: counts.answers, icon: ChatCircleDots, tone: 'info' },
-        { label: 'Groups', value: counts.groups, icon: UsersThree, tone: 'violet' },
-        { label: 'Photos', value: counts.photos, icon: Images, tone: 'pink' },
+    const totals = [
+        { label: 'Courses', value: counts.courses, icon: Books, tone: 'brand' },
+        { label: 'Classes', value: counts.classrooms, icon: ChalkboardTeacher, tone: 'info' },
         { label: 'Classes held', value: counts.sessions, icon: CalendarCheck, tone: 'orange' },
         { label: 'New this week', value: counts.new_users, icon: UserPlus, tone: 'brand' },
     ] as const;
@@ -93,9 +71,7 @@ export default function AdminDashboard({ counts, moderation, recentFlags, recent
             <Head title="Overview" />
 
             <DashboardNotice>
-                {moderation.pending > 0
-                    ? `${pluralize(moderation.pending, 'flag')} waiting for review, ${firstName} — keep the community healthy.`
-                    : `All clear, ${firstName}. The moderation queue is empty and ${pluralize(counts.new_users, 'new account')} joined this week.`}
+                {`All clear, ${firstName}. ${pluralize(counts.new_users, 'new account')} joined this week.`}
             </DashboardNotice>
 
             <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Key metrics">
@@ -150,11 +126,11 @@ export default function AdminDashboard({ counts, moderation, recentFlags, recent
                         hint="All-time call sessions"
                     />
                     <RingStat
-                        icon={ChatsCircle}
+                        icon={UserPlus}
                         tone="brand"
-                        label="Posts"
-                        value={counts.posts}
-                        hint={`${pluralize(counts.answers, 'answer')} written`}
+                        label="New this week"
+                        value={counts.new_users}
+                        hint="Accounts created in the last 7 days"
                     />
                 </div>
             </section>
@@ -198,72 +174,22 @@ export default function AdminDashboard({ counts, moderation, recentFlags, recent
                         )}
                     </SectionCard>
 
-                    <SectionCard
-                        title="Needs review"
-                        subtitle={`${pluralize(moderation.pending, 'flag')} waiting · ${moderation.hidden} hidden · ${moderation.reviews_today} reviewed today`}
-                        action={
-                            <Link
-                                href={routes.admin.moderation.index}
-                                className="inline-flex items-center gap-1 text-[12.5px] font-medium text-brand transition-colors hover:text-brand-strong"
-                            >
-                                Open queue
-                                <ArrowRight size={13} weight="bold" aria-hidden="true" />
-                            </Link>
-                        }
-                        headerClassName="pb-3"
-                    >
-                        {recentFlags.length === 0 ? (
-                            <p className="border-t border-line px-5 py-4 text-[13px] text-ink-muted">
-                                Nothing to review. The community looks calm.
-                            </p>
-                        ) : (
-                            <ul className="divide-y divide-line border-t border-line">
-                                {recentFlags.map((flag) => (
-                                    <li key={flag.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
-                                        <span
-                                            className={cn(
-                                                'chip shrink-0',
-                                                flag.decision === 'hide' ? 'chip-danger' : 'chip-warn',
-                                            )}
-                                        >
-                                            Risk {flag.risk}
-                                        </span>
-                                        <div className="min-w-0 flex-1">
-                                            <p className="truncate text-[13px] font-medium text-ink">{flag.title}</p>
-                                            <p className="truncate text-[11.5px] text-ink-soft">
-                                                {flag.author} · {flag.created_at}
-                                            </p>
-                                        </div>
-                                        <span className="chip chip-neutral shrink-0">{flag.kind}</span>
-                                        <Link
-                                            href={routes.admin.moderation.index}
-                                            className="btn btn-outline-brand btn-sm shrink-0"
-                                        >
-                                            Review
-                                        </Link>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </SectionCard>
                 </div>
 
                 <aside className="flex flex-col gap-6" aria-label="Platform totals and shortcuts">
                     <SectionCard
-                        title="Community totals"
+                        title="Platform totals"
                         subtitle="All time unless stated otherwise."
                         headerClassName="pb-3"
                     >
                         <ul className="grid grid-cols-2 gap-x-3 gap-y-4 border-t border-line px-5 py-4">
-                            {community.map(({ label, value, icon: Icon, tone }) => (
+                            {totals.map(({ label, value, icon: Icon, tone }) => (
                                 <li key={label} className="flex items-center gap-2.5">
                                     <span
                                         className={cn(
                                             'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
                                             tone === 'brand' && 'bg-brand-soft text-brand',
                                             tone === 'info' && 'bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400',
-                                            tone === 'violet' && 'bg-violet-50 text-violet-500 dark:bg-violet-500/10 dark:text-violet-400',
-                                            tone === 'pink' && 'bg-pink-50 text-pink-500 dark:bg-pink-500/10 dark:text-pink-400',
                                             tone === 'orange' && 'bg-orange-50 text-orange-500 dark:bg-orange-500/10 dark:text-orange-400',
                                         )}
                                     >

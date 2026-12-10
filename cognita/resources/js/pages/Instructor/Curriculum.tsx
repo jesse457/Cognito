@@ -43,8 +43,7 @@ interface CurriculumProps {
         description: string | null;
         status: string;
         status_label: string;
-        is_paid: boolean;
-        price_label: string | null;
+        is_private: boolean;
     };
     sections: SectionRow[];
     materials: MaterialRow[];
@@ -143,8 +142,8 @@ export default function InstructorCurriculum({
                 <Stat label="Files" value={materials.length} hint="Attached to lessons" />
                 <Stat
                     label="Live rooms"
-                    value={course.is_paid ? 'Paid' : 'Included'}
-                    hint={course.is_paid ? course.price_label ?? 'Payment required' : 'Free with the class key'}
+                    value={course.is_private ? 'Private' : 'Listed'}
+                    hint={course.is_private ? 'Only invited classes can open it' : 'Visible in the student catalogue'}
                 />
             </div>
 

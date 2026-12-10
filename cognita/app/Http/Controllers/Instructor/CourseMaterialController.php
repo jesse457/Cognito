@@ -10,6 +10,7 @@ use App\Models\Course;
 use App\Models\CourseMaterial;
 use App\Models\Lesson;
 use App\Services\CourseMaterialStore;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -42,6 +43,33 @@ class CourseMaterialController extends Controller
         }
 
         return back()->with('success', $material->title.' is now attached to '.$lesson->title.'.');
+    }
+
+    /**
+     * Image upload for the lesson editor's insert-image action.
+     *
+     * Returns the served URL so the editor can embed it as Markdown
+     * (`![alt](url)`); the file is stored exactly like other materials.
+     */
+    public function storeEditorImage(Request $request, Course $course, Lesson $lesson): JsonResponse
+    {
+        $this->authorize('manageCurriculum', $course);
+        abort_unless($lesson->section?->course_id === $course->getKey(), 404);
+
+        $data = $request->validate([
+            'document' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:10240'],
+        ]);
+
+        $material = $this->materials->store($data['document'], $lesson, $request->user());
+
+        abort_if($material === null, 422, 'The image could not be stored. Try again.');
+
+        return response()->json([
+            'data' => [
+                'url' => route('course-materials.show', ['material' => $material->getKey()]),
+                'title' => $material->title,
+            ],
+        ]);
     }
 
     public function destroy(Request $request, Course $course, CourseMaterial $material): RedirectResponse

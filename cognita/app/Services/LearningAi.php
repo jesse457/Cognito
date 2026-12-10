@@ -15,7 +15,7 @@ class LearningAi
 {
     public function enabled(): bool
     {
-        if (! (bool) config('study.enabled', true)) {
+        if (! (bool) config('services.study.enabled', true)) {
             return false;
         }
 
@@ -38,7 +38,7 @@ class LearningAi
     /** The named provider, or the SDK's default text provider. */
     public function provider(): ?string
     {
-        $provider = config('study.provider');
+        $provider = config('services.study.provider');
 
         if (is_string($provider) && trim($provider) !== '') {
             return trim($provider);
@@ -52,13 +52,13 @@ class LearningAi
     /** The named model; null lets the provider pick its default. */
     public function model(): ?string
     {
-        $model = config('study.model');
+        $model = config('services.study.model');
 
         return is_string($model) && trim($model) !== '' ? trim($model) : null;
     }
 
     public function timeout(): int
     {
-        return max(5, (int) config('study.timeout', 30));
+        return max(5, (int) config('services.study.timeout', 30));
     }
 }

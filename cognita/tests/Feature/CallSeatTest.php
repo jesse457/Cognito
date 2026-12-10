@@ -21,7 +21,7 @@ class CallSeatTest extends TestCase
     {
         parent::setUp();
 
-        config(['calls.enforce_seats' => true]);
+        config(['services.calls.enforce_seats' => true]);
     }
 
     private function seats(): CallSeats

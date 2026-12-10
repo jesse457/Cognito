@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { Books, ChatsCircle, HouseLine, SignOut, UserCircle } from '@phosphor-icons/react';
+import { Books, HouseLine, SignOut, UserCircle } from '@phosphor-icons/react';
 import Avatar from '@/components/ui/Avatar';
 import RoleChip from '@/components/ui/RoleChip';
 import Stat from '@/components/ui/Stat';
@@ -21,7 +21,6 @@ interface ProfileProps {
         courses_teaching: number;
         courses_studying: number;
         classes: number;
-        posts: number;
     };
 }
 
@@ -40,12 +39,6 @@ export default function Profile({ user, totals }: ProfileProps) {
         ...(user.role === 'admin'
             ? []
             : [
-                {
-                    label: 'Community',
-                    body: 'Posts, groups and the course library.',
-                    href: routes.questions.index,
-                    icon: ChatsCircle,
-                },
                 {
                     label: 'Courses',
                     body: 'Browse free and paid courses.',
@@ -75,11 +68,10 @@ export default function Profile({ user, totals }: ProfileProps) {
                 </div>
             </section>
 
-            <section className="kpi-row grid-cols-2 xl:grid-cols-4" aria-label="Your totals">
+            <section className="kpi-row grid-cols-2 xl:grid-cols-3" aria-label="Your totals">
                 <Stat label="Courses teaching" value={totals.courses_teaching} icon={UserCircle} />
                 <Stat label="Courses studying" value={totals.courses_studying} icon={Books} />
                 <Stat label="Classes" value={totals.classes} icon={HouseLine} />
-                <Stat label="Community posts" value={totals.posts} icon={ChatsCircle} />
             </section>
 
             <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Quick links">

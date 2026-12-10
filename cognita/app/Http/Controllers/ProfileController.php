@@ -7,7 +7,6 @@ namespace App\Http\Controllers;
 use App\Models\Classroom;
 use App\Models\Course;
 use App\Models\Enrollment;
-use App\Models\Question;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -39,7 +38,6 @@ class ProfileController extends Controller
                 'classes' => $user->isInstructor()
                     ? Classroom::query()->where('instructor_id', $user->getKey())->count()
                     : Classroom::query()->whereHas('memberships', fn ($query) => $query->where('student_id', $user->getKey()))->count(),
-                'posts' => Question::query()->where('user_id', $user->getKey())->count(),
             ],
         ]);
     }

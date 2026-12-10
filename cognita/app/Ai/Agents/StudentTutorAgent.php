@@ -38,7 +38,7 @@ class StudentTutorAgent implements Agent, HasProviderOptions, HasTools
     public function providerOptions(Lab|string $provider): array
     {
         $name = $provider instanceof Lab ? $provider->value : $provider;
-        $options = config("study.provider_options.{$name}", []);
+        $options = config("services.study.provider_options.{$name}", []);
 
         return is_array($options) ? $options : [];
     }

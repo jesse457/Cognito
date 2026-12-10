@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Instructor;
 
+use App\Enums\AssignmentSubmissionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Assignment;
 use App\Models\AssignmentSubmission;
@@ -40,7 +41,7 @@ class AssignmentController extends Controller
             ->with(['classroom:id,name', 'course:id,title'])
             ->withCount([
                 'submissions',
-                'submissions as graded_count' => fn ($query) => $query->where('status', 'graded'),
+                'submissions as graded_count' => fn ($query) => $query->where('status', AssignmentSubmissionStatus::Graded),
             ])
             ->orderByDesc('id')
             ->get()
@@ -77,6 +78,21 @@ class AssignmentController extends Controller
             'assignments' => $rows,
             'classrooms' => $classrooms,
             'courses' => $courses,
+        ]);
+    }
+
+    /** The dedicated create page for work set for one class. */
+    public function create(Classroom $classroom): Response
+    {
+        $this->authorize('create', [Assignment::class, $classroom]);
+
+        return Inertia::render('Instructor/AssignmentCreate', [
+            'classroom' => [
+                'id' => (int) $classroom->getKey(),
+                'name' => $classroom->name,
+                'course_id' => $classroom->course_id === null ? null : (int) $classroom->course_id,
+                'course' => $classroom->course?->title,
+            ],
         ]);
     }
 
@@ -169,7 +185,7 @@ class AssignmentController extends Controller
                             'assignment' => $assignment->getKey(),
                             'submission' => $submission->getKey(),
                         ]),
-                    'status' => $submission->status,
+                    'status' => $submission->status->value,
                     'grade' => $submission->grade,
                     'feedback' => $submission->feedback,
                     'submitted_at' => $submission->submitted_at?->toIso8601String(),

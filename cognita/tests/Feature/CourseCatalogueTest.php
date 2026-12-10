@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Enums\CourseStatus;
 use App\Enums\LessonStatus;
 use App\Enums\LessonType;
+use App\Models\Classroom;
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Lesson;
@@ -174,6 +175,106 @@ class CourseCatalogueTest extends TestCase
         $this->actingAs($student)
             ->get(route('student.courses.show', ['course' => $course]))
             ->assertForbidden();
+    }
+
+    public function test_a_private_course_is_hidden_from_the_catalogue_but_opens_by_link(): void
+    {
+        [$course] = $this->publishedCourse();
+        $course->update(['is_private' => true]);
+        $student = User::factory()->student()->create();
+
+        $this->actingAs($student)
+            ->get(route('student.courses.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('explore', [])
+                ->where('mine', [])
+            );
+
+        $this->actingAs($student)
+            ->get(route('student.courses.show', ['course' => $course]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('course.id', $course->getKey())
+                ->where('course.is_private', true)
+                ->where('enrolled', false)
+            );
+
+        $this->actingAs($student)
+            ->post(route('student.courses.enroll', ['course' => $course]))
+            ->assertRedirect(route('student.courses.show', ['course' => $course]));
+
+        $this->actingAs($student)
+            ->get(route('student.courses.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('mine', fn ($rows): bool => count($rows) === 1
+                    && $rows[0]['id'] === $course->getKey()
+                )
+                ->where('explore', [])
+            );
+    }
+
+    public function test_an_instructor_can_make_a_course_private_and_unlisted(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+
+        $this->actingAs($instructor)
+            ->post(route('instructor.courses.store'), [
+                'title' => 'Private physics',
+                'status' => CourseStatus::Published->value,
+                'is_private' => true,
+            ])
+            ->assertRedirect();
+
+        $course = Course::query()->firstOrFail();
+
+        $this->assertTrue($course->is_private);
+        $this->assertSame(CourseStatus::Published, $course->status);
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.courses.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Instructor/Courses')
+                ->where('courses.0.is_private', true)
+            );
+
+        $this->actingAs($instructor)
+            ->patch(route('instructor.courses.update', ['course' => $course]), [
+                'title' => $course->title,
+                'status' => CourseStatus::Published->value,
+                'is_private' => false,
+            ])
+            ->assertRedirect();
+
+        $this->assertFalse($course->fresh()->is_private);
+    }
+
+    public function test_joining_a_class_with_a_key_enrols_a_student_in_its_private_course(): void
+    {
+        $course = Course::factory()->create(['is_private' => true]);
+        $classroom = Classroom::factory()->forCourse($course)->create();
+        $student = User::factory()->student()->create();
+
+        $this->actingAs($student)
+            ->post(route('join.store'), ['key' => $classroom->join_code])
+            ->assertRedirect(route('call.show', ['classroom' => $classroom->getKey()]));
+
+        $this->assertDatabaseHas('enrollments', [
+            'course_id' => $course->getKey(),
+            'student_id' => $student->getKey(),
+        ]);
+
+        $this->actingAs($student)
+            ->get(route('student.courses.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('mine', fn ($rows): bool => count($rows) === 1
+                    && $rows[0]['id'] === $course->getKey()
+                )
+                ->where('explore', [])
+            );
     }
 
     public function test_the_catalogue_seeder_mixes_free_paid_and_lessons(): void

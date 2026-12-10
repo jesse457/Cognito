@@ -1,9 +1,13 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Bank, CheckCircle, LockKey, Receipt, Wallet } from '@phosphor-icons/react';
+import {
+    Bank,
+    CheckCircle,
+    LockKey,
+    Wallet,
+} from '@phosphor-icons/react';
 import type { FormEvent } from 'react';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
-import Stat from '@/components/ui/Stat';
 import { routes } from '@/lib/routes';
 import { pluralize } from '@/lib/utils';
 import type { PaymentTransactionRow, PayoutRow } from '@/types';
@@ -144,32 +148,6 @@ export default function InstructorPayouts({ stripe, totals, transactions, payout
                     ) : null}
                 </section>
             ) : null}
-
-            <section className="kpi-row grid-cols-2 xl:grid-cols-4" aria-label="Earnings">
-                <Stat
-                    label="Collected by card"
-                    value={money(totals.gross_cents, currency)}
-                    hint={pluralize(transactions.length, 'payment') + ' shown below'}
-                    icon={Receipt}
-                />
-                <Stat
-                    label="Platform fee"
-                    value={money(totals.fees_cents, currency)}
-                    hint="Kept by Cognita"
-                />
-                <Stat
-                    label="Your earnings"
-                    value={money(totals.net_cents, currency)}
-                    hint="Total from paid classes"
-                />
-                <Stat
-                    label="Available to withdraw"
-                    value={money(totals.available_cents, currency)}
-                    hint="Not yet sent to you"
-                    icon={Wallet}
-                    tone={totals.available_cents > 0 ? 'live' : 'neutral'}
-                />
-            </section>
 
             <section className="card" aria-labelledby="withdraw-heading">
                 <div className="card-head">

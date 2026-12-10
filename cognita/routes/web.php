@@ -27,7 +27,6 @@ use Illuminate\Support\Facades\Route;
 |   /admin/*       administrators manage accounts and review content
 |   /instructor/*  instructors run courses, classes and payouts
 |   /student/*     students study courses and join classes with a key
-|   /community/    feed, course library and learner-made groups
 |
 | The live call and its shared board are open to the instructor and to the
 | students of a class, so they live here rather than inside one surface.
@@ -215,13 +214,3 @@ Route::middleware(['auth', 'role:admin'])
     ->prefix('admin')
     ->name('admin.')
     ->group(base_path('routes/admin.php'));
-
-// The community platform: feed, posts, groups and the course library. Both
-// students and instructors take part; administrators stay in their console.
-Route::middleware(['auth', 'role:student,instructor'])
-    ->group(base_path('routes/questions.php'));
-
-Route::middleware(['auth', 'role:student,instructor'])
-    ->prefix('community')
-    ->name('community.')
-    ->group(base_path('routes/community.php'));

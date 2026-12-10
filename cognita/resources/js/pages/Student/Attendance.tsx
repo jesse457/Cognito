@@ -1,15 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowRight,
-    CalendarCheck,
-    Clock,
     Fire,
-    Microphone,
     TrendUp,
 } from '@phosphor-icons/react';
 import EmptyState from '@/components/ui/EmptyState';
 import Select from '@/components/ui/Select';
-import Stat from '@/components/ui/Stat';
 import LiveChip from '@/components/ui/LiveChip';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
@@ -87,19 +83,6 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
                     />
                 </label>
             </header>
-
-            <section aria-label="Attendance at a glance" className="kpi-row grid-cols-2 xl:grid-cols-4">
-                <Stat label="Sessions" value={summary.sessions} hint={`in the last ${filters.days} days`} icon={Microphone} />
-                <Stat label="Time in class" value={summary.time_in_class} hint="sum of call time" icon={Clock} />
-                <Stat label="Days attended" value={summary.days} hint="distinct days with a call" icon={CalendarCheck} />
-                <Stat
-                    label="Current streak"
-                    value={pluralize(summary.streak, 'day')}
-                    hint={summary.streak === 0 ? 'Join a class to start one' : 'keep it going'}
-                    tone={summary.streak > 0 ? 'live' : 'neutral'}
-                    icon={Fire}
-                />
-            </section>
 
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
                 <section className="card" aria-labelledby="history-heading">

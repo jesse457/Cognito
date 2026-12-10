@@ -182,6 +182,7 @@ export default function StudentCourses({
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-ink-muted">
                                         <span>{course.instructor ?? 'Instructor'}</span>
                                         <span>{pluralize(course.sections_count, 'section')}</span>
+                                        {course.is_private ? <span>Private</span> : null}
                                         {course.price_label ? <span>{course.price_label}</span> : null}
                                     </div>
 

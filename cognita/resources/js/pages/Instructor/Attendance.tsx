@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, CalendarBlank, DownloadSimple, FilePdf, Microphone, Users } from '@phosphor-icons/react';
 import EmptyState from '@/components/ui/EmptyState';
+import DateTimePicker from '@/components/ui/DateTimePicker';
 import KeyChip from '@/components/ui/KeyChip';
 import { Field, TextInput } from '@/components/ui/Field';
 import { routes } from '@/lib/routes';
@@ -118,12 +119,11 @@ export default function InstructorAttendance({ classroom, report, today }: Atten
                     <div className="mt-3">
                         <Field label="Attendance date">
                             {(id) => (
-                                <TextInput
+                                <DateTimePicker
                                     id={id}
-                                    type="date"
-                                    max={today}
                                     value={report.date}
-                                    onChange={(event) => showDate(event.target.value)}
+                                    onChange={(value) => showDate(value)}
+                                    ariaLabel="Attendance date"
                                 />
                             )}
                         </Field>

@@ -25,6 +25,26 @@ enum CourseStatus: string
         return $this === self::Published;
     }
 
+    /**
+     * The only legal moves: draft → published → archived, with an archived
+     * course allowed back to draft to be reworked before republishing.
+     *
+     * @return list<self>
+     */
+    public function transitions(): array
+    {
+        return match ($this) {
+            self::Draft => [self::Published, self::Archived],
+            self::Published => [self::Archived, self::Draft],
+            self::Archived => [self::Draft],
+        };
+    }
+
+    public function canTransitionTo(self $target): bool
+    {
+        return in_array($target, $this->transitions(), true);
+    }
+
     /** Values accepted by course forms. */
     public static function values(): array
     {

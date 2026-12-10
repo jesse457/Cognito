@@ -34,12 +34,8 @@ interface AccountOverview {
     role_label: string;
     status_label: string;
     member_since: string;
-    posts: number;
-    answers: number;
-    groups: number;
     lessons_completed: number;
     sessions_all_time: number;
-    total_posts_platform: number;
     total_members_platform: number;
 }
 

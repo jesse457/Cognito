@@ -31,6 +31,7 @@ class Course extends Model
         'title',
         'description',
         'status',
+        'is_private',
         'instructor_id',
         'is_paid',
         'price_cents',
@@ -47,6 +48,7 @@ class Course extends Model
         return [
             'status' => CourseStatus::class,
             'currency' => Currency::class,
+            'is_private' => 'boolean',
             'is_paid' => 'boolean',
             'price_cents' => 'integer',
         ];

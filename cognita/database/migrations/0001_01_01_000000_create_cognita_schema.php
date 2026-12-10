@@ -6,7 +6,6 @@ use App\Enums\UserRole;
 use App\Support\MediaDisk;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -42,29 +41,16 @@ return new class extends Migration
         $this->attendanceRecords();
         $this->payments();
         $this->payouts();
-        $this->groups();
-        $this->questions();
         $this->polls();
         $this->callSeats();
-        $this->moderation_flags();
-        $this->postMedia();
-        $this->postEmbeddings();
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('post_embeddings');
-        Schema::dropIfExists('post_media');
         Schema::dropIfExists('call_seats');
         Schema::dropIfExists('poll_responses');
         Schema::dropIfExists('poll_options');
         Schema::dropIfExists('polls');
-        Schema::dropIfExists('answer_votes');
-        Schema::dropIfExists('question_votes');
-        Schema::dropIfExists('answers');
-        Schema::dropIfExists('questions');
-        Schema::dropIfExists('group_members');
-        Schema::dropIfExists('groups');
         Schema::dropIfExists('payouts');
         Schema::dropIfExists('payment_transactions');
         Schema::dropIfExists('attendance_records');
@@ -86,7 +72,6 @@ return new class extends Migration
         Schema::dropIfExists('lessons');
         Schema::dropIfExists('sections');
         Schema::dropIfExists('courses');
-        Schema::dropIfExists('moderation_flags');
         Schema::dropIfExists('sessions');
         Schema::dropIfExists('users');
     }
@@ -128,6 +113,7 @@ return new class extends Migration
             $table->string('title');
             $table->text('description')->nullable();
             $table->string('status', 16)->default('published')->index();
+            $table->boolean('is_private')->default(false)->index();
             $table->boolean('is_paid')->default(false)->index();
             $table->unsignedInteger('price_cents')->default(0);
             $table->string('currency', 3)->default('USD');
@@ -541,81 +527,6 @@ return new class extends Migration
         });
     }
 
-    /** Learner-made groups: the only place questions belong now. */
-    private function groups(): void
-    {
-        Schema::create('groups', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('creator_id')->constrained('users')->cascadeOnDelete();
-            $table->string('name', 120);
-            $table->text('description')->nullable();
-            $table->timestamps();
-
-            $table->index(['name', 'created_at']);
-        });
-
-        Schema::create('group_members', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('group_id')->constrained('groups')->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
-            $table->timestamp('joined_at')->nullable();
-            $table->timestamps();
-
-            $table->unique(['group_id', 'user_id']);
-        });
-    }
-
-    /** Community posts: a group question, or a general post for everyone. */
-    private function questions(): void
-    {
-        Schema::create('questions', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('group_id')->nullable()->constrained('groups')->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
-            $table->string('title', 160);
-            $table->text('body');
-            $table->json('tags')->nullable();
-            $table->timestamp('hidden_at')->nullable();
-            $table->timestamps();
-
-            $table->index(['group_id', 'created_at']);
-            $table->index(['user_id', 'created_at']);
-        });
-
-        Schema::create('answers', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('question_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
-            $table->text('body');
-            $table->timestamp('hidden_at')->nullable();
-            $table->boolean('is_accepted')->default(false);
-            $table->timestamps();
-
-            $table->index(['question_id', 'is_accepted']);
-        });
-
-        Schema::create('question_votes', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('question_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
-            $table->smallInteger('value');
-            $table->timestamps();
-
-            $table->unique(['question_id', 'user_id']);
-        });
-
-        Schema::create('answer_votes', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('answer_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
-            $table->smallInteger('value');
-            $table->timestamps();
-
-            $table->unique(['answer_id', 'user_id']);
-        });
-    }
-
-    /** Live polls opened in a room. */
     private function polls(): void
     {
         Schema::create('polls', function (Blueprint $table): void {
@@ -655,37 +566,6 @@ return new class extends Migration
         });
     }
 
-    /**
-     * One AI verdict per community post, kept as queue item and audit trail.
-     *
-     * `decision` is what the model said; `status` is what an administrator did
-     * about it. High-risk posts are hidden immediately, so the queue is a
-     * review of something the community can no longer see.
-     */
-    private function moderation_flags(): void
-    {
-        Schema::create('moderation_flags', function (Blueprint $table): void {
-            $table->id();
-            $table->string('moderatable_type');
-            $table->unsignedBigInteger('moderatable_id');
-            $table->unsignedTinyInteger('risk')->default(0);
-            $table->string('decision', 16);
-            $table->string('status', 16)->default('pending')->index();
-            $table->json('labels')->nullable();
-            $table->json('reasons')->nullable();
-            $table->json('snapshot')->nullable();
-            $table->string('engine', 16)->default('ai');
-            $table->string('provider')->nullable();
-            $table->foreignId('reviewed_by')->nullable()->constrained('users')->nullOnDelete();
-            $table->timestamp('reviewed_at')->nullable();
-            $table->text('review_note')->nullable();
-            $table->timestamps();
-
-            $table->index(['moderatable_type', 'moderatable_id']);
-        });
-    }
-
-    /** Who is in a room right now: one seat per person per class. */
     private function callSeats(): void
     {
         Schema::create('call_seats', function (Blueprint $table): void {
@@ -699,45 +579,5 @@ return new class extends Migration
             $table->unique(['classroom_id', 'user_id']);
             $table->index('last_seen_at');
         });
-    }
-
-    /** Photos attached to a question or an answer. */
-    private function postMedia(): void
-    {
-        Schema::create('post_media', function (Blueprint $table): void {
-            $table->id();
-            $table->morphs('mediable');
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
-            $table->string('name');
-            $table->string('path');
-            $table->timestamp('hidden_at')->nullable();
-            $table->string('disk', 32)->default(MediaDisk::name());
-            $table->string('mime', 100);
-            $table->unsignedBigInteger('size')->default(0);
-            $table->timestamps();
-        });
-    }
-
-    /** The search vectors that make the community board findable by meaning. */
-    private function postEmbeddings(): void
-    {
-        DB::statement('CREATE EXTENSION IF NOT EXISTS vector');
-
-        $dimensions = max(1, (int) config('embeddings.dimensions', 768));
-
-        Schema::create('post_embeddings', function (Blueprint $table) use ($dimensions): void {
-            $table->id();
-            $table->morphs('embeddable');
-            $table->text('content');
-            $table->vector('embedding', $dimensions);
-            $table->timestamps();
-
-            $table->unique(['embeddable_type', 'embeddable_id']);
-        });
-
-        // Cosine distance is the right default for text embeddings: direction
-        // matters, magnitude does not. HNSW keeps the community search fast as
-        // the board grows without needing a training pass.
-        DB::statement('CREATE INDEX post_embeddings_embedding_hnsw ON post_embeddings USING hnsw (embedding vector_cosine_ops)');
     }
 };

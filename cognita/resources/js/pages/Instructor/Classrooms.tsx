@@ -1,16 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowRight,
-    Broadcast,
     CalendarCheck,
-    ChalkboardTeacher,
-    ClockCounterClockwise,
-    FilePdf,
     Microphone,
     Plus,
-    Users,
 } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import NewClassModal from '@/components/instructor/NewClassModal';
 import Button from '@/components/ui/Button';
@@ -18,7 +13,6 @@ import EmptyState from '@/components/ui/EmptyState';
 import KeyChip from '@/components/ui/KeyChip';
 import SearchInput from '@/components/ui/SearchInput';
 import Select from '@/components/ui/Select';
-import Stat from '@/components/ui/Stat';
 import LiveChip from '@/components/ui/LiveChip';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
@@ -72,6 +66,22 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
         navigate();
     }
 
+    // Debounced live search, matching the student surface: the selects
+    // navigate immediately, so text search should too.
+    const firstSearch = useRef(true);
+
+    useEffect(() => {
+        if (firstSearch.current) {
+            firstSearch.current = false;
+            return;
+        }
+
+        const timer = setTimeout(() => navigate({ q }), 400);
+
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [q]);
+
     function reset(): void {
         setQ('');
         setCourse('');
@@ -99,38 +109,19 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                 </Button>
             </header>
 
-            <section aria-label="Classes at a glance" className="kpi-row grid-cols-2 xl:grid-cols-4">
-                <Stat label="Classes" value={stats.classes} hint="each owns one call and board" icon={ChalkboardTeacher} />
-                <Stat label="Students" value={stats.students} hint="enrolled across your classes" icon={Users} />
-                <Stat
-                    label="Live now"
-                    value={stats.live}
-                    hint={stats.live === 0 ? 'No rooms are open' : 'rooms with people in them'}
-                    tone={stats.live > 0 ? 'live' : 'neutral'}
-                    icon={Broadcast}
-                />
-                <Stat
-                    label="No course"
-                    value={stats.unassigned}
-                    hint={stats.unassigned === 0 ? 'All classes are grouped' : 'classes without a course'}
-                    icon={ClockCounterClockwise}
-                />
-            </section>
-
-            <form onSubmit={submit} className="card flex flex-col gap-3 p-4 lg:flex-row lg:items-end">
+            <form onSubmit={submit} className="flex flex-col gap-2.5 lg:flex-row lg:items-center" role="search">
                 <SearchInput
                     className="flex-1"
-                    label="Search"
                     value={q}
                     onChange={setQ}
                     placeholder="Class name, course or key"
                     ariaLabel="Search classes"
                 />
 
-                <label className="lg:w-[220px]">
-                    <span className="label">Course</span>
+                <div className="lg:w-[200px]">
                     <Select
                         value={course}
+                        ariaLabel="Course"
                         onChange={(next) => {
                             setCourse(next);
                             navigate({ course: next });
@@ -140,12 +131,12 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                             ...courses.map((option) => ({ value: String(option.id), label: option.title })),
                         ]}
                     />
-                </label>
+                </div>
 
-                <label className="lg:w-[170px]">
-                    <span className="label">Status</span>
+                <div className="lg:w-[160px]">
                     <Select
                         value={status}
+                        ariaLabel="Status"
                         onChange={(next) => {
                             setStatus(next as 'all' | 'live' | 'idle');
                             navigate({ status: next });
@@ -156,18 +147,17 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                             { value: 'idle', label: 'Not live' },
                         ]}
                     />
-                </label>
-
-                <div className="flex gap-2">
-                    <Button type="submit" variant="primary">
-                        Search
-                    </Button>
-                    {filtering ? (
-                        <Button type="button" variant="quiet" onClick={reset}>
-                            Reset
-                        </Button>
-                    ) : null}
                 </div>
+
+                {filtering ? (
+                    <button
+                        type="button"
+                        onClick={reset}
+                        className="shrink-0 text-[13px] font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline"
+                    >
+                        Clear all
+                    </button>
+                ) : null}
             </form>
 
             <section aria-labelledby="class-list-heading" className="flex flex-col gap-4">
@@ -204,71 +194,67 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                         />
                     </div>
                 ) : (
-                    <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                        {classrooms.map((classroom) => (
-                            <li
-                                key={classroom.id}
-                                className={cn(
-                                    'card flex flex-col gap-3.5 p-4 transition hover:border-line-strong',
-                                    classroom.live && 'border-live/30',
-                                )}
-                            >
-                                <div className="flex items-start justify-between gap-3">
-                                    <div className="min-w-0">
-                                        <h3 className="truncate text-[14px] font-semibold tracking-[-0.01em]">
-                                            <Link href={classroom.class_url} className="hover:text-brand">
-                                                {classroom.name}
-                                            </Link>
-                                        </h3>
-                                        <p className="meta mt-0.5 truncate">{classroom.course ?? 'Unassigned course'}</p>
-                                    </div>
-                                    {classroom.live ? (
-                                        <LiveChip label="Live" />
-                                    ) : (
-                                        <span className="chip chip-neutral shrink-0">
-                                            <Users size={13} aria-hidden="true" />
-                                            {classroom.members}
-                                        </span>
-                                    )}
-                                </div>
-
-                                <div className="flex flex-col gap-1.5">
-                                    <p className="meta flex items-center gap-1.5">
-                                        <Users size={13} aria-hidden="true" />
-                                        {pluralize(classroom.members, 'student')}
-                                        {classroom.in_call > 0
-                                            ? ` · ${pluralize(classroom.in_call, 'student')} in the call`
-                                            : ''}
-                                    </p>
-                                    <p className="meta flex items-center gap-1.5">
-                                        <FilePdf size={13} aria-hidden="true" />
-                                        {pluralize(classroom.materials, 'file')} in the class library
-                                    </p>
-                                    <p className="meta flex items-center gap-1.5">
-                                        <ClockCounterClockwise size={13} aria-hidden="true" />
-                                        {classroom.last_session}
-                                    </p>
-                                </div>
-
-                                <KeyChip code={classroom.join_code} compact />
-
-                                <div className="mt-auto flex flex-wrap gap-2 border-t border-line pt-3.5">
-                                    <Link href={classroom.call_url} className="btn btn-primary btn-sm">
-                                        <Microphone size={15} weight="duotone" aria-hidden="true" />
-                                        {classroom.live ? 'Join call' : 'Start call'}
-                                    </Link>
-                                    <Link href={classroom.attendance_url} className="btn btn-quiet btn-sm">
-                                        <CalendarCheck size={14} weight="duotone" aria-hidden="true" />
-                                        Register
-                                    </Link>
-                                    <Link href={classroom.class_url} className="btn btn-quiet btn-sm">
-                                        Details
-                                        <ArrowRight size={13} weight="bold" aria-hidden="true" />
-                                    </Link>
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
+                    <div className="card overflow-x-auto">
+                        <table className="w-full min-w-[820px] text-left">
+                            <thead>
+                                <tr className="border-b border-line text-[11px] font-medium tracking-[0.06em] text-ink-soft uppercase">
+                                    <th scope="col" className="px-4 py-2.5 font-medium">Class</th>
+                                    <th scope="col" className="px-4 py-2.5 text-right font-medium">Students</th>
+                                    <th scope="col" className="px-4 py-2.5 text-right font-medium">In call</th>
+                                    <th scope="col" className="px-4 py-2.5 text-right font-medium">Files</th>
+                                    <th scope="col" className="px-4 py-2.5 font-medium">Last session</th>
+                                    <th scope="col" className="px-4 py-2.5 font-medium">Key</th>
+                                    <th scope="col" className="px-4 py-2.5 text-right font-medium"><span className="sr-only">Actions</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {classrooms.map((classroom) => (
+                                    <tr
+                                        key={classroom.id}
+                                        className={cn(
+                                            'border-b border-line/70 align-middle transition last:border-0 hover:bg-surface-sunken/50',
+                                            classroom.live && 'bg-live/5',
+                                        )}
+                                    >
+                                        <td className="px-4 py-3">
+                                            <div className="flex items-center gap-2">
+                                                <Link href={classroom.class_url} className="text-[13.5px] font-semibold tracking-[-0.01em] hover:text-brand">
+                                                    {classroom.name}
+                                                </Link>
+                                                {classroom.live ? <LiveChip label="Live" /> : null}
+                                            </div>
+                                            <p className="meta mt-0.5">{classroom.course ?? 'Standalone class'}</p>
+                                        </td>
+                                        <td className="px-4 py-3 text-right text-[13px] font-medium tabular-nums">{classroom.members}</td>
+                                        <td className="px-4 py-3 text-right text-[13px] font-medium tabular-nums">
+                                            {classroom.in_call > 0 ? classroom.in_call : '—'}
+                                        </td>
+                                        <td className="px-4 py-3 text-right text-[13px] font-medium tabular-nums">{classroom.materials}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-[13px] text-ink-muted">{classroom.last_session}</td>
+                                        <td className="px-4 py-3">
+                                            <KeyChip code={classroom.join_code} compact />
+                                        </td>
+                                        <td className="px-4 py-3">
+                                            <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                                                <Link href={classroom.call_url} className="btn btn-primary btn-sm">
+                                                    <Microphone size={15} weight="duotone" aria-hidden="true" />
+                                                    {classroom.live ? 'Join call' : 'Start call'}
+                                                </Link>
+                                                <Link href={classroom.attendance_url} className="btn btn-quiet btn-sm">
+                                                    <CalendarCheck size={14} weight="duotone" aria-hidden="true" />
+                                                    Register
+                                                </Link>
+                                                <Link href={classroom.class_url} className="btn btn-quiet btn-sm">
+                                                    Details
+                                                    <ArrowRight size={13} weight="bold" aria-hidden="true" />
+                                                </Link>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 )}
             </section>
 

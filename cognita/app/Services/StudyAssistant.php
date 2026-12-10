@@ -408,7 +408,7 @@ class StudyAssistant
 
     private function timeout(): int
     {
-        return max(5, (int) config('study.tutor.timeout', 30));
+        return max(5, (int) config('services.study.tutor.timeout', 30));
     }
 
     private function offlineNotice(): string

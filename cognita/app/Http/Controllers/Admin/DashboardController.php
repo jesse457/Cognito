@@ -6,23 +6,15 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
-use App\Models\Answer;
 use App\Models\CallSession;
 use App\Models\Classroom;
 use App\Models\Course;
-use App\Models\Group;
-use App\Models\ModerationFlag;
-use App\Models\PostMedia;
-use App\Models\Question;
 use App\Models\User;
-use App\Support\HumanTime;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Admin overview: one screen with the platform counts, community health and
- * the newest accounts. A short moderation feed puts the review queue one click
- * away without leaving the page an administrator opens first.
+ * Admin overview: one screen with the platform counts and the newest accounts.
  */
 class DashboardController extends Controller
 {
@@ -30,45 +22,22 @@ class DashboardController extends Controller
     {
         $this->authorize('viewAdminConsole', User::class);
 
+        // One grouped query per dimension instead of one COUNT(*) per bucket.
+        $usersByRole = User::query()->selectRaw('role, count(*) as aggregate')->groupBy('role')->pluck('aggregate', 'role');
+        $coursesByStatus = Course::query()->selectRaw('status, count(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status');
+        $bucket = static fn ($grouped, string $key): int => (int) ($grouped[$key] ?? 0);
+
         return Inertia::render('Admin/Dashboard', [
             'counts' => [
-                'users' => (int) User::query()->count(),
-                'instructors' => (int) User::query()->where('role', UserRole::Instructor->value)->count(),
-                'students' => (int) User::query()->where('role', UserRole::Student->value)->count(),
-                'admins' => (int) User::query()->where('role', UserRole::Admin->value)->count(),
-                'courses' => (int) Course::query()->count(),
+                'users' => (int) $usersByRole->sum(),
+                'instructors' => $bucket($usersByRole, UserRole::Instructor->value),
+                'students' => $bucket($usersByRole, UserRole::Student->value),
+                'admins' => $bucket($usersByRole, UserRole::Admin->value),
+                'courses' => (int) $coursesByStatus->sum(),
                 'classrooms' => (int) Classroom::query()->count(),
-                'posts' => (int) Question::query()->count(),
-                'answers' => (int) Answer::query()->count(),
-                'groups' => (int) Group::query()->count(),
-                'photos' => (int) PostMedia::query()->count(),
                 'sessions' => (int) CallSession::query()->count(),
                 'new_users' => (int) User::query()->where('created_at', '>=', now()->subDays(7))->count(),
-                'hidden_posts' => (int) Question::query()->whereNotNull('hidden_at')->count(),
             ],
-            'moderation' => [
-                'pending' => (int) ModerationFlag::query()->pending()->count(),
-                'hidden' => (int) ModerationFlag::query()->where('status', ModerationFlag::STATUS_HIDDEN)->count(),
-                'reviews_today' => (int) ModerationFlag::query()
-                    ->whereNotNull('reviewed_at')
-                    ->where('reviewed_at', '>=', now()->startOfDay())
-                    ->count(),
-            ],
-            'recentFlags' => ModerationFlag::query()
-                ->pending()
-                ->latest()
-                ->limit(4)
-                ->get()
-                ->map(static fn (ModerationFlag $flag): array => [
-                    'id' => (int) $flag->getKey(),
-                    'kind' => $flag->kind(),
-                    'risk' => (int) $flag->risk,
-                    'decision' => $flag->decision,
-                    'title' => (string) ($flag->snapshot['title'] ?? 'Removed content'),
-                    'author' => (string) ($flag->snapshot['author'] ?? 'Former member'),
-                    'created_at' => HumanTime::ago($flag->created_at),
-                ])
-                ->all(),
             'recentUsers' => User::query()
                 ->latest()
                 ->limit(8)

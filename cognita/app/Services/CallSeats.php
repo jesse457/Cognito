@@ -40,11 +40,11 @@ class CallSeats
                 ]);
             }
 
-            $staleSeconds = max(15, (int) config('calls.stale_seat_seconds', self::STALE_SECONDS));
+            $staleSeconds = max(15, (int) config('services.calls.stale_seat_seconds', self::STALE_SECONDS));
 
             if (hash_equals($seat->session_id, $sessionId)
                 || $seat->last_seen_at->lt($now->copy()->subSeconds($staleSeconds))
-                || ! (bool) config('calls.enforce_seats', true)) {
+                || ! (bool) config('services.calls.enforce_seats', true)) {
                 $seat->forceFill([
                     'session_id' => $sessionId,
                     'last_seen_at' => $now,

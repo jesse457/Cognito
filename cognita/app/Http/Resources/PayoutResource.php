@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
+use App\Enums\PayoutStatus;
 use App\Models\Payout;
 use App\Support\HumanTime;
 use Illuminate\Http\Request;
@@ -22,20 +23,20 @@ class PayoutResource extends JsonResource
             'id' => (int) $payout->getKey(),
             'amount_cents' => (int) $payout->amount_cents,
             'currency' => (string) $payout->currency,
-            'status' => (string) $payout->status,
-            'status_label' => $this->label((string) $payout->status),
+            'status' => $payout->status->value,
+            'status_label' => $this->label($payout->status),
             'reference' => (string) ($payout->reference ?? ''),
             'created_at' => HumanTime::ago($payout->created_at),
             'paid_at' => $payout->paid_at?->toIso8601String(),
         ];
     }
 
-    private function label(string $status): string
+    private function label(PayoutStatus $status): string
     {
         return match ($status) {
-            Payout::STATUS_PAID => 'Sent',
-            Payout::STATUS_IN_TRANSIT => 'In transit',
-            Payout::STATUS_FAILED => 'Failed',
+            PayoutStatus::Paid => 'Sent',
+            PayoutStatus::InTransit => 'In transit',
+            PayoutStatus::Failed => 'Failed',
             default => 'Pending',
         };
     }

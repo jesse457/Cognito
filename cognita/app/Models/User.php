@@ -15,11 +15,19 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable implements Wallet
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasWallet, Notifiable;
+    use HasFactory;
+
+    use HasRoles {
+        syncRoles as spatieSyncRoles;
+        assignRole as spatieAssignRole;
+        removeRole as spatieRemoveRole;
+    }
+    use HasWallet, Notifiable;
 
     /** @var list<string> */
     protected $fillable = [
@@ -47,6 +55,77 @@ class User extends Authenticatable implements Wallet
             'role' => UserRole::class,
             'status' => UserStatus::class,
         ];
+    }
+
+    /**
+     * Keep the Spatie assignment and the indexed `role` column in step.
+     *
+     * The column is a denormalised mirror of the single Spatie role: it
+     * keeps role-filtered admin queries on one indexed column, while every
+     * authorization decision (middleware, Gate/can()) reads Spatie. Writes
+     * through either path re-sync the other; the mirror write is a direct
+     * UPDATE that fires no events, so the two hooks cannot recurse.
+     */
+    /** Set in `saving` when the mirrored column changes; consumed in `saved`. */
+    private bool $roleSyncPending = false;
+
+    protected static function booted(): void
+    {
+        // `wasChanged()` is already empty by the time `saved` fires, so the
+        // pending sync is captured while the change is still dirty.
+        static::saving(static function (User $user): void {
+            if ($user->isDirty('role')) {
+                $user->roleSyncPending = true;
+            }
+        });
+
+        static::saved(static function (User $user): void {
+            if ($user->roleSyncPending) {
+                $user->roleSyncPending = false;
+                $user->syncRoles($user->role->provision());
+            }
+        });
+    }
+
+    /** @param mixed ...$roles */
+    public function syncRoles(...$roles): static
+    {
+        $this->spatieSyncRoles(...$roles);
+        $this->mirrorRoleColumn();
+
+        return $this;
+    }
+
+    /** @param mixed ...$roles */
+    public function assignRole(...$roles): static
+    {
+        $this->spatieAssignRole(...$roles);
+        $this->mirrorRoleColumn();
+
+        return $this;
+    }
+
+    public function removeRole(...$role): static
+    {
+        $this->spatieRemoveRole(...$role);
+        $this->mirrorRoleColumn();
+
+        return $this;
+    }
+
+    /** Write the first assigned Spatie role back to the indexed column. */
+    private function mirrorRoleColumn(): void
+    {
+        $name = $this->roles->first()?->name;
+        $role = $name === null ? null : UserRole::tryFrom($name);
+
+        if ($role === null || $role === $this->role) {
+            return;
+        }
+
+        $this->setAttribute('role', $role);
+
+        static::query()->whereKey($this->getKey())->update(['role' => $role->value]);
     }
 
     // ---------------------------------------------------------------------
@@ -89,18 +168,6 @@ class User extends Authenticatable implements Wallet
         return $this->hasMany(PaymentTransaction::class, 'instructor_id');
     }
 
-    /** Questions this user asked in their classes. @return HasMany<Question, $this> */
-    public function questions(): HasMany
-    {
-        return $this->hasMany(Question::class);
-    }
-
-    /** Answers this user wrote. @return HasMany<Answer, $this> */
-    public function answers(): HasMany
-    {
-        return $this->hasMany(Answer::class);
-    }
-
     /** Classes this student joined with a key. @return BelongsToMany<Classroom, $this> */
     public function joinedClassrooms(): BelongsToMany
     {
@@ -113,18 +180,6 @@ class User extends Authenticatable implements Wallet
     public function authoredCourses(): HasMany
     {
         return $this->hasMany(Course::class, 'instructor_id');
-    }
-
-    /** Groups this person started. @return HasMany<Group, $this> */
-    public function createdGroups(): HasMany
-    {
-        return $this->hasMany(Group::class, 'creator_id');
-    }
-
-    /** Groups this person joined. @return BelongsToMany<Group, $this> */
-    public function joinedGroups(): BelongsToMany
-    {
-        return $this->belongsToMany(Group::class, 'group_members')->withPivot('joined_at')->withTimestamps();
     }
 
     /** Concepts this student still finds difficult. @return HasMany<StudentWeakness, $this> */
@@ -149,9 +204,13 @@ class User extends Authenticatable implements Wallet
     // Role helpers
     // ---------------------------------------------------------------------
 
+    /**
+     * Spatie-backed permission check (Gate + permission cache), keeping the
+     * typed enum call sites in policies.
+     */
     public function hasPermission(Permission $permission): bool
     {
-        return $this->role->allows($permission);
+        return $this->can($permission->value);
     }
 
     public function isActive(): bool
@@ -159,19 +218,30 @@ class User extends Authenticatable implements Wallet
         return $this->status === UserStatus::Active;
     }
 
+    /**
+     * Role checks read Spatie when the relation is already loaded, and the
+     * mirrored column otherwise — so policy checks on a freshly
+     * authenticated user cost no extra query.
+     */
     public function isAdmin(): bool
     {
-        return $this->role === UserRole::Admin;
+        return $this->relationLoaded('roles')
+            ? $this->hasRole(UserRole::Admin->value)
+            : $this->role === UserRole::Admin;
     }
 
     public function isInstructor(): bool
     {
-        return $this->role === UserRole::Instructor;
+        return $this->relationLoaded('roles')
+            ? $this->hasRole(UserRole::Instructor->value)
+            : $this->role === UserRole::Instructor;
     }
 
     public function isStudent(): bool
     {
-        return $this->role === UserRole::Student;
+        return $this->relationLoaded('roles')
+            ? $this->hasRole(UserRole::Student->value)
+            : $this->role === UserRole::Student;
     }
 
     /** Two-letter monogram for avatars and call tiles. */

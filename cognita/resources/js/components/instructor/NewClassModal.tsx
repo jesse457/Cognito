@@ -41,7 +41,7 @@ export default function NewClassModal({
         <Modal
             open={open}
             title="New class"
-            description="Students join this class with the key we generate for it."
+            description="A class stands on its own — key, call, board and materials work with no course attached."
             onClose={onClose}
         >
             <form onSubmit={submit} className="flex flex-col gap-4">
@@ -57,7 +57,7 @@ export default function NewClassModal({
                     )}
                 </Field>
 
-                <Field label="Course" hint="Optional. Classes without a course still work." error={form.errors.course_id}>
+                <Field label="Course (optional)" hint="Attach a course later any time from the class settings." error={form.errors.course_id}>
                     {(id) => (
                         <Select
                             id={id}

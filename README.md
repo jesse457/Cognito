@@ -4,8 +4,8 @@ Cognita is a small live-classroom app for courses that meet in real time.
 
 An instructor builds a course and a class, a student joins with a short class key, and everyone
 meets in one group call with a shared board, live polls and an attendance register that fills
-itself. Between lessons, the community is where learners ask questions, form groups and work
-through free and paid courses at their own pace.
+itself. Between lessons, learners work through free and paid courses at their own pace,
+with an AI tutor on every lesson.
 
 Built with **Laravel 13**, **Inertia 3**, **React 19** and **Tailwind 4**. **LiveKit** carries
 voice, screen share and board strokes; **PostgreSQL** keeps the record; **Redis** keeps live room
@@ -15,12 +15,11 @@ state; PDFs, photos and lesson files live in **private object storage**.
 
 ## At a glance
 
-![Three role lanes — administrator, instructor and student — above two shared spaces: the community and the live room.](docs/diagrams/product-map.svg)
+![Three role lanes — administrator, instructor and student — above the live room.](docs/diagrams/product-map.svg)
 
 One account has one role: **administrator**, **instructor** or **student**. Signing up always
 creates a student; an administrator can promote an instructor. Every page is guarded by role
-middleware, so each person sees only the surface built for them. The community is the one place
-students and instructors share.
+middleware, so each person sees only the surface built for them.
 
 ## Screens
 
@@ -40,12 +39,9 @@ students and instructors share.
 | <img src="docs/screenshots/instructor-class.png" alt="The class page: a session scheduler, the class key, attendance and class settings." width="100%"> | <img src="docs/screenshots/attendance.png" alt="The daily register: present and absent counts, first joined, last seen and time in class." width="100%"> |
 | **Class page.** Announce a session, rotate the key, open the room, read the register. | **Attendance.** Present, absent, first joined, last seen and time in class. |
 
-| Community | Courses |
-| --- | --- |
-| <img src="docs/screenshots/community-feed.png" alt="The community feed: posts, answers, tags, search and group shortcuts." width="100%"> | <img src="docs/screenshots/community-post.png" alt="A community question with answers, votes, an accepted answer and related posts." width="100%"> |
-| **Feed.** Questions, tags, votes, accepted answers and group shortcuts. | **Answers.** One question with its answers, votes and related posts. |
-| <img src="docs/screenshots/groups.png" alt="The groups directory with the Physics revision group." width="100%"> | <img src="docs/screenshots/courses.png" alt="The course library: your courses first, progress, and the explore catalogue." width="100%"> |
-| **Groups.** Cohort and topic groups; members post, everyone reads. | **Courses.** Your courses first, then the free and paid catalogue. |
+| <img src="docs/screenshots/courses.png" alt="The course library: your courses first, progress, and the explore catalogue." width="100%"> |
+| --- |
+| **Courses.** Your courses first, then the free and paid catalogue. |
 
 ## What you can do
 
@@ -76,15 +72,22 @@ students and instructors share.
 - **Keep your own record.** Your classes, recent sessions, attendance history and every file
   shared with your classes are collected in the dashboard.
 
-### Learn together
+### Ask your assistant
 
-- **A community feed.** Ask a question or start a discussion, to everyone or inside a group. Add
-  tags, attach up to five photos, answer, vote both ways, and mark one answer as accepted.
-- **Groups.** Any learner can start a group; anyone can join. Only members can post inside.
-- **Courses in one library.** Your courses come first, the rest are there to explore, with
-  free/paid filters and progress on everything you have joined.
-- **Find the post.** Search across posts and answers (semantic when embeddings are configured,
-  keyword otherwise), sort by newest, top voted or unanswered, and scope the feed to your groups.
+Each workspace has its own assistant, scoped to what that role may see:
+
+- **Students** get a course assistant over their enrolled courses (plus their
+  own assessment history), alongside the per-lesson tutor on every lesson page.
+- **Instructors** get a subject-matter assistant that drafts course outlines,
+  lesson material and assessment questions from their own courses. Drafts only —
+  nothing is saved or published until it is added in the curriculum screens.
+- **Administrators** get a read-only system informant that answers from a live
+  snapshot of platform aggregates (users, courses, payments, moderation, live
+  sessions) and points to the right console screen for anything record-level.
+
+All three retrieve passages from lesson bodies and attached files (RAG), and
+fall back to a deterministic local answer built from the same material when no
+AI provider is configured.
 
 ### Meet in the room
 
@@ -120,7 +123,7 @@ attendance row. Only **End class** closes a session.
 | --- | --- |
 | Accounts, courses, sections, lessons, classes and memberships | Drawings — the board is a period of time, never a row in the database |
 | Sessions, attendance totals and class PDFs | Chat comments — they travel over the call's data channel and vanish with it |
-| Posts, answers, votes, groups and poll results | Microphone and drawing permissions — granted for this lesson, never saved |
+| Poll results | Microphone and drawing permissions — granted for this lesson, never saved |
 | Payment state and paid-at timestamps | Recordings — written to the instructor's device, never uploaded |
 
 Files are just as private: every PDF, photo and lesson file lives on the media disk (S3 in
@@ -189,7 +192,35 @@ Open <http://127.0.0.1:8000>. From a phone on the same Wi-Fi, open
 | Student | `student3@cognita.test` | `password` |
 
 The seed also creates the *Physics Cohort A* class (key **`PHY101`**), a mixed catalogue of free
-and paid courses with sections and lessons, and a Physics revision group with community posts.
+and paid courses with sections and lessons, and course assignments.
+
+## Deploy (Docker)
+
+Production runs from the same repository with one Compose stack — app (php-fpm), queue worker,
+nginx, PostgreSQL, Redis, MinIO and LiveKit. Local development above is unchanged.
+
+```bash
+cp cognita/.env.example cognita/.env   # then set production values (below)
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+In `cognita/.env` for production: `APP_ENV=production`, `APP_DEBUG=false`, a real `APP_KEY`
+(`php artisan key:generate`), `APP_URL=https://your-domain`, `QUEUE_CONNECTION=redis`, strong
+`DB_PASSWORD` / `AWS_SECRET_ACCESS_KEY` / `LIVEKIT_API_SECRET` values, and LiveKit pinned to its
+public address instead of following the page host:
+
+```dotenv
+LIVEKIT_URL_MODE=fixed
+LIVEKIT_URL=wss://livekit.your-domain
+```
+
+Put TLS in front of nginx and of LiveKit signalling (the stack's nginx serves port 80 and the
+app container runs migrations once on first boot when `RUN_MIGRATIONS=1`). Open these ports to
+the internet, per the [LiveKit deployment guide](https://docs.livekit.io/transport/self-hosting/deployment/):
+`7880`/`7881` TCP and `7882`/`3478` UDP. Media and TURN must stay direct — no proxy can carry
+them — while signalling rides `wss://` through your proxy. To pass firewalls that block UDP,
+add a TURN domain with its own certificate and uncomment the `tls_port` block in
+`docker/livekit/livekit.prod.yaml`.
 
 ## The call server
 
@@ -260,21 +291,22 @@ and falls back to a tab-local preview when no server is configured.
 cognita/
 ├── app/
 │   ├── Contracts/        RealtimeProvider — what a call server must do
-│   ├── Enums/            roles, statuses, lesson types, payment states
+│   ├── Ai/               agents (tutor, instructor SME, admin informant) and tools
+│   ├── Enums/            every state machine: roles, statuses, payments, moderation, payouts
 │   ├── Http/             controllers, form requests and policy wiring
 │   ├── Models/           one model per table
 │   ├── Policies/         one policy per model
-│   ├── Services/         calls, board, attendance, payments, permissions
+│   ├── Services/         calls, board, attendance, payments, permissions, knowledge + assistants
 │   └── Support/          small shared helpers
 ├── database/
 │   ├── migrations/       one file: the whole schema
 │   ├── factories/        one per model
-│   └── seeders/          demo accounts, a class, courses and community posts
+│   └── seeders/          demo accounts, a class, courses and assignments
 ├── resources/js/
-│   ├── components/       UI, call, board, community and dashboard pieces
+│   ├── components/       UI, call, board, editor and dashboard pieces
 │   ├── hooks/            useCall, useBoard, usePolls, usePresence, useFullscreen
-│   ├── layouts/          AppShell, DashboardShell, CommunityShell, GuestShell
-│   ├── pages/            Welcome, Auth, Student, Instructor, Admin, Community, LiveCall, Profile
+│   ├── layouts/          AppShell, DashboardShell, EditorShell, GuestShell
+│   ├── pages/            Welcome, Auth, Student, Instructor, Admin (each with its Assistant), LiveCall, Profile
 │   └── realtime/         transport contract plus LiveKit and local adapters
 ├── routes/               one file per surface
 └── tests/                Unit + Feature
@@ -291,5 +323,4 @@ npm run typecheck                         # from cognita/
 
 The suite covers authentication and role boundaries, the class-key door, course and class
 management, paid-access gating, curriculum and files, the board and call permissions, one-seat
-call locking, polls, attendance, community groups, post isolation, voting, accepted answers,
-search and media storage.
+call locking, polls, attendance, search-free media storage.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\PayoutStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -16,14 +17,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class Payout extends Model
 {
-    public const STATUS_PENDING = 'pending';
-
-    public const STATUS_IN_TRANSIT = 'in_transit';
-
-    public const STATUS_PAID = 'paid';
-
-    public const STATUS_FAILED = 'failed';
-
     /** @var list<string> */
     protected $fillable = [
         'instructor_id',
@@ -38,6 +31,7 @@ class Payout extends Model
     protected function casts(): array
     {
         return [
+            'status' => PayoutStatus::class,
             'amount_cents' => 'integer',
             'paid_at' => 'datetime',
         ];
@@ -51,6 +45,6 @@ class Payout extends Model
 
     public function isCommitted(): bool
     {
-        return in_array($this->status, [self::STATUS_PENDING, self::STATUS_IN_TRANSIT, self::STATUS_PAID], true);
+        return $this->status->isCommitted();
     }
 }

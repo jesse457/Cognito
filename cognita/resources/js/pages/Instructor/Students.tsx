@@ -1,10 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowRight,
-    Broadcast,
-    CalendarCheck,
-    GraduationCap,
-    Student as StudentIcon,
     Users,
 } from '@phosphor-icons/react';
 import { useState } from 'react';
@@ -14,7 +10,6 @@ import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import SearchInput from '@/components/ui/SearchInput';
 import Select from '@/components/ui/Select';
-import Stat from '@/components/ui/Stat';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
 
@@ -80,19 +75,6 @@ export default function InstructorStudents({ filters, stats, classrooms, student
                     or narrow the list to one class.
                 </p>
             </header>
-
-            <section aria-label="Students at a glance" className="kpi-row grid-cols-2 xl:grid-cols-4">
-                <Stat label="Students" value={stats.students} hint="distinct people you teach" icon={StudentIcon} />
-                <Stat label="Seats" value={stats.seats} hint="memberships across classes" icon={GraduationCap} />
-                <Stat
-                    label="In call now"
-                    value={stats.in_call}
-                    hint={stats.in_call === 0 ? 'No students in a room' : 'students in a live room'}
-                    tone={stats.in_call > 0 ? 'live' : 'neutral'}
-                    icon={Broadcast}
-                />
-                <Stat label="Active this week" value={stats.active_week} hint="attended at least one call" icon={CalendarCheck} />
-            </section>
 
             <form onSubmit={submit} className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
                 <SearchInput

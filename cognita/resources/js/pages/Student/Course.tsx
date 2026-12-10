@@ -33,6 +33,7 @@ interface CourseProps {
         title: string;
         description: string | null;
         instructor: string | null;
+        is_private: boolean;
         is_paid: boolean;
         price_label: string | null;
         url: string;
@@ -138,6 +139,12 @@ export default function StudentCourse({
                             <span className="chip chip-neutral">Free course</span>
                         )}
                         {enrolled ? <span className="chip chip-live">Enrolled</span> : null}
+                        {course.is_private ? (
+                            <span className="chip chip-neutral">
+                                <LockKey size={12} aria-hidden="true" />
+                                Private
+                            </span>
+                        ) : null}
                     </div>
                     <p className="page-sub mt-2 max-w-[70ch]">
                         {course.description ?? 'Work through the lessons below at your own pace.'}
