@@ -52,10 +52,7 @@ class AttendanceTest extends TestCase
         $this->assertSame($student->id, $record->user_id);
         $this->assertSame(now()->toDateString(), $record->attended_on->toDateString());
         $this->assertNull($record->left_at);
-        $this->assertStringContainsString(
-            "/classes/{$classroom->id}/call/attendance/{$record->id}/ping",
-            $response->json('data.attendance.ping_url'),
-        );
+        $this->assertSame($classroom->id, $response->json('data.attendance.classroom_id'));
     }
 
     public function test_heartbeats_and_leaving_update_the_same_record(): void
@@ -86,8 +83,7 @@ class AttendanceTest extends TestCase
 
         $this->assertNotNull($record->fresh()->left_at);
 
-        // Two minutes plus one: the total is read from wall-clock timestamps,
-        // so it may land a second either side of the exact minute.
+        // The duration is calculated from timestamps, so allow a one second difference.
         $this->assertEqualsWithDelta(180, $record->fresh()->seconds(), 1);
     }
 
@@ -159,8 +155,7 @@ class AttendanceTest extends TestCase
         $classroom = Classroom::factory()->create();
         $this->membership($student, $classroom);
 
-        // A student cannot start a session: without one the instructor opened,
-        // there is nothing to hand out a voice token for.
+        // The student cannot get a call token before the instructor opens a session.
         $this->actingAs($student)
             ->postJson("/classes/{$classroom->id}/call/token")
             ->assertForbidden();
@@ -288,7 +283,7 @@ class AttendanceTest extends TestCase
     {
         $instructor = User::factory()->instructor()->create();
 
-        // The register sorts by name, so give them names that sort predictably.
+        // Names are chosen so the sorted register order is predictable.
         $student = User::factory()->student()->create(['name' => 'Ana Alvarez']);
         $absent = User::factory()->student()->create(['name' => 'Zoe Zhang']);
         $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
@@ -312,12 +307,7 @@ class AttendanceTest extends TestCase
                 ->where('report.rows.0.status', 'Present')
                 ->where('report.rows.1.status', 'Absent')
                 ->where('report.rows.0.duration_seconds', 0)
-                ->where('report.exports.xlsx', route('instructor.classes.attendance.export', [
-                    'classroom' => $classroom->id, 'format' => 'xlsx', 'date' => now()->toDateString(),
-                ]))
-                ->where('report.exports.pdf', route('instructor.classes.attendance.export', [
-                    'classroom' => $classroom->id, 'format' => 'pdf', 'date' => now()->toDateString(),
-                ]))
+
             );
     }
 
@@ -343,7 +333,7 @@ class AttendanceTest extends TestCase
                 ->where('report.rows.0.status', 'Absent')
             );
 
-        // A date that is not a date falls back to today rather than erroring.
+        // An invalid date falls back to today.
         $this->actingAs($instructor)
             ->get("/instructor/classes/{$classroom->id}/attendance?date=2026-02-30")
             ->assertOk()
@@ -378,12 +368,12 @@ class AttendanceTest extends TestCase
             ->get("/classes/{$classroom->id}/call")
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('attendanceUrl', route('instructor.classes.attendance', ['classroom' => $classroom->id]))
+                ->where('canSeeAttendance', true)
             );
 
         $this->actingAs($student)
             ->get("/classes/{$classroom->id}/call")
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('attendanceUrl', null));
+            ->assertInertia(fn ($page) => $page->where('canSeeAttendance', false));
     }
 }

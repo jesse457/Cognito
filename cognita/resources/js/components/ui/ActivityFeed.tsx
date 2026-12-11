@@ -1,13 +1,18 @@
 import { Link } from '@inertiajs/react';
 import { ArrowRight, Key, Microphone } from '@phosphor-icons/react';
+import { routes } from '@/lib/routes';
 import type { ActivityEntry } from '@/types';
 
 /**
- * What happened lately, newest first.
+ * A list of recent activity, newest first.
  *
- * Every line is a fact the server recorded on its own — somebody joined a call,
- * somebody accepted a key — and every line is a link to the page that shows the
- * detail. The feed is deliberately short: it orients, it does not report.
+ * Each item is an event recorded by the server, such as a call or a class
+ * key action. Each item links to the page that shows the details for that
+ * event.
+ *
+ * @param props - The activity items to show.
+ * @param props.items - The activity entries, in the order they are shown.
+ * @returns The activity list element.
  */
 export default function ActivityFeed({ items }: { items: ActivityEntry[] }) {
     return (
@@ -15,7 +20,11 @@ export default function ActivityFeed({ items }: { items: ActivityEntry[] }) {
             {items.map((item) => (
                 <li key={item.id}>
                     <Link
-                        href={item.href}
+                        href={
+                            item.kind === 'call'
+                                ? routes.instructor.classroomAttendance(item.classroom_id, item.date ?? undefined)
+                                : routes.instructor.classroom(item.classroom_id)
+                        }
                         className="group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-sunken/60"
                     >
                         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-ink-muted">

@@ -13,10 +13,10 @@ use App\Models\User;
 use Illuminate\Database\Seeder;
 
 /**
- * A small catalogue with real outlines: free and paid courses, short and long,
- * so the community library has something to browse on a fresh install.
+ * This seeder creates a small course catalogue with free and paid courses.
  *
- * Idempotent: courses, sections and lessons are matched on their stable titles.
+ * This seeder can run more than once without creating duplicates. Courses,
+ * sections, and lessons are matched by stable titles on rerun.
  */
 class CourseSeeder extends Seeder
 {

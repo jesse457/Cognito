@@ -14,13 +14,12 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\File;
 
 /**
- * Seeds the flagship programmes that live in database/seeders/featured.
+ * This seeder loads featured courses from database/seeders/featured.
  *
- * Every course has its own folder: course.php holds the catalogue entry and
- * sections/NN-*.php holds one module each, so the curriculum can be edited
- * without touching this class. The seeder is idempotent: running it again
- * refreshes the course copy, the modules and the lesson bodies while leaving
- * enrolments, progress and payments untouched.
+ * Each course folder contains one course.php file and one file per section
+ * in its sections folder. Running the seeder again updates course text,
+ * sections, and lesson content. It does not change enrollments, progress,
+ * or payments.
  */
 class FeaturedCourseSeeder extends Seeder
 {
@@ -50,7 +49,7 @@ class FeaturedCourseSeeder extends Seeder
     }
 
     /**
-     * The course folders, in the order they should appear in the catalogue.
+     * This method returns course folder paths in catalogue order.
      *
      * @return list<string>
      */

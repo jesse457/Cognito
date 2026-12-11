@@ -30,7 +30,11 @@ use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** The self-paced side of a student's courses: catalogue, outline and lessons. */
+/**
+ * Shows the published course catalogue, course outlines, lessons, and
+ * lesson assessments to students. It also handles course enrollment and
+ * assessment submissions.
+ */
 class CourseController extends Controller
 {
     public function __construct(
@@ -41,6 +45,16 @@ class CourseController extends Controller
         private LessonCompletion $completion,
     ) {}
 
+    /**
+     * Lists published courses available to the student, split into enrolled
+     * courses and other courses to explore, with lesson progress for each
+     * course.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Current request.
+     * @return Response Inertia response rendering `Student/Courses` with payload keys `courses`, `explore`, and `mine`.
+     */
     public function index(Request $request): Response
     {
         /** @var User $student */
@@ -99,16 +113,9 @@ class CourseController extends Controller
                             ? (int) round($completed / $lessons->count() * 100)
                             : 0,
                     ],
-                    'enroll_url' => $enrollment === null
-                        ? route('student.courses.enroll', ['course' => $course->getKey()])
-                        : null,
-                    'payment_url' => $enrollment !== null && $course->requiresPayment() && ! $enrollment->isPaid()
-                        ? route('student.payment.show', ['course' => $course->getKey()])
-                        : null,
-                    'continue_url' => $next !== null
-                        ? route('student.lessons.show', ['lesson' => $next->getKey()])
-                        : null,
-                    'url' => route('student.courses.show', ['course' => $course->getKey()]),
+                    'can_enroll' => $enrollment === null,
+                    'needs_payment' => $enrollment !== null && $course->requiresPayment() && ! $enrollment->isPaid(),
+                    'next_lesson_id' => $next === null ? null : (int) $next->getKey(),
                 ];
             })
             ->values()
@@ -127,6 +134,16 @@ class CourseController extends Controller
         ]);
     }
 
+    /**
+     * Shows one course with its outline, enrollment and payment state, lesson
+     * progress, and upcoming live sessions when the student has access.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Course  $course  Course to show.
+     * @return Response Inertia response rendering `Student/Course` with payload keys `enrolled`, `can_access`, `enroll_url`, `payment`, `course`, `progress`, `sections`, and `sessions`.
+     */
     public function show(Request $request, Course $course): Response
     {
         $this->authorize('view', $course);
@@ -164,9 +181,7 @@ class CourseController extends Controller
         return Inertia::render('Student/Course', [
             'enrolled' => $enrollment !== null,
             'can_access' => $canAccess,
-            'enroll_url' => $enrollment === null
-                ? route('student.courses.enroll', ['course' => $course->getKey()])
-                : null,
+            'can_enroll' => $enrollment === null,
             'payment' => $payment,
             'course' => [
                 'id' => (int) $course->getKey(),
@@ -176,21 +191,28 @@ class CourseController extends Controller
                 'is_private' => $course->is_private,
                 'is_paid' => $course->requiresPayment(),
                 'price_label' => $course->requiresPayment() ? $course->priceLabel() : null,
-                'url' => route('student.courses.show', ['course' => $course->getKey()]),
             ],
             'progress' => [
                 'completed' => $canAccess ? $completed : 0,
                 'total' => $total,
                 'percent' => $canAccess && $total > 0 ? (int) round($completed / $total * 100) : 0,
-                'continue_url' => $continueLesson !== null
-                    ? route('student.lessons.show', ['lesson' => $continueLesson->getKey()])
-                    : null,
+                'next_lesson_id' => $continueLesson === null ? null : (int) $continueLesson->getKey(),
             ],
             'sections' => $sections,
             'sessions' => $canAccess ? $this->sessions($course) : [],
         ]);
     }
 
+    /**
+     * Enrolls the student in a course and redirects to payment for a paid
+     * course or to the course page otherwise, with a success flash message.
+     *
+     * Creates the enrollment record in the database. Aborts with 403 when the
+     * course is not published.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Course  $course  Course to enroll in.
+     */
     public function enroll(Request $request, Course $course): RedirectResponse
     {
         $this->authorize('view', $course);
@@ -198,19 +220,31 @@ class CourseController extends Controller
         /** @var User $student */
         $student = $request->user();
 
-        abort_unless($course->isPublished(), 403, 'This course is not open for enrollment.');
+        abort_unless($course->isPublished(), 403, 'This course is not currently open for enrollment.');
 
         $enrollment = $this->enrollments->enroll($student, $course);
 
         if ($course->requiresPayment() && ! $enrollment->isPaid()) {
             return to_route('student.payment.show', ['course' => $course->getKey()])
-                ->with('success', 'Enrollment created. Complete the payment to unlock the lessons.');
+                ->with('success', 'Your enrollment was created. Please complete the payment to unlock the lessons.');
         }
 
         return to_route('student.courses.show', ['course' => $course->getKey()])
-            ->with('success', 'You are enrolled. Start with the first lesson.');
+            ->with('success', 'You are now enrolled. You can start with the first lesson.');
     }
 
+    /**
+     * Shows one lesson with its materials, course outline, progress, and
+     * assessment summary.
+     *
+     * Marks the lesson as viewed in the database. Queues assessment generation
+     * when the lesson has no assessment yet. Aborts with 403 when the previous
+     * lesson is not finished.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Lesson  $lesson  Lesson to show.
+     * @return Response Inertia response rendering `Student/Lesson` with payload keys `lesson`, `sections`, `course_progress`, `assessment`, `tutor_url`, `previous`, and `next`.
+     */
     public function lesson(Request $request, Lesson $lesson): Response
     {
         $this->authorize('view', $lesson);
@@ -226,7 +260,7 @@ class CourseController extends Controller
         abort_unless(
             $this->access->isUnlocked($student, $course, $lesson),
             403,
-            'Finish the previous lesson before opening this one.',
+            'Please finish the previous lesson before opening this lesson.',
         );
 
         $progress = $this->completion->viewed($student, $lesson);
@@ -266,7 +300,6 @@ class CourseController extends Controller
                 'course' => [
                     'id' => (int) $course->getKey(),
                     'title' => $course->title,
-                    'url' => route('student.courses.show', ['course' => $course->getKey()]),
                 ],
                 'materials' => $this->materials($lesson->materials),
                 'progress' => $progress->status->value,
@@ -275,21 +308,29 @@ class CourseController extends Controller
             ],
             'sections' => $this->outline($course, $progressRows, $this->access->canAccess($student, $course)),
             'course_progress' => $this->completion->courseProgress($student, $course),
-            'assessment' => $this->assessmentSummary($assessment, $student),
-            'tutor_url' => route('student.lessons.tutor', ['lesson' => $lesson->getKey()]),
+            'assessment' => $this->assessmentSummary($assessment, $student, $lesson),
             'previous' => $previous === null ? null : [
                 'id' => (int) $previous->getKey(),
                 'title' => $previous->title,
-                'url' => route('student.lessons.show', ['lesson' => $previous->getKey()]),
             ],
             'next' => $next === null ? null : [
                 'id' => (int) $next->getKey(),
                 'title' => $next->title,
-                'url' => route('student.lessons.show', ['lesson' => $next->getKey()]),
             ],
         ]);
     }
 
+    /**
+     * Shows the assessment for one lesson, or a preparing state when no
+     * assessment exists yet.
+     *
+     * Queues assessment generation when the lesson has no assessment yet.
+     * Aborts with 403 when the previous lesson is not finished.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Lesson  $lesson  Lesson whose assessment is shown.
+     * @return Response Inertia response rendering `Student/Assessment` with payload keys `lesson`, `course`, `assessment`, and `submit_url`.
+     */
     public function assessment(Request $request, Lesson $lesson): Response
     {
         $this->authorize('view', $lesson);
@@ -304,7 +345,7 @@ class CourseController extends Controller
         abort_unless(
             $this->access->isUnlocked($student, $course, $lesson),
             403,
-            'Finish the previous lesson before taking this assessment.',
+            'Please finish the previous lesson before taking this assessment.',
         );
 
         $assessment = $this->assessments->existingFor($lesson);
@@ -317,20 +358,28 @@ class CourseController extends Controller
             'lesson' => [
                 'id' => (int) $lesson->getKey(),
                 'title' => $lesson->title,
-                'url' => route('student.lessons.show', ['lesson' => $lesson->getKey()]),
             ],
             'course' => [
                 'id' => (int) $course->getKey(),
                 'title' => $course->title,
-                'url' => route('student.courses.show', ['course' => $course->getKey()]),
             ],
             'assessment' => $assessment === null
                 ? $this->preparingAssessment($lesson)
                 : $this->presentAssessment($assessment, $assessment->latestAttemptFor($student)),
-            'submit_url' => route('student.lessons.assessment.submit', ['lesson' => $lesson->getKey()]),
         ]);
     }
 
+    /**
+     * Records the student assessment attempt and redirects back to the
+     * assessment with a success or error flash message.
+     *
+     * Writes the attempt in the database. When no assessment exists yet,
+     * queues its generation and redirects to the lesson with an error flash
+     * message. Aborts with 403 when the previous lesson is not finished.
+     *
+     * @param  Request  $request  Validated `answers` map of question IDs to answers.
+     * @param  Lesson  $lesson  Lesson whose assessment is submitted.
+     */
     public function submitAssessment(Request $request, Lesson $lesson): RedirectResponse
     {
         $this->authorize('view', $lesson);
@@ -345,7 +394,7 @@ class CourseController extends Controller
         abort_unless(
             $this->access->isUnlocked($student, $course, $lesson),
             403,
-            'Finish the previous lesson before taking this assessment.',
+            'Please finish the previous lesson before taking this assessment.',
         );
 
         /** @var array{answers: array<string|int, int|string|null>} $data */
@@ -357,7 +406,7 @@ class CourseController extends Controller
                 }
 
                 if (! is_int($value) && ! (is_string($value) && mb_strlen($value) <= 5000)) {
-                    $fail('The :attribute must be an option number or a short essay answer.');
+                    $fail('The :attribute must be a valid option number or a short essay answer.');
                 }
             }],
         ]);
@@ -368,7 +417,7 @@ class CourseController extends Controller
             $this->assessments->queueGeneration($lesson);
 
             return to_route('student.lessons.show', ['lesson' => $lesson->getKey()])
-                ->with('error', 'The check is still being prepared. Try again in a moment.');
+                ->with('error', 'The assessment is still being prepared. Please try again in a moment.');
         }
 
         $attempt = $this->assessments->submit($student, $assessment, $data['answers']);
@@ -377,13 +426,20 @@ class CourseController extends Controller
             ->with(
                 $attempt->passed ? 'success' : 'error',
                 $attempt->passed
-                    ? 'Passed. The next lesson is now open.'
-                    : 'Not quite yet. Review the lesson and try again.',
+                    ? 'You passed the assessment. The next lesson is now open.'
+                    : 'You did not pass yet. Please review the lesson and try again.',
             );
     }
 
-    /** @return array<string, mixed> */
-    private function assessmentSummary(?LessonAssessment $assessment, User $student): array
+    /**
+     * Formats the assessment availability and latest attempt result for one
+     * lesson.
+     *
+     * @param  LessonAssessment|null  $assessment  Assessment for the lesson, when one exists.
+     * @param  User  $student  Student who may have attempted the assessment.
+     * @return array<string, mixed>
+     */
+    private function assessmentSummary(?LessonAssessment $assessment, User $student, Lesson $lesson): array
     {
         if ($assessment === null) {
             return [
@@ -395,7 +451,7 @@ class CourseController extends Controller
                 'total' => 0,
                 'percent' => null,
                 'pass_percent' => (int) config('services.study.assessment.pass_percent', 70),
-                'url' => null,
+                'lesson_id' => (int) $lesson->getKey(),
             ];
         }
 
@@ -410,11 +466,17 @@ class CourseController extends Controller
             'total' => $attempt?->total ?? $assessment->questions()->count(),
             'percent' => $attempt?->percent,
             'pass_percent' => (int) $assessment->pass_percent,
-            'url' => route('student.lessons.assessment.show', ['lesson' => $assessment->lesson_id]),
+            'lesson_id' => (int) $assessment->lesson_id,
         ];
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Formats the placeholder assessment payload shown while generation is
+     * still pending.
+     *
+     * @param  Lesson  $lesson  Lesson whose assessment is pending.
+     * @return array<string, mixed>
+     */
     private function preparingAssessment(Lesson $lesson): array
     {
         return [
@@ -427,7 +489,15 @@ class CourseController extends Controller
         ];
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Formats an assessment with its questions. When the student has passed,
+     * the payload also includes the correct answers, explanations, and attempt
+     * result.
+     *
+     * @param  LessonAssessment  $assessment  Assessment to format.
+     * @param  AssessmentAttempt|null  $attempt  Latest attempt by the student, when one exists.
+     * @return array<string, mixed>
+     */
     private function presentAssessment(LessonAssessment $assessment, ?AssessmentAttempt $attempt): array
     {
         $answerKeyVisible = $attempt?->passed === true;
@@ -496,7 +566,12 @@ class CourseController extends Controller
     }
 
     /**
-     * @param  Collection<int, LessonProgress>  $progressRows
+     * Builds the course outline payload with per-lesson progress and unlock
+     * state. Lessons unlock in order after the previous lesson is completed.
+     *
+     * @param  Course  $course  Course whose outline is built.
+     * @param  Collection<int, LessonProgress>  $progressRows  Student lesson progress keyed by lesson ID.
+     * @param  bool  $canAccess  Whether the student can access the course content.
      * @return list<array<string, mixed>>
      */
     private function outline(Course $course, Collection $progressRows, bool $canAccess): array
@@ -534,9 +609,6 @@ class CourseController extends Controller
                                     : LessonProgressStatus::NotStarted->value,
                                 'completed' => $isCompleted,
                                 'unlocked' => $isUnlocked,
-                                'url' => $isUnlocked
-                                    ? route('student.lessons.show', ['lesson' => $lesson->getKey()])
-                                    : null,
                             ];
                         })
                         ->values()
@@ -548,7 +620,9 @@ class CourseController extends Controller
     }
 
     /**
-     * @param  Collection<int, CourseMaterial>  $materials
+     * Formats lesson materials for display.
+     *
+     * @param  Collection<int, CourseMaterial>  $materials  Materials to format.
      * @return list<array<string, mixed>>
      */
     private function materials(Collection $materials): array
@@ -562,7 +636,13 @@ class CourseController extends Controller
             ->all();
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * Lists upcoming scheduled and live sessions for a course, limited to
+     * eight.
+     *
+     * @param  Course  $course  Course whose sessions are listed.
+     * @return list<array<string, mixed>>
+     */
     private function sessions(Course $course): array
     {
         return CallSession::query()
@@ -585,7 +665,7 @@ class CourseController extends Controller
                 'state' => $session->state(),
                 'starts_at' => $session->starts_at?->toIso8601String(),
                 'ends_at' => $session->ends_at?->toIso8601String(),
-                'join_url' => route('call.show', ['classroom' => $session->classroom_id]),
+                'classroom_id' => (int) $session->classroom_id,
             ])
             ->values()
             ->all();

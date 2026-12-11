@@ -10,10 +10,18 @@ use App\Support\HumanTime;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** One withdrawal from an instructor's platform balance. */
+/**
+ * Formats one payout withdrawal for display in an instructor payouts list.
+ */
 class PayoutResource extends JsonResource
 {
-    /** @return array<string, mixed> */
+    /**
+     * Formats the payout for display in an instructor payouts list. No
+     * database records are written.
+     *
+     * @param  Request  $request  Current request.
+     * @return array<string, mixed> Payout fields: id, amount_cents, currency, status, status_label, reference, created_at, and paid_at.
+     */
     public function toArray(Request $request): array
     {
         /** @var Payout $payout */

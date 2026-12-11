@@ -7,6 +7,18 @@ import { postJson } from '@/lib/http';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
 
+/**
+ * One draft question in the section questions panel.
+ *
+ * @property type - The question type, either multiple_choice or essay.
+ * @property prompt - The question text.
+ * @property options - The answer options for a multiple choice question. Empty for essay questions.
+ * @property correct_index - The index of the correct option for a multiple choice question, or null when none is marked.
+ * @property concept - The concept that the question covers.
+ * @property explanation - The explanation of the correct answer, or null.
+ * @property model_answer - The model answer for an essay question, or null.
+ * @property key_points - The key points for an essay question, or null.
+ */
 export interface QuestionDraft {
     type: string;
     prompt: string;
@@ -42,12 +54,17 @@ function blankQuestion(): QuestionDraft {
 }
 
 /**
- * AI question generation for one section, with instructor review.
+ * A panel for creating the section check questions for one section.
  *
- * The AI's only job inside the editor is drafting questions: Generate
- * drafts from the section's lessons, the instructor edits or writes
- * their own, and Save persists the reviewed set as the section-check
- * quiz lesson. Nothing is saved from a bare generation.
+ * The panel can generate draft questions from the lessons in the section.
+ * The instructor reviews and edits the drafts, or writes questions
+ * manually. Saving stores the reviewed questions as the section check quiz
+ * lesson. Generating drafts does not save anything.
+ *
+ * @param props - The section being edited and the close callback.
+ * @param props.section - The section to create questions for, or null when the panel is closed.
+ * @param props.onClose - Called when the panel closes.
+ * @returns The questions panel, or null when no section is selected.
  */
 export default function SectionQuestionsPanel({ section, onClose }: SectionQuestionsPanelProps) {
     const [drafts, setDrafts] = useState<QuestionDraft[]>([]);
@@ -101,7 +118,7 @@ export default function SectionQuestionsPanel({ section, onClose }: SectionQuest
                     key_points: question.key_points ?? null,
                 })),
             );
-            setNotice('Drafts generated — review each one, fix the correct answer, then save.');
+            setNotice('Drafts were generated. Review each draft, set the correct answer, and then save.');
         } catch {
             setNotice('Generation failed. Check your connection and try again, or add questions manually.');
         } finally {
@@ -155,7 +172,7 @@ export default function SectionQuestionsPanel({ section, onClose }: SectionQuest
                     <div>
                         <h2 className="text-[15px] font-semibold text-ink">Section questions</h2>
                         <p className="mt-0.5 text-[12.5px] text-ink-muted">
-                            {section.title} · AI drafts, you review — nothing saves until you approve it.
+                            {section.title}. AI has drafted the questions for your review. Nothing is saved until you approve the questions.
                         </p>
                     </div>
                     <button
@@ -192,8 +209,8 @@ export default function SectionQuestionsPanel({ section, onClose }: SectionQuest
 
                     {drafts.length === 0 ? (
                         <p className="rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-[13px] leading-relaxed text-ink-muted">
-                            No drafts yet. Generate from this section’s lessons, or add a question yourself —
-                            either way you approve every word before it saves.
+                            No drafts have been created yet. Generate questions from this section’s lessons, or add a question yourself.
+                            You approve every question before it is saved.
                         </p>
                     ) : (
                         drafts.map((draft, index) => (
@@ -268,7 +285,7 @@ export default function SectionQuestionsPanel({ section, onClose }: SectionQuest
                                         <textarea
                                             value={draft.model_answer ?? ''}
                                             onChange={(event) => update(index, { model_answer: event.target.value })}
-                                            placeholder="Model answer a strong response should approach"
+                                            placeholder="Write a model answer that a strong response should approach."
                                             rows={3}
                                             className="input resize-y text-[13px]"
                                             aria-label={`Question ${index + 1} model answer`}
@@ -278,7 +295,7 @@ export default function SectionQuestionsPanel({ section, onClose }: SectionQuest
                                             onChange={(event) =>
                                                 update(index, { key_points: event.target.value.split('\n') })
                                             }
-                                            placeholder={"Key points, one per line"}
+                                            placeholder={"Enter key points, one per line."}
                                             rows={3}
                                             className="input resize-y text-[13px]"
                                             aria-label={`Question ${index + 1} key points`}
@@ -297,7 +314,7 @@ export default function SectionQuestionsPanel({ section, onClose }: SectionQuest
                                     <input
                                         value={draft.explanation ?? ''}
                                         onChange={(event) => update(index, { explanation: event.target.value })}
-                                        placeholder="Why the answer is correct"
+                                        placeholder="Explain why the answer is correct."
                                         className="input h-9 text-[13px]"
                                         aria-label={`Question ${index + 1} explanation`}
                                     />
@@ -311,7 +328,7 @@ export default function SectionQuestionsPanel({ section, onClose }: SectionQuest
                     <p className="min-w-0 flex-1 truncate text-[12.5px] text-ink-muted">
                         {invalid && drafts.length > 0
                             ? 'Every multiple-choice draft needs 4 options and a marked correct answer.'
-                            : 'Saved as the “Section check” quiz lesson.'}
+                            : 'Questions are saved as the “Section check” quiz lesson.'}
                     </p>
                     <Button variant="quiet" onClick={close}>Cancel</Button>
                     <Button

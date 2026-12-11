@@ -6,6 +6,8 @@ namespace Tests\Feature;
 
 use App\Models\Classroom;
 use App\Models\User;
+use App\Services\BoardSessions;
+use App\Services\LiveBoardStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -60,7 +62,7 @@ class BoardTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.page', 5);
 
-        // The canvas holds one page, but the deck under it does not move.
+        // Switching to canvas does not change the PDF page.
         $this->actingAs($instructor)
             ->patchJson("/classes/{$classroom->id}/board", ['surface' => 'canvas', 'page' => 1])
             ->assertOk()
@@ -107,7 +109,7 @@ class BoardTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_the_server_refuses_to_store_drawings(): void
+    public function test_the_board_settings_endpoint_refuses_bulk_drawings(): void
     {
         $instructor = User::factory()->instructor()->create();
         $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
@@ -115,19 +117,83 @@ class BoardTest extends TestCase
         $this->actingAs($instructor)
             ->patchJson("/classes/{$classroom->id}/board", [
                 'strokes' => [
-                    ['id' => 1, 'tool' => 'pen', 'color' => '#0b57d0', 'width' => 0.004, 'page' => 1, 'points' => [[0.1, 0.1], [0.2, 0.25]]],
+                    ['id' => 1, 'tool' => 'pen', 'color' => '#0b57d0', 'width' => 0.004, 'surface' => 'canvas', 'page' => 1, 'points' => [[0.1, 0.1], [0.2, 0.25]]],
                 ],
             ])
             ->assertStatus(422)
-            ->assertJsonPath('message', 'Drawings live in the room only. The board saves its surface and its page.');
+            ->assertJsonPath('message', 'Drawings cannot be saved here. This request only changes the board surface and page.');
 
-        // Nothing about that request reached a table: no room was created and
-        // the board itself is untouched.
         $this->assertDatabaseCount('call_sessions', 0);
         $this->assertDatabaseMissing('call_sessions', ['classroom_id' => $classroom->id]);
     }
 
-    public function test_the_board_state_never_carries_ink(): void
+    /**
+     * @return array<string, mixed>
+     */
+    private function strokePayload(int $id = 11, string $tool = 'pen'): array
+    {
+        return [
+            'action' => 'add',
+            'stroke' => [
+                'id' => $id,
+                'tool' => $tool,
+                'color' => '#0b57d0',
+                'width' => 0.004,
+                'surface' => 'canvas',
+                'page' => 1,
+                'points' => [[0.1, 0.1], [0.2, 0.25]],
+            ],
+        ];
+    }
+
+    public function test_drawings_are_stored_for_the_live_session_and_deleted_when_the_class_ends(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $student = User::factory()->student()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
+        $this->member($student, $classroom);
+
+        $session = app(BoardSessions::class)->open($classroom, $instructor);
+        $url = "/classes/{$classroom->id}/call/board/strokes";
+
+        // A student without drawing permission receives a forbidden response.
+        $this->actingAs($student)->postJson($url, $this->strokePayload())->assertForbidden();
+
+        // The instructor can save a stroke. The stroke is included in the board
+        // state for joining users.
+        $this->actingAs($instructor)->postJson($url, $this->strokePayload())->assertOk();
+
+        // Laser strokes are not stored.
+        $this->actingAs($instructor)->postJson($url, $this->strokePayload(12, 'laser'))->assertOk();
+
+        $state = $this->actingAs($instructor)
+            ->patchJson("/classes/{$classroom->id}/board", ['surface' => 'canvas'])
+            ->assertOk()
+            ->json('data');
+
+        $this->assertCount(1, $state['strokes']);
+        $this->assertSame(11, $state['strokes'][0]['id']);
+
+        $this->actingAs($instructor)->postJson($url, ['action' => 'remove', 'id' => 11])->assertOk();
+
+        $state = $this->actingAs($instructor)
+            ->patchJson("/classes/{$classroom->id}/board", ['surface' => 'canvas'])
+            ->assertOk()
+            ->json('data');
+        $this->assertSame([], $state['strokes']);
+
+        // Ending the class deletes stored strokes.
+        $this->actingAs($instructor)->postJson($url, $this->strokePayload(21))->assertOk();
+        $this->actingAs($instructor)->postJson("/classes/{$classroom->id}/call/session/end")->assertOk();
+
+        $this->assertSame(
+            [],
+            app(LiveBoardStore::class)->strokesFor((int) $classroom->id, $session->token),
+        );
+        $this->assertSame('completed', $session->fresh()->status->value);
+    }
+
+    public function test_the_board_state_has_no_drawings_without_a_live_session(): void
     {
         $instructor = User::factory()->instructor()->create();
         $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
@@ -193,7 +259,7 @@ class BoardTest extends TestCase
         Storage::disk('local')->assertExists($first->path);
         Storage::disk('local')->assertExists($second->path);
 
-        // The newer deck is on the board, but the first one was not deleted.
+        // The board uses the second PDF. The first PDF remains in the class library.
         $this->assertSame($second->id, $classroom->board->fresh()->document_id);
 
         $this->actingAs($instructor)
@@ -204,7 +270,7 @@ class BoardTest extends TestCase
 
         $this->assertSame($first->id, $classroom->board->fresh()->document_id);
 
-        // Students can reuse the stream but cannot change which PDF is shown.
+        // Students cannot change the board document.
         $this->actingAs($student)
             ->postJson("/classes/{$classroom->id}/board/documents/{$second->id}/present")
             ->assertForbidden();

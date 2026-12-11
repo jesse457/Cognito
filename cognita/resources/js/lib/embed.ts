@@ -1,9 +1,10 @@
 /**
- * A video URL becomes an embed only for the two hosts we trust with it.
+ * Converts a YouTube or Vimeo video URL to an embed URL.
  *
- * Everything else stays an ordinary link, so a lesson can never smuggle an
- * arbitrary frame into the page. The instructor's preview and the student's
- * lesson page share this one rule.
+ * URLs from other hosts return null so that they are not embedded in a page.
+ *
+ * @param url - The video URL to convert, or null.
+ * @returns The embed URL, or null when the URL is empty, invalid, or from an unsupported host.
  */
 export function embedUrl(url: string | null): string | null {
     if (url === null || url.trim() === '') {

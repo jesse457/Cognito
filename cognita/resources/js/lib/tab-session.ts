@@ -1,13 +1,16 @@
 let current: string | null = null;
 
 /**
- * A stable, opaque id for this page.
+ * Returns a stable identifier for this browser tab.
  *
- * It is appended to the participant identity so two tabs of the same account are
- * two participants instead of a fight over one seat. Deliberately *not* stored
- * in sessionStorage: browsers copy that storage when a tab is duplicated, which
- * would give both tabs the same identity and make LiveKit kick one of them out
- * with a duplicate-identity error.
+ * The identifier is appended to the participant identity so that two tabs
+ * signed in to the same account join as separate participants. It is kept in
+ * memory and not stored in sessionStorage because browsers copy session
+ * storage when a tab is duplicated. Two tabs with the same identifier would
+ * be treated as one participant and the later connection would disconnect
+ * the earlier one.
+ *
+ * @returns The tab identifier. The same value is returned on every call in this tab.
  */
 export function tabSession(): string {
     current ??= create();

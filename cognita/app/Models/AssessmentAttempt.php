@@ -7,7 +7,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** One student's submission of a lesson assessment. */
+/** Stores one student's attempt at a lesson assessment. */
 class AssessmentAttempt extends Model
 {
     /** @var list<string> */
@@ -23,6 +23,11 @@ class AssessmentAttempt extends Model
         'completed_at',
     ];
 
+    /**
+     * Returns the attribute casts for this model.
+     *
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
@@ -36,13 +41,13 @@ class AssessmentAttempt extends Model
         ];
     }
 
-    /** @return BelongsTo<LessonAssessment, $this> */
+    /** Returns the assessment relation for this assessment attempt. @return BelongsTo<LessonAssessment, $this> */
     public function assessment(): BelongsTo
     {
         return $this->belongsTo(LessonAssessment::class, 'lesson_assessment_id');
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the user relation for this assessment attempt. @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

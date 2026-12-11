@@ -2,6 +2,11 @@ import { Head } from '@inertiajs/react';
 import InventoryTable from '@/components/admin/InventoryTable';
 import { pluralize } from '@/lib/utils';
 
+/**
+ * Props for the admin classes page.
+ *
+ * @property classrooms - All classes on the platform.
+ */
 interface AdminClassroomsProps {
     classrooms: Array<{
         id: number;
@@ -13,6 +18,15 @@ interface AdminClassroomsProps {
     }>;
 }
 
+/**
+ * The admin classes page.
+ *
+ * This page lists all classes in a read-only table. Classes are created
+ * by instructors.
+ *
+ * @param props.classrooms - All classes on the platform.
+ * @returns The classes table.
+ */
 export default function AdminClassrooms({ classrooms }: AdminClassroomsProps) {
     return (
         <>

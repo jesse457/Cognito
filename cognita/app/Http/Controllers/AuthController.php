@@ -17,16 +17,35 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Session authentication for all three roles. Self sign-up always creates a
- * student; instructors are promoted by an administrator.
+ * Handles sign-in, registration, and sign-out for all roles. Registration
+ * always creates a student account. Instructor accounts are promoted by an
+ * administrator.
  */
 class AuthController extends Controller
 {
+    /**
+     * Shows the sign-in page.
+     *
+     * No database records are written and no session data is changed.
+     *
+     * @return Response Inertia response rendering `Auth/SignIn` with no payload keys.
+     */
     public function showLogin(): Response
     {
         return Inertia::render('Auth/SignIn');
     }
 
+    /**
+     * Signs in a user with the submitted email and password, then redirects to
+     * the intended page or the dashboard.
+     *
+     * Writes rate limiter attempts in the cache and regenerates the session ID
+     * on success. Throws a validation exception with an `email` message when
+     * too many attempts were made or when the credentials do not match.
+     *
+     * @param  LoginRequest  $request  Validated email, password, and optional remember flag.
+     * @return RedirectResponse Redirects to the intended URL or the dashboard route.
+     */
     public function login(LoginRequest $request): RedirectResponse
     {
         /** @var array{email: string, password: string} $credentials */
@@ -37,7 +56,7 @@ class AuthController extends Controller
 
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             throw ValidationException::withMessages([
-                'email' => 'Too many sign-in attempts. Try again in a minute.',
+                'email' => 'Too many sign-in attempts. Please try again in a minute.',
             ]);
         }
 
@@ -47,7 +66,7 @@ class AuthController extends Controller
             RateLimiter::hit($throttleKey, 60);
 
             throw ValidationException::withMessages([
-                'email' => 'These credentials do not match our records.',
+                'email' => 'The email or password you entered is incorrect. Please check your details and try again.',
             ]);
         }
 
@@ -57,11 +76,27 @@ class AuthController extends Controller
         return redirect()->intended(route('dashboard'));
     }
 
+    /**
+     * Shows the registration page.
+     *
+     * No database records are written and no session data is changed.
+     *
+     * @return Response Inertia response rendering `Auth/Register` with no payload keys.
+     */
     public function showRegister(): Response
     {
         return Inertia::render('Auth/Register');
     }
 
+    /**
+     * Creates a new student account, signs the user in, and redirects to the
+     * dashboard.
+     *
+     * Creates the user record in the database and regenerates the session ID.
+     *
+     * @param  RegisterRequest  $request  Validated name, email, and password.
+     * @return RedirectResponse Redirects to the dashboard route.
+     */
     public function register(RegisterRequest $request): RedirectResponse
     {
         /** @var array{name: string, email: string, password: string} $data */
@@ -80,6 +115,14 @@ class AuthController extends Controller
         return redirect()->route('dashboard');
     }
 
+    /**
+     * Signs out the current user and redirects to the welcome page.
+     *
+     * Invalidates the session and regenerates the session token.
+     *
+     * @param  Request  $request  Current request.
+     * @return RedirectResponse Redirects to the welcome route.
+     */
     public function logout(Request $request): RedirectResponse
     {
         Auth::logout();

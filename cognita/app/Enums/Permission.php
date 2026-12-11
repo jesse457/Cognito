@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Enums;
 
 /**
- * Capabilities the role matrix grants. Policies decide whether a particular
- * user may exercise one on a particular model; controllers never read these
- * directly.
+ * Defines the permissions that roles can grant.
+ *
+ * Policies decide whether a user may perform an action on a particular model. Controllers do not read these values directly.
  */
 enum Permission: string
 {
@@ -23,12 +23,17 @@ enum Permission: string
     case AskQuestions = 'ask-questions';
     case UseAssistant = 'use-assistant';
 
-    /** @return list<string> Values stored as Spatie permission names. */
+    /**
+     * Returns all values that are stored as Spatie permission names.
+     *
+     * @return list<string>
+     */
     public static function values(): array
     {
         return array_map(static fn (self $permission): string => $permission->value, self::cases());
     }
 
+    /** Returns the display label for this permission. */
     public function label(): string
     {
         return match ($this) {

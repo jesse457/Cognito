@@ -3,7 +3,19 @@ import { useEffect, useRef } from 'react';
 import { cn, formatBytes, pluralize } from '@/lib/utils';
 import type { BoardDocumentSummary, BoardSurface } from '@/types';
 
-/** The PDFs that already belong to this class, plus an upload door. */
+/**
+ * A menu of the PDF documents attached to the class, with an upload option.
+ *
+ * @param props - Menu state, documents, and callbacks.
+ * @param props.open - Whether the menu is open.
+ * @param props.onOpenChange - Called when the menu opens or closes.
+ * @param props.documents - The PDF documents attached to the class.
+ * @param props.uploading - Whether a PDF upload is in progress.
+ * @param props.surface - The current surface, used to mark the active document.
+ * @param props.onSelect - Called when the user selects a document.
+ * @param props.onUpload - Called when the user chooses to upload a new PDF.
+ * @returns The menu button and, when open, the document list.
+ */
 export default function PdfLibrary({
     open,
     onOpenChange,
@@ -62,7 +74,7 @@ export default function PdfLibrary({
             >
                 <FilePdf size={15} aria-hidden="true" />
                 <span className="hidden sm:inline">
-                    {uploading ? 'Opening…' : documents.length > 0 ? 'Class PDFs' : 'Upload PDF'}
+                    {uploading ? 'Opening the PDF…' : documents.length > 0 ? 'Class PDFs' : 'Upload PDF'}
                 </span>
                 {documents.length > 0 ? <CaretDown size={11} aria-hidden="true" /> : null}
             </button>

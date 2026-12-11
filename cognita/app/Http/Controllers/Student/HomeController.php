@@ -23,15 +23,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The student home: a dashboard of the classes this student joined with a key.
- *
- * The key form stays at the top of the page because it is the one thing a
- * student arrives to do. Everything below it is orientation: which class is
- * live *right now*, how much time they have spent in class, when they were last
- * in a call, and the one-click way into each room.
- *
- * Attendance is automatic and read-only here — the same rows the instructor's
- * register shows, seen from the student's side.
+ * Shows the student home page with joined classrooms, live sessions,
+ * attendance totals, and recent sessions. Attendance shown here is
+ * recorded automatically during calls.
  */
 class HomeController extends Controller
 {
@@ -45,6 +39,15 @@ class HomeController extends Controller
         private readonly LearningOverview $learning,
     ) {}
 
+    /**
+     * Shows the student home page with learning overview, account summary,
+     * joined classrooms, live state, and recent sessions.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Current request.
+     * @return Response Inertia response rendering `Student/Home` with payload keys `learning`, `overview`, `stats`, `courses`, `classrooms`, and `recent`. `stats` contains classes, courses, live, in_call, time_in_class, and sessions.
+     */
     public function index(Request $request): Response
     {
         /** @var User $student */
@@ -87,7 +90,6 @@ class HomeController extends Controller
                     'last_attended' => $this->lastAttendedLabel($lastAttended[(int) $classroom->getKey()] ?? null),
                     'next_session' => $this->nextSession($nextSessions->get((int) $classroom->getKey())),
                     'payment' => $this->payments->stateForClassroom($classroom, $student),
-                    'call_url' => route('call.show', ['classroom' => $classroom->getKey()]),
                 ])
                 ->values()
                 ->all(),
@@ -96,9 +98,10 @@ class HomeController extends Controller
     }
 
     /**
-     * A whole-account summary: who the student is and everything they have
-     * built up across classes and the community, not just this week's classes.
+     * Returns an account summary for the student, including completed lessons
+     * and all-time session counts.
      *
+     * @param  User  $student  Student to summarize.
      * @return array<string, mixed>
      */
     private function overview(User $student): array
@@ -116,26 +119,17 @@ class HomeController extends Controller
                 ->count(),
             'sessions_all_time' => (int) AttendanceRecord::query()
                 ->where('user_id', $student->getKey())
-                ->where('created_at', '>=', now()->subDays(30))
                 ->count(),
-            'total_members_platform' => (int) User::query()->where('created_at', '>=', now()->subDays(30))->count(),
+            'total_members_platform' => (int) User::query()->count(),
         ];
     }
 
     /**
-     * The next session a student may enter for this class.
+     * Formats the next session a student may enter for a classroom, when one
+     * is announced.
      *
-     * A student can only enter a session the instructor announced, so this is
-     * the one they are waiting for.
-     *
-     * @return array{
-     *     when: string,
-     *     until: string,
-     *     title: string|null,
-     *     description: string|null,
-     *     state: string,
-     *     materials: list<array{id: int, name: string, pages: int, size: int, url: string}>
-     * }|null
+     * @param  CallSession|null  $session  Next announced session for the classroom.
+     * @return array{when: string, until: string, title: string|null, description: string|null, state: string, materials: list<array{id: int, name: string, pages: int, size: int, url: string}>}|null
      */
     private function nextSession(?CallSession $session): ?array
     {
@@ -154,9 +148,11 @@ class HomeController extends Controller
     }
 
     /**
-     * The student's own attendance rows for the recent past, newest first.
+     * Returns the student's attendance records for the recent history window,
+     * newest first.
      *
-     * @param  list<int>  $classroomIds
+     * @param  User  $student  Student whose records are loaded.
+     * @param  list<int>  $classroomIds  Classroom IDs to include.
      * @return Collection<int, AttendanceRecord>
      */
     private function history(User $student, array $classroomIds): Collection
@@ -175,11 +171,12 @@ class HomeController extends Controller
     }
 
     /**
-     * The most recent day each class was attended, for the "last in class" line
-     * on every class card. All-time, not just the history window.
+     * Returns the most recent attended day for each classroom, for all time.
+     * Keys are classroom IDs and values are Y-m-d dates.
      *
-     * @param  list<int>  $classroomIds
-     * @return array<int, string> classroom id => Y-m-d
+     * @param  User  $student  Student whose records are checked.
+     * @param  list<int>  $classroomIds  Classroom IDs to include.
+     * @return array<int, string>
      */
     private function lastAttended(User $student, array $classroomIds): array
     {
@@ -200,7 +197,12 @@ class HomeController extends Controller
             ->all();
     }
 
-    /** Whether this record is in a call right now (open, heartbeated recently). */
+    /**
+     * Returns whether an attendance record is currently in a call. The record
+     * must be open and heartbeated recently.
+     *
+     * @param  AttendanceRecord  $record  Attendance record to check.
+     */
     private function isPresent(AttendanceRecord $record): bool
     {
         $window = now()->subSeconds(AttendanceTracker::PRESENT_WINDOW_SECONDS);
@@ -210,7 +212,13 @@ class HomeController extends Controller
             && $record->last_seen_at->getTimestamp() >= $window->getTimestamp();
     }
 
-    /** Total seconds attended inside the last N days of the history window. */
+    /**
+     * Returns the total attended seconds within the last number of days of the
+     * history window.
+     *
+     * @param  Collection<int, AttendanceRecord>  $history  Attendance records to total.
+     * @param  int  $days  Number of days to include.
+     */
     private function secondsSince(Collection $history, int $days): int
     {
         $from = now()->subDays($days - 1)->startOfDay();
@@ -220,16 +228,22 @@ class HomeController extends Controller
             ->sum(static fn (AttendanceRecord $record): int => $record->seconds());
     }
 
+    /**
+     * Returns a short label for the last attended date.
+     *
+     * @param  string|null  $date  Last attended date in Y-m-d format, when known.
+     */
     private function lastAttendedLabel(?string $date): string
     {
         return HumanTime::lastAttended($date);
     }
 
     /**
-     * The courses this student is enrolled in through their classes.
+     * Groups the student classrooms by course and returns course totals with
+     * live state.
      *
-     * @param  Collection<int, Classroom>  $classrooms
-     * @param  list<int>  $liveIds
+     * @param  Collection<int, Classroom>  $classrooms  Classrooms joined by the student.
+     * @param  list<int>  $liveIds  IDs of classrooms that are currently live.
      * @return list<array{id: int, title: string, classes: int, members: int, live: bool}>
      */
     private function courses(Collection $classrooms, array $liveIds): array
@@ -252,10 +266,11 @@ class HomeController extends Controller
     }
 
     /**
-     * The handful of latest call sessions, as the student experienced them.
+     * Returns the five most recent attended sessions for display on the
+     * student home page.
      *
-     * @param  Collection<int, AttendanceRecord>  $history
-     * @return list<array{id: int, classroom: string, classroom_id: int, when: string, duration: string, live: bool, href: string}>
+     * @param  Collection<int, AttendanceRecord>  $history  Recent attendance records, newest first.
+     * @return list<array{id: int, classroom: string, classroom_id: int, when: string, duration: string, live: bool}>
      */
     private function recent(Collection $history): array
     {
@@ -272,7 +287,6 @@ class HomeController extends Controller
                 'live' => $record->left_at === null
                     && $record->last_seen_at !== null
                     && $record->last_seen_at->getTimestamp() >= $window->getTimestamp(),
-                'href' => route('call.show', ['classroom' => $record->classroom_id]),
             ])
             ->values()
             ->all();

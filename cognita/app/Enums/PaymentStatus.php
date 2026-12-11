@@ -5,12 +5,9 @@ declare(strict_types=1);
 namespace App\Enums;
 
 /**
- * How far a student is through paying for a course.
+ * Defines the payment status of a course enrollment.
  *
- * A free course leaves the enrolment at `free`. A paid course starts at
- * `unpaid`, moves to `pending` when the student says they have paid, and only
- * reaches `paid` when the instructor confirms it. The live room checks that
- * final state, never the intent.
+ * A free course uses the free status. A paid course starts as unpaid. The status becomes pending when the student reports payment. The status becomes paid only when the instructor confirms the payment. Access checks use the paid status.
  */
 enum PaymentStatus: string
 {
@@ -19,6 +16,7 @@ enum PaymentStatus: string
     case Pending = 'pending';
     case Paid = 'paid';
 
+    /** Returns the display label for this case. */
     public function label(): string
     {
         return match ($this) {
@@ -29,20 +27,22 @@ enum PaymentStatus: string
         };
     }
 
+    /** Returns whether this payment status is Paid. */
     public function isPaid(): bool
     {
         return $this === self::Paid;
     }
 
+    /** Returns whether this payment status is Pending. */
     public function isPending(): bool
     {
         return $this === self::Pending;
     }
 
     /**
-     * The only legal moves on a paid enrolment: unpaid → pending → paid.
-     * The instructor may also send a pending claim back to unpaid when the
-     * reported payment does not check out. A free enrolment never moves.
+     * Returns the statuses that this case can transition to.
+     *
+     * An unpaid enrollment can become pending or paid. A pending enrollment can become paid, or the instructor can return it to unpaid if the reported payment cannot be confirmed. A paid enrollment can be returned to unpaid by the instructor. A free enrollment cannot transition.
      *
      * @return list<self>
      */
@@ -56,12 +56,13 @@ enum PaymentStatus: string
         };
     }
 
+    /** Returns whether this case can transition to the given target status. */
     public function canTransitionTo(self $target): bool
     {
         return in_array($target, $this->transitions(), true);
     }
 
-    /** Values the instructor may set on a paid enrolment. */
+    /** Returns the values that an instructor may set on a paid enrollment. */
     public static function assignable(): array
     {
         return [self::Unpaid->value, self::Pending->value, self::Paid->value];

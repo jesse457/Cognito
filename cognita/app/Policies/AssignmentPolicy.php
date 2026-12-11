@@ -10,16 +10,19 @@ use App\Models\Course;
 use App\Models\User;
 
 /**
- * Assignments are visible to the class or course they were set for, and only
- * the instructor who owns that class or course can manage them.
+ * Defines authorization for assignments.
+ *
+ * An assignment is visible to the classroom or course it was set for. Only the instructor who owns that classroom or course can manage the assignment.
  */
 class AssignmentPolicy
 {
+    /** Determines whether the user may view any assignments. */
     public function viewAny(User $actor): bool
     {
         return $actor->isInstructor() || $actor->isStudent() || $actor->isAdmin();
     }
 
+    /** Determines whether the user may view the assignment. */
     public function view(User $actor, Assignment $assignment): bool
     {
         if ($actor->isAdmin()) {
@@ -42,6 +45,7 @@ class AssignmentPolicy
             || ($actor->isStudent() && $course->isEnrolledBy($actor));
     }
 
+    /** Determines whether the user may create an assignment for the given classroom or course. */
     public function create(User $actor, ?Classroom $classroom = null, ?Course $course = null): bool
     {
         if ($classroom !== null) {
@@ -51,16 +55,19 @@ class AssignmentPolicy
         return $course !== null && $this->ownsCourse($actor, $course);
     }
 
+    /** Determines whether the user may update the assignment. */
     public function update(User $actor, Assignment $assignment): bool
     {
         return $this->ownsAssignment($actor, $assignment);
     }
 
+    /** Determines whether the user may delete the assignment. */
     public function delete(User $actor, Assignment $assignment): bool
     {
         return $this->update($actor, $assignment);
     }
 
+    /** Determines whether the user may submit the assignment. */
     public function submit(User $actor, Assignment $assignment): bool
     {
         $classroom = $assignment->classroom;
@@ -74,6 +81,7 @@ class AssignmentPolicy
         return $course !== null && $course->isEnrolledBy($actor);
     }
 
+    /** Determines whether the user may grade submissions for the assignment. */
     public function grade(User $actor, Assignment $assignment): bool
     {
         return $this->update($actor, $assignment);

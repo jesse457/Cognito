@@ -7,13 +7,12 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Query-path indexes the original schema missed.
+ * This migration adds indexes for frequent query filters on foreign key
+ * and status columns.
  *
- * PostgreSQL does not index foreign keys automatically, so every
- * `instructor_id` / reverse-membership lookup below was a sequential scan
- * as those tables grew. Each index mirrors an actual WHERE/GROUP BY in
- * the codebase (dashboard counts, roster filters, attendance summaries,
- * keyword membership checks) and nothing more.
+ * PostgreSQL does not create indexes for foreign keys automatically.
+ * These indexes support dashboard counts, roster filters, attendance
+ * summaries, and membership checks.
  */
 return new class extends Migration
 {

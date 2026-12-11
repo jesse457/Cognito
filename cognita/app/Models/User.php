@@ -17,6 +17,11 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
 
+/**
+ * Stores one user account.
+ *
+ * The role column mirrors the single Spatie role assigned to the user. Authorization decisions use Spatie permissions.
+ */
 class User extends Authenticatable implements Wallet
 {
     /** @use HasFactory<UserFactory> */
@@ -45,6 +50,8 @@ class User extends Authenticatable implements Wallet
     ];
 
     /**
+     * Returns the attribute casts for this model.
+     *
      * @return array<string, string>
      */
     protected function casts(): array
@@ -58,21 +65,16 @@ class User extends Authenticatable implements Wallet
     }
 
     /**
-     * Keep the Spatie assignment and the indexed `role` column in step.
+     * Keeps the Spatie role assignment and the indexed role column in sync.
      *
-     * The column is a denormalised mirror of the single Spatie role: it
-     * keeps role-filtered admin queries on one indexed column, while every
-     * authorization decision (middleware, Gate/can()) reads Spatie. Writes
-     * through either path re-sync the other; the mirror write is a direct
-     * UPDATE that fires no events, so the two hooks cannot recurse.
+     * The role column mirrors the single Spatie role assigned to the user. Role-filtered admin queries use the indexed column, while authorization decisions use Spatie. Writes through either path update the other value. The mirrored values are written with a direct database update that does not fire model events, preventing recursive updates.
      */
-    /** Set in `saving` when the mirrored column changes; consumed in `saved`. */
+    /** Indicates that the mirrored role column changed during saving and must be synced after the model is saved. */
     private bool $roleSyncPending = false;
 
     protected static function booted(): void
     {
-        // `wasChanged()` is already empty by the time `saved` fires, so the
-        // pending sync is captured while the change is still dirty.
+        // The pending sync must be recorded during saving because wasChanged() is empty by the time the saved event fires.
         static::saving(static function (User $user): void {
             if ($user->isDirty('role')) {
                 $user->roleSyncPending = true;
@@ -87,7 +89,11 @@ class User extends Authenticatable implements Wallet
         });
     }
 
-    /** @param mixed ...$roles */
+    /**
+     * Syncs the Spatie roles for this user and updates the mirrored role column.
+     *
+     * @param  mixed  ...$roles
+     */
     public function syncRoles(...$roles): static
     {
         $this->spatieSyncRoles(...$roles);
@@ -96,7 +102,11 @@ class User extends Authenticatable implements Wallet
         return $this;
     }
 
-    /** @param mixed ...$roles */
+    /**
+     * Assigns Spatie roles to this user and updates the mirrored role column.
+     *
+     * @param  mixed  ...$roles
+     */
     public function assignRole(...$roles): static
     {
         $this->spatieAssignRole(...$roles);
@@ -105,6 +115,11 @@ class User extends Authenticatable implements Wallet
         return $this;
     }
 
+    /**
+     * Removes Spatie roles from this user and updates the mirrored role column.
+     *
+     * @param  mixed  ...$role
+     */
     public function removeRole(...$role): static
     {
         $this->spatieRemoveRole(...$role);
@@ -113,7 +128,7 @@ class User extends Authenticatable implements Wallet
         return $this;
     }
 
-    /** Write the first assigned Spatie role back to the indexed column. */
+    /** Writes the first assigned Spatie role to the indexed role column. This method updates the database directly. */
     private function mirrorRoleColumn(): void
     {
         $name = $this->roles->first()?->name;
@@ -128,47 +143,43 @@ class User extends Authenticatable implements Wallet
         static::query()->whereKey($this->getKey())->update(['role' => $role->value]);
     }
 
-    // ---------------------------------------------------------------------
-    // Relationships
-    // ---------------------------------------------------------------------
-
-    /** Courses this user instructs. @return HasMany<Course, $this> */
+    /** Returns the courses instructed by this user. @return HasMany<Course, $this> */
     public function courses(): HasMany
     {
         return $this->hasMany(Course::class, 'instructor_id');
     }
 
-    /** Classes this user instructs. @return HasMany<Classroom, $this> */
+    /** Returns the classrooms instructed by this user. @return HasMany<Classroom, $this> */
     public function classrooms(): HasMany
     {
         return $this->hasMany(Classroom::class, 'instructor_id');
     }
 
-    /** Courses this student is enrolled in. @return HasMany<Enrollment, $this> */
+    /** Returns the enrollments for this user as a student. @return HasMany<Enrollment, $this> */
     public function enrollments(): HasMany
     {
         return $this->hasMany(Enrollment::class, 'student_id');
     }
 
-    /** Classes this student joined with a key. @return HasMany<ClassroomMembership, $this> */
+    /** Returns the classroom memberships for this user as a student. @return HasMany<ClassroomMembership, $this> */
     public function classroomMemberships(): HasMany
     {
         return $this->hasMany(ClassroomMembership::class, 'student_id');
     }
 
-    /** @return HasMany<AttendanceRecord, $this> */
+    /** Returns the attendance records for this user. @return HasMany<AttendanceRecord, $this> */
     public function attendanceRecords(): HasMany
     {
         return $this->hasMany(AttendanceRecord::class);
     }
 
-    /** Collections this instructor earned. @return HasMany<PaymentTransaction, $this> */
+    /** Returns the payment transactions for this user as an instructor. @return HasMany<PaymentTransaction, $this> */
     public function paymentTransactions(): HasMany
     {
         return $this->hasMany(PaymentTransaction::class, 'instructor_id');
     }
 
-    /** Classes this student joined with a key. @return BelongsToMany<Classroom, $this> */
+    /** Returns the classrooms that this user has joined as a student. @return BelongsToMany<Classroom, $this> */
     public function joinedClassrooms(): BelongsToMany
     {
         return $this->belongsToMany(Classroom::class, 'classroom_memberships', 'student_id', 'classroom_id')
@@ -176,52 +187,48 @@ class User extends Authenticatable implements Wallet
             ->withTimestamps();
     }
 
-    /** Courses this teacher authored. @return HasMany<Course, $this> */
+    /** Returns the courses instructed by this user. @return HasMany<Course, $this> */
     public function authoredCourses(): HasMany
     {
         return $this->hasMany(Course::class, 'instructor_id');
     }
 
-    /** Concepts this student still finds difficult. @return HasMany<StudentWeakness, $this> */
+    /** Returns the concepts recorded as weaknesses for this user. @return HasMany<StudentWeakness, $this> */
     public function weaknesses(): HasMany
     {
         return $this->hasMany(StudentWeakness::class);
     }
 
-    /** Lesson assessments this student has attempted. @return HasMany<AssessmentAttempt, $this> */
+    /** Returns the assessment attempts made by this user. @return HasMany<AssessmentAttempt, $this> */
     public function assessmentAttempts(): HasMany
     {
         return $this->hasMany(AssessmentAttempt::class);
     }
 
-    /** Assignments this student has submitted. @return HasMany<AssignmentSubmission, $this> */
+    /** Returns the assignment submissions made by this user as a student. @return HasMany<AssignmentSubmission, $this> */
     public function assignmentSubmissions(): HasMany
     {
         return $this->hasMany(AssignmentSubmission::class, 'student_id');
     }
 
-    // ---------------------------------------------------------------------
-    // Role helpers
-    // ---------------------------------------------------------------------
+    // Role and permission helpers.
 
     /**
-     * Spatie-backed permission check (Gate + permission cache), keeping the
-     * typed enum call sites in policies.
+     * Returns whether this user has the given permission through Spatie. The check uses the Gate and the Spatie permission cache.
      */
     public function hasPermission(Permission $permission): bool
     {
         return $this->can($permission->value);
     }
 
+    /** Returns whether this account has the Active status. */
     public function isActive(): bool
     {
         return $this->status === UserStatus::Active;
     }
 
     /**
-     * Role checks read Spatie when the relation is already loaded, and the
-     * mirrored column otherwise — so policy checks on a freshly
-     * authenticated user cost no extra query.
+     * Returns whether this user has the Admin role. If the Spatie roles relation is already loaded, the check uses Spatie. Otherwise, the check uses the mirrored role column. This avoids an extra query for a newly authenticated user.
      */
     public function isAdmin(): bool
     {
@@ -230,6 +237,7 @@ class User extends Authenticatable implements Wallet
             : $this->role === UserRole::Admin;
     }
 
+    /** Returns whether this user has the Instructor role. Uses the loaded Spatie roles relation if available, and otherwise uses the mirrored role column. */
     public function isInstructor(): bool
     {
         return $this->relationLoaded('roles')
@@ -237,6 +245,7 @@ class User extends Authenticatable implements Wallet
             : $this->role === UserRole::Instructor;
     }
 
+    /** Returns whether this user has the Student role. Uses the loaded Spatie roles relation if available, and otherwise uses the mirrored role column. */
     public function isStudent(): bool
     {
         return $this->relationLoaded('roles')
@@ -244,7 +253,7 @@ class User extends Authenticatable implements Wallet
             : $this->role === UserRole::Student;
     }
 
-    /** Two-letter monogram for avatars and call tiles. */
+    /** Returns a two-letter monogram for use in avatars and call tiles. Returns a question mark if the name is empty. */
     public function initials(): string
     {
         $parts = preg_split('/\s+/', trim($this->name)) ?: [];

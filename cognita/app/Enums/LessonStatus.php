@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Enums;
 
-/** Whether students can see and open a lesson. */
+/** Defines whether students can see and open a lesson. */
 enum LessonStatus: string
 {
     case Draft = 'draft';
     case Published = 'published';
 
+    /** Returns the display label for this case. */
     public function label(): string
     {
         return match ($this) {
@@ -18,12 +19,13 @@ enum LessonStatus: string
         };
     }
 
+    /** Returns whether this status allows students to see the lesson. */
     public function isVisibleToStudents(): bool
     {
         return $this === self::Published;
     }
 
-    /** Values accepted by lesson forms. */
+    /** Returns all values that are accepted by lesson forms. */
     public static function values(): array
     {
         return array_map(static fn (self $status): string => $status->value, self::cases());

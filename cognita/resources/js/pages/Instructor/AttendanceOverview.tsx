@@ -9,6 +9,19 @@ import { Field, TextInput } from '@/components/ui/Field';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
 
+/**
+ * Attendance totals for one class on the selected day.
+ *
+ * @property id - The class ID.
+ * @property name - The class name.
+ * @property course - The course name, or null if the class has no course.
+ * @property members - The number of enrolled students.
+ * @property present - The number of students present.
+ * @property absent - The number of students absent.
+ * @property rate - The attendance rate as a percentage, or null if there is no data.
+ * @property live - Whether a call is currently open for the class.
+ * @property date - The date these totals apply to.
+ */
 interface AttendanceRow {
     id: number;
     name: string;
@@ -18,11 +31,19 @@ interface AttendanceRow {
     absent: number;
     rate: number | null;
     live: boolean;
-    class_url: string;
-    attendance_url: string;
-    call_url: string;
+    date: string;
 }
 
+/**
+ * Attendance totals for one day in the seven-day trend.
+ *
+ * @property date - The date in YYYY-MM-DD format.
+ * @property label - The short day label shown under the chart.
+ * @property day - The day of the month shown under the chart.
+ * @property present - The number of distinct students in a call that day.
+ * @property total - The total number of enrolled students that day.
+ * @property rate - The attendance rate as a percentage, or null if there is no data.
+ */
 interface TrendDay {
     date: string;
     label: string;
@@ -32,6 +53,13 @@ interface TrendDay {
     rate: number | null;
 }
 
+/**
+ * Props for the instructor attendance overview page.
+ *
+ * @property filters - The selected attendance date.
+ * @property stats - Attendance totals across all classes for the selected day.
+ * @property report - Per-class attendance rows and the seven-day trend.
+ */
 interface AttendanceOverviewProps {
     filters: { date: string };
     stats: { classes: number; students: number; present: number; absent: number; rate: number | null };
@@ -44,6 +72,12 @@ interface AttendanceOverviewProps {
     };
 }
 
+/**
+ * Returns the chip class for an attendance rate.
+ *
+ * @param rate - The attendance rate as a percentage, or null if there is no data.
+ * @returns The chip class name.
+ */
 function rateTone(rate: number | null): string {
     if (rate === null) return 'chip-neutral';
     if (rate >= 75) return 'chip-live';
@@ -51,6 +85,18 @@ function rateTone(rate: number | null): string {
     return 'chip-danger';
 }
 
+/**
+ * The instructor attendance overview page.
+ *
+ * This page shows attendance totals across all classes for the selected
+ * day, a seven-day trend, and per-class totals. The instructor can open
+ * a class register from this page.
+ *
+ * @param props.filters - The selected attendance date.
+ * @param props.stats - Attendance totals across all classes for the selected day.
+ * @param props.report - Per-class attendance rows and the seven-day trend.
+ * @returns The attendance overview page.
+ */
 export default function InstructorAttendanceOverview({ filters, stats, report }: AttendanceOverviewProps) {
     function showDate(date: string): void {
         if (date === '') {
@@ -72,8 +118,8 @@ export default function InstructorAttendanceOverview({ filters, stats, report }:
                 <div>
                     <h1 className="page-title">Attendance</h1>
                     <p className="page-sub">
-                        Who turned up across every class on {report.date_label.toLowerCase()}. Open a class register
-                        for names, first joined, time in class and the downloads.
+                        This page shows attendance across all classes for {report.date_label.toLowerCase()}. Open a
+                        class register to see names, first joined times, time in class, and downloads.
                     </p>
                 </div>
 
@@ -106,7 +152,8 @@ export default function InstructorAttendanceOverview({ filters, stats, report }:
                             Seven-day trend
                         </h2>
                         <p className="meta mt-0.5">
-                            Distinct students in a call each day, ending {report.date_label}.
+                            This chart shows the number of distinct students in a call each day. It ends on{' '}
+                            {report.date_label}.
                         </p>
                     </div>
                     <span className="chip chip-neutral">unique students</span>
@@ -153,7 +200,7 @@ export default function InstructorAttendanceOverview({ filters, stats, report }:
                 {report.rows.length === 0 ? (
                     <EmptyState
                         title="No classes yet"
-                        body="Create a class and share its key. Once students join a call, the register fills itself."
+                        body="Create a class and share its key. Attendance records appear here after students join a call."
                         action={
                             <Link href={routes.instructor.classrooms} className="btn btn-outline">
                                 Go to classes
@@ -180,7 +227,7 @@ export default function InstructorAttendanceOverview({ filters, stats, report }:
                                 {report.rows.map((row) => (
                                     <tr key={row.id} className="row-hover">
                                         <td className="td">
-                                            <Link href={row.class_url} className="font-medium text-ink hover:text-brand">
+                                            <Link href={routes.instructor.classroom(row.id)} className="font-medium text-ink hover:text-brand">
                                                 {row.name}
                                             </Link>
                                             <span className="block text-xs text-ink-soft">
@@ -222,18 +269,18 @@ export default function InstructorAttendanceOverview({ filters, stats, report }:
                                         </td>
                                         <td className="td text-right">
                                             <div className="flex justify-end gap-1.5">
-                                                <Link href={row.attendance_url} className="btn btn-outline btn-sm">
+                                                <Link href={routes.instructor.classroomAttendance(row.id, row.date)} className="btn btn-outline btn-sm">
                                                     Register
                                                 </Link>
                                                 <Link
-                                                    href={row.call_url}
+                                                    href={routes.call(row.id)}
                                                     className="btn btn-quiet btn-sm"
                                                     aria-label={`Open the call for ${row.name}`}
                                                 >
                                                     <Microphone size={14} weight="duotone" aria-hidden="true" />
                                                 </Link>
                                                 <Link
-                                                    href={row.class_url}
+                                                    href={routes.instructor.classroom(row.id)}
                                                     className="btn btn-quiet btn-sm"
                                                     aria-label={`Open ${row.name}`}
                                                 >
@@ -250,8 +297,8 @@ export default function InstructorAttendanceOverview({ filters, stats, report }:
             </section>
 
             <p className="text-xs leading-relaxed text-ink-muted">
-                Attendance is written by the call itself: a record starts when a student&apos;s call token is issued and
-                closes when they leave. Nothing on this page is marked by hand.
+                Attendance records are created by the call. A record starts when a student&apos;s call token is issued
+                and ends when the student leaves. Attendance is not entered manually on this page.
             </p>
         </>
     );

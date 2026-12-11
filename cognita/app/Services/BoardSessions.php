@@ -14,30 +14,19 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * The lifetime of one class session and the board inside it.
+ * Manages the live session and board state for a classroom.
  *
- * Everything here answers a single question — "which room, if any, is this class
- * in right now?" — so the controllers never have to. The rules the UI depends on:
- *
- *   - only the instructor opens a room, and only a session they scheduled or
- *     started themselves can be live,
- *   - a student who arrives before the instructor waits in the waiting room of
- *     the announced session; they never open one themselves,
- *   - a session that has ended, or whose window closed without it opening, is
- *     behind the student and cannot be rejoined,
- *   - losing the host's network, leaving the page or reconnecting never closes
- *     a live session,
- *   - rotating the board starts a clean canvas inside the same class session.
- *
- * The session row is also what attendance uses to keep one row per student for
- * the whole lesson. No ink passes through here: the token every browser compares
- * is what tells them all to blank the board at the same moment.
+ * This service determines which room a classroom is in at a given time. Only the instructor opens a room. A student who arrives before the instructor waits in the waiting room of the announced session and does not open a room. A session that has ended, or whose window closed without opening, cannot be rejoined. Losing a network connection, leaving the page or reconnecting does not close a live session. Restarting the board creates a new session token within the same call session. Attendance uses the session row to keep one attendance record per student for the lesson.
  */
 class BoardSessions
 {
-    public function __construct(private readonly DrawPermissions $permissions) {}
+    /** Creates the service with the drawing permissions service and the live board store. */
+    public function __construct(
+        private readonly DrawPermissions $permissions,
+        private readonly LiveBoardStore $boardStore,
+    ) {}
 
-    /** The room the class is in, or null when the instructor has not opened one. */
+    /** Returns the live session for the classroom, or null if the instructor has not opened a room. This method reads from the database. */
     public function live(Classroom $classroom): ?CallSession
     {
         return $classroom->callSessions()
@@ -48,14 +37,10 @@ class BoardSessions
     }
 
     /**
-     * Which of these classes are in a live room right now, in one query.
-     *
-     * The dashboard asks this question about every class it lists, so it must
-     * not become one query per card. The rule is exactly the one {@see self::live()}
-     * applies, only asked in the plural.
+     * Returns the ids of the given classrooms that currently have a live room. The check is performed in one database query. The rule is the same rule used by {@see self::live()}.
      *
      * @param  iterable<int>  $classroomIds
-     * @return list<int> ids of the classes with an open room
+     * @return list<int> ids of the classrooms with an open room
      */
     public function liveAmong(iterable $classroomIds): array
     {
@@ -76,10 +61,7 @@ class BoardSessions
     }
 
     /**
-     * The next session the instructor announced, whether or not it is due yet.
-     *
-     * A student entering this session waits in the waiting room until the
-     * instructor starts it.
+     * Returns the next session announced by the instructor for the classroom, whether or not it is due to start yet. A student who enters this session waits in the waiting room until the instructor starts it. This method reads from the database.
      */
     public function nextScheduled(Classroom $classroom): ?CallSession
     {
@@ -95,11 +77,7 @@ class BoardSessions
     }
 
     /**
-     * The next announced session for each of these classes, in one query.
-     *
-     * The dashboards ask this about every class they list, so it must not
-     * become one query per card. The rule is exactly the one
-     * {@see self::nextScheduled()} applies, only asked in the plural.
+     * Returns the next announced session for each given classroom, keyed by classroom id. The check is performed in one database query. The rule is the same rule used by {@see self::nextScheduled()}.
      *
      * @param  iterable<int>  $classroomIds
      * @return Collection<int, CallSession> keyed by classroom id
@@ -127,9 +105,7 @@ class BoardSessions
     }
 
     /**
-     * Whether a session was announced, its window closed and it never opened.
-     *
-     * A missed session is behind the students just like a finished one.
+     * Returns whether a session was announced, its window closed, and it was never started. This method reads from the database.
      */
     public function hasMissed(Classroom $classroom): bool
     {
@@ -140,7 +116,7 @@ class BoardSessions
             ->exists();
     }
 
-    /** The most recent session that is over, if the class has had one. */
+    /** Returns the most recent completed session for the classroom, or null if there is none. This method reads from the database. */
     public function lastEnded(Classroom $classroom): ?CallSession
     {
         return $classroom->callSessions()
@@ -150,12 +126,7 @@ class BoardSessions
     }
 
     /**
-     * What a student meets when they open the room of this class.
-     *
-     *   live     the instructor has the room open,
-     *   waiting  a session was announced and has not started yet,
-     *   passed   the session is over and cannot be rejoined,
-     *   none     the instructor has not announced anything.
+     * Returns the state of the classroom room as shown to a student. Returns "live" if the instructor has the room open. Returns "waiting" if a session was announced and has not started yet. Returns "passed" if the session is over and cannot be rejoined. Returns "none" if the instructor has not announced a session. This method reads from the database.
      */
     public function stateFor(Classroom $classroom): string
     {
@@ -169,10 +140,7 @@ class BoardSessions
     }
 
     /**
-     * The same state, once the caller has already resolved the rooms.
-     *
-     * The call heartbeat asks this every few seconds; re-asking the database
-     * the questions it has just answered would add four queries to every beat.
+     * Returns the room state for a classroom when the live and scheduled sessions have already been resolved by the caller. This avoids repeating database queries during call heartbeats.
      */
     public function stateGiven(Classroom $classroom, ?CallSession $live, ?CallSession $scheduled): string
     {
@@ -192,10 +160,7 @@ class BoardSessions
     }
 
     /**
-     * Announce a session: a title, a start time and the window it runs for.
-     *
-     * Only the instructor can do this. Students may only enter sessions that
-     * exist, which is why the room the student sees is always one of these.
+     * Creates a scheduled session for a classroom with a title, a start time and an end time. Only the instructor calls this method. Students can enter only sessions that have been created. This method writes the session to the database.
      */
     public function schedule(
         Classroom $classroom,
@@ -221,16 +186,15 @@ class BoardSessions
     }
 
     /**
-     * Join the live room, or open a fresh one. Only a host calls this: a student
-     * who arrives first waits for the room the instructor opens.
+     * Returns the live session for the classroom, or opens a new live session if there is none. Only a host calls this method. A student who arrives first waits for the room opened by the instructor. This method runs in a database transaction and may create or update a session.
      */
     public function open(Classroom $classroom, ?User $host = null): CallSession
     {
-        // Serialise "is there a live room yet?" across concurrent join clicks so
-        // two requests can never each create their own live session.
+        // Room opening is serialized across concurrent requests so that two requests cannot each create a live session.
         return DB::transaction(fn (): CallSession => $this->openUnlocked($classroom, $host));
     }
 
+    /** Returns the live session or opens a new one. Must be called inside a transaction. Takes a classroom row lock, starts a due scheduled session if one exists, and otherwise creates a live session in the database. */
     private function openUnlocked(Classroom $classroom, ?User $host): CallSession
     {
         $this->lock($classroom);
@@ -241,8 +205,7 @@ class BoardSessions
             return $this->touch($session) ?? $session;
         }
 
-        // An announced session that is already due becomes the live room, so
-        // the instructor can simply walk in when the lesson starts.
+        // A scheduled session that is already due becomes the live session.
         $due = $this->nextScheduled($classroom);
 
         if ($due !== null && $due->starts_at !== null && $due->starts_at->isPast() && ! $due->hasPassed()) {
@@ -260,16 +223,14 @@ class BoardSessions
     }
 
     /**
-     * Start an announced session now, even a little early or a little late.
-     *
-     * This is the instructor's "begin the lesson" action. Everyone waiting for
-     * that session sees the room open and joins it.
+     * Starts an announced session now, even if it is slightly early or slightly late. This is the action used by the instructor to begin the lesson. Students waiting for the session can then join the room. This method runs in a database transaction and updates the session in the database.
      */
     public function start(Classroom $classroom, ?User $host = null, ?CallSession $session = null): CallSession
     {
         return DB::transaction(fn (): CallSession => $this->startUnlocked($classroom, $host, $session));
     }
 
+    /** Starts a session without opening a transaction. Must be called inside a transaction. Takes a classroom row lock and updates the session status in the database, or opens a new live session if no suitable session exists. */
     private function startUnlocked(Classroom $classroom, ?User $host, ?CallSession $session): CallSession
     {
         $this->lock($classroom);
@@ -300,13 +261,13 @@ class BoardSessions
         return $session;
     }
 
-    /** Take the classroom row lock that makes room opening atomic. */
+    /** Takes a database row lock on the classroom. Room opening uses this lock to prevent concurrent requests from creating more than one live session. */
     private function lock(Classroom $classroom): void
     {
         Classroom::query()->whereKey($classroom->getKey())->lockForUpdate()->first();
     }
 
-    /** Mark activity without deciding whether the session should still exist. */
+    /** Updates the last seen time of a live session in the database. Does not decide whether the session should still exist. Returns the updated session, or null if the given session is null or is not live. */
     public function touch(?CallSession $session): ?CallSession
     {
         if ($session === null || ! $session->isLive()) {
@@ -318,7 +279,7 @@ class BoardSessions
         return $session;
     }
 
-    /** End a room. Only an explicit instructor "End class" reaches this. */
+    /** Ends a live session. Called only when the instructor explicitly ends the class. Updates the session in the database, clears drawing permissions for the classroom in the cache, and deletes the stored board strokes for the session from the cache. */
     public function end(?CallSession $session): void
     {
         if ($session === null || ! $session->isLive()) {
@@ -330,12 +291,14 @@ class BoardSessions
             'ended_at' => now(),
         ])->save();
 
-        // The pen goes back to the instructor with the room: the next class
-        // starts without anyone holding it.
+        // Drawing permissions are cleared when the session ends. The next session starts without any student able to draw.
         $this->permissions->clear((int) $session->classroom_id);
+
+        // Stored board strokes are deleted when the session ends. The next session starts with an empty board.
+        $this->boardStore->clear((int) $session->classroom_id, $session->token);
     }
 
-    /** End every open room of a class. */
+    /** Ends every open live session for the classroom. Updates the database and clears cache data through end() for each session. */
     public function endAll(Classroom $classroom): void
     {
         $classroom->callSessions()
@@ -346,11 +309,7 @@ class BoardSessions
     }
 
     /**
-     * Rotate the board into a new room inside the same class session.
-     *
-     * The instructor's "fresh page for the next exercise" move keeps attendance
-     * and the class session intact. The new token is what makes every browser
-     * clear its ink; the surface and the PDF on the board are kept.
+     * Starts a new board room within the same call session by replacing the session token. Attendance and the call session are kept. The new token causes browsers to clear their board drawings. The board surface and selected document are kept. This method updates the session in the database and deletes stored board strokes for the previous token from the cache.
      */
     public function restart(Classroom $classroom, ?User $host = null): CallSession
     {
@@ -359,6 +318,11 @@ class BoardSessions
         if ($session === null) {
             return $this->open($classroom, $host);
         }
+
+        $previousToken = $session->token;
+
+        // The new token starts a new board in the same session. Stored strokes for the previous token are deleted.
+        $this->boardStore->clear((int) $session->classroom_id, $previousToken);
 
         $session->forceFill([
             'token' => Str::random(20),
@@ -369,8 +333,7 @@ class BoardSessions
     }
 
     /**
-     * The sessions of a class, newest first, for the instructor and for the
-     * student who is waiting for one.
+     * Returns the sessions for a classroom, newest first. Used by the instructor and by students waiting for a session. This method reads from the database.
      *
      * @return Collection<int, CallSession>
      */

@@ -4,6 +4,7 @@ import DoctorReportView from '@/components/call/DoctorReportView';
 import WaitingRoom from '@/components/call/WaitingRoom';
 import { JOIN_PHASE_LABEL, type CallRole, type DoctorReport, type JoinPhase } from '@/realtime';
 import type { PaymentState, SessionState } from '@/types';
+import { routes } from '@/lib/routes';
 import { cn, formatMoment } from '@/lib/utils';
 
 interface CallLobbyProps {
@@ -19,31 +20,49 @@ interface CallLobbyProps {
     notice: string | null;
     doctor: DoctorReport | null;
     doctorBusy: boolean;
-    /** The state of the session this class is in. */
     sessionState: SessionState;
     sessionTitle: string | null;
     sessionDescription: string | null;
     sessionStartsAt: string | null;
-    /** Whether this student's payment unlocks the live room. */
     payment: PaymentState;
     onJoin: () => void;
     onRunDoctor: () => void;
-    /** The heartbeat endpoint the waiting room watches. */
     touchUrl: string;
     backUrl: string;
 }
 
 /**
- * What a person sees before they join.
+ * The screen shown before a participant joins a call.
  *
- * It is also the honest place to say what this board is: drawings belong to the
- * room, not to the class, so the next lesson starts clean. The card fades in
- * once, on arrival.
+ * For students, this screen enforces the session rules. A student cannot
+ * enter a session that the instructor has not announced. A session that has
+ * ended cannot be rejoined. A session that has been announced but has not
+ * opened yet shows the waiting room instead of the call. Drawings made on
+ * the board belong to the current room and are not saved for the class.
  *
- * For a student this is where the rules of the room are enforced: a session the
- * instructor never announced cannot be entered, a session that has passed
- * cannot be rejoined, and a session that was announced but has not opened is a
- * waiting room rather than a call.
+ * @param props - Classroom details, session state, payment state, and callbacks.
+ * @param props.classroom - The class name, join code, course, and instructor shown in the lobby.
+ * @param props.role - Whether the current user joins as the host or as a participant.
+ * @param props.driver - The name of the configured call driver.
+ * @param props.previewOnly - Whether no call server is configured and the board runs in local preview.
+ * @param props.secureContext - Whether the page is served from a secure origin.
+ * @param props.secureUrl - The secure URL to open when the page is not on a secure origin, or null.
+ * @param props.joining - Whether a join attempt is in progress.
+ * @param props.phase - The current join phase, or null when not joining.
+ * @param props.error - The join error message to show, or null.
+ * @param props.notice - The notice message to show when there is no error, or null.
+ * @param props.doctor - The result of the last connection check, or null.
+ * @param props.doctorBusy - Whether a connection check is running.
+ * @param props.sessionState - The state of the session for this class.
+ * @param props.sessionTitle - The title of the session, or null to use the class name.
+ * @param props.sessionDescription - The description of the session written by the instructor, or null.
+ * @param props.sessionStartsAt - The scheduled start time of the session, or null.
+ * @param props.payment - The student's payment state for this class.
+ * @param props.onJoin - Called when the participant joins or starts the session.
+ * @param props.onRunDoctor - Called to run a connection check after a join error.
+ * @param props.touchUrl - The endpoint that the waiting room polls for the session state.
+ * @param props.backUrl - The URL that the back button links to.
+ * @returns The lobby screen for the current session and payment state.
  */
 export default function CallLobby({
     classroom,
@@ -78,7 +97,7 @@ export default function CallLobby({
                         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-stage-warn/15 text-stage-warn">
                             <LockSimple size={17} aria-hidden="true" />
                         </span>
-                        <p className="text-[11.5px] font-medium text-stage-ink/55">Paid course · live room locked</p>
+                        <p className="text-[11.5px] font-medium text-stage-ink/55">Paid course. The live room is locked.</p>
                     </div>
 
                     <h1 className="mt-3 text-[22px] font-semibold tracking-[-0.02em] text-stage-ink">
@@ -117,10 +136,10 @@ export default function CallLobby({
                     </div>
 
                     <div className="mt-5 flex flex-col gap-2">
-                        {payment.checkout_url !== null ? (
+                        {payment.can_checkout && payment.course_id !== null ? (
                             <button
                                 type="button"
-                                onClick={() => router.post(payment.checkout_url!, {}, { preserveScroll: true })}
+                                onClick={() => router.post(routes.student.courseCheckout(payment.course_id!), {}, { preserveScroll: true })}
                                 className="join-button w-full"
                             >
                                 Pay {payment.price_label} by card
@@ -133,17 +152,17 @@ export default function CallLobby({
                                 href={payment.payment_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className={payment.checkout_url !== null ? 'btn btn-outline w-full' : 'join-button w-full'}
+                                className={payment.can_checkout ? 'btn btn-outline w-full' : 'join-button w-full'}
                             >
                                 Pay via payment link
                                 <ArrowRight size={16} weight="bold" aria-hidden="true" />
                             </a>
                         ) : null}
 
-                        {payment.submit_url !== null && payment.status !== 'pending' ? (
+                        {payment.course_id !== null && payment.status !== 'pending' ? (
                             <button
                                 type="button"
-                                onClick={() => router.post(payment.submit_url!, {}, { preserveScroll: true })}
+                                onClick={() => router.post(routes.student.coursePaymentSubmit(payment.course_id!), {}, { preserveScroll: true })}
                                 className="btn btn-outline w-full"
                             >
                                 I have paid
@@ -181,10 +200,10 @@ export default function CallLobby({
             <div className="flex min-h-0 flex-1 items-center justify-center px-4 py-8">
                 <div className="lobby-in w-full max-w-md rounded-xl border border-stage-line bg-stage-raised p-6 shadow-stage">
                     <p className="text-[11.5px] font-medium text-stage-ink/55">
-                        {ended ? 'This session has ended' : 'No session yet'}
+                        {ended ? 'This session has ended' : 'No session has been announced yet.'}
                     </p>
                     <h1 className="mt-2.5 text-[22px] font-semibold tracking-[-0.02em] text-stage-ink">
-                        {ended ? 'You cannot rejoin it' : 'Nothing to join yet'}
+                        {ended ? 'You cannot rejoin it.' : 'There is nothing to join yet.'}
                     </h1>
                     <p className="mt-2 text-[13px] leading-relaxed text-stage-ink/65">
                         {ended
@@ -239,15 +258,15 @@ export default function CallLobby({
                     </li>
                     <li className="flex items-start gap-2">
                         <Sparkle size={15} className="mt-0.5 shrink-0 text-stage-ink/40" aria-hidden="true" />
-                        Nothing you draw is saved. The ink belongs to this room and disappears when it ends; the
+                        Nothing you draw is saved. Drawings belong to this room and disappear when it ends. The
                         PDFs attached to the class stay.
                     </li>
                 </ul>
 
                 {previewOnly ? (
                     <p className="mt-4 rounded-lg border border-stage-warn/40 bg-stage-warn/10 px-3 py-2 text-[11px] leading-relaxed text-stage-warn">
-                        No <span className="font-semibold">{driver}</span> call server is configured, so the board runs
-                        in local preview: tabs on this device share it, there is no voice.
+                        No <span className="font-semibold">{driver}</span> call server is configured. The board is running
+                        in local preview. Tabs on this device share the board, and voice is not available.
                     </p>
                 ) : null}
 
@@ -295,8 +314,8 @@ export default function CallLobby({
                         className="mt-3 flex items-start gap-2 rounded-lg border border-stage-warn/40 bg-stage-warn/10 px-3 py-2 text-[11px] leading-relaxed text-stage-warn"
                     >
                         <ShieldCheck size={15} className="mt-0.5" aria-hidden="true" />
-                        This page is not on a secure origin, so the browser will not open a microphone. Open{' '}
-                        <span className="font-semibold">https</span> to join with voice.
+                        This page is not on a secure origin, so the browser will not open a microphone. Open the{' '}
+                        <span className="font-semibold">https</span> version of this page to join with voice.
                     </a>
                 ) : null}
 

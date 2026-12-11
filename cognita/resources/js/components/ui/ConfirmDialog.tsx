@@ -1,7 +1,15 @@
-import { WarningCircle } from '@phosphor-icons/react';
-import { useEffect } from 'react';
-import { cn } from '@/lib/utils';
+import { useEffect, useRef } from 'react';
+import { confirmAction } from '@/lib/alerts';
 
+/**
+ * A confirmation request rendered as a SweetAlert2 dialog.
+ *
+ * @property title - Question shown as the dialog headline.
+ * @property description - Optional sentence explaining the action.
+ * @property confirmLabel - Label for the confirm button. Defaults to "Confirm".
+ * @property tone - "danger" styles the confirm button as destructive.
+ * @property onConfirm - Runs after the user confirms.
+ */
 export interface ConfirmRequest {
     title: string;
     description?: string;
@@ -11,9 +19,13 @@ export interface ConfirmRequest {
 }
 
 /**
- * The one destructive action in the call (removing someone), asked in a real
- * dialog rather than `window.confirm`, so it looks like the rest of the product
- * and can be dismissed with Escape.
+ * Shows a ConfirmRequest as a SweetAlert2 dialog and reports the outcome
+ * through the request callbacks.
+ *
+ * @param props - The active request (or null) and the close callback.
+ * @param props.request - Confirmation to show, or null when none is pending.
+ * @param props.onClose - Called after the dialog closes, whatever the answer.
+ * @returns Nothing. The dialog is rendered by SweetAlert2 outside React.
  */
 export default function ConfirmDialog({
     request,
@@ -22,75 +34,29 @@ export default function ConfirmDialog({
     request: ConfirmRequest | null;
     onClose: () => void;
 }) {
+    const handled = useRef<ConfirmRequest | null>(null);
+
     useEffect(() => {
-        if (request === null) {
+        if (request === null || handled.current === request) {
             return;
         }
 
-        function onKey(event: KeyboardEvent): void {
-            if (event.key === 'Escape') {
-                onClose();
+        handled.current = request;
+
+        void confirmAction({
+            title: request.title,
+            text: request.description,
+            confirmLabel: request.confirmLabel ?? 'Confirm',
+            cancelLabel: 'Cancel',
+            danger: request.tone === 'danger',
+        }).then((confirmed) => {
+            if (confirmed) {
+                request.onConfirm();
             }
-        }
 
-        document.addEventListener('keydown', onKey);
-
-        return () => document.removeEventListener('keydown', onKey);
+            onClose();
+        });
     }, [request, onClose]);
 
-    if (request === null) {
-        return null;
-    }
-
-    const danger = request.tone === 'danger';
-
-    return (
-        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/55 p-4 backdrop-blur-sm sm:items-center">
-            <button type="button" className="absolute inset-0 cursor-default" aria-label="Cancel" onClick={onClose} />
-            <div
-                role="dialog"
-                aria-modal="true"
-                aria-label={request.title}
-                className="dialog-in relative z-10 w-full max-w-sm rounded-xl border border-line bg-surface p-5 text-ink shadow-float"
-            >
-                <div className="flex items-start gap-3">
-                    <span
-                        className={cn(
-                            'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
-                            danger ? 'bg-danger-soft text-danger' : 'bg-surface-sunken text-ink-muted',
-                        )}
-                    >
-                        <WarningCircle size={18} weight="fill" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0">
-                        <h2 className="text-[14.5px] font-semibold tracking-[-0.01em]">{request.title}</h2>
-                        {request.description ? (
-                            <p className="mt-1 text-[12px] leading-relaxed text-ink-muted">{request.description}</p>
-                        ) : null}
-                    </div>
-                </div>
-
-                <div className="mt-5 flex justify-end gap-2">
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="btn btn-quiet btn-sm"
-                    >
-                        Cancel
-                    </button>
-                    <button
-                        type="button"
-                        autoFocus
-                        onClick={() => {
-                            request.onConfirm();
-                            onClose();
-                        }}
-                        className={cn('btn btn-sm', danger ? 'btn-danger' : 'btn-primary')}
-                    >
-                        {request.confirmLabel ?? 'Confirm'}
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
+    return null;
 }

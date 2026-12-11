@@ -11,14 +11,13 @@ use App\Models\Enrollment;
 use App\Models\User;
 
 /**
- * Creates and updates a student's place in a course.
+ * Creates and updates a student's enrollment in a course.
  *
- * Free courses become active immediately. Paid courses also get an active
- * enrollment so the student can see the payment page, but lessons stay locked
- * until the payment status reaches `paid`.
+ * A free course enrollment becomes active immediately. A paid course also receives an active enrollment so that the student can see the payment page. Lessons remain locked until the payment status is paid.
  */
 class CourseEnrollmentService
 {
+    /** Creates an enrollment for the student in the course if one does not already exist, and returns it. If the course requires payment and the existing enrollment has the free payment status, updates the payment status to unpaid in the database. */
     public function enroll(User $student, Course $course): Enrollment
     {
         $enrollment = Enrollment::query()->firstOrCreate(
@@ -42,6 +41,7 @@ class CourseEnrollmentService
         return $enrollment;
     }
 
+    /** Sets the payment status of an enrollment to pending in the database. Does nothing if the enrollment is already paid. */
     public function markPending(Enrollment $enrollment, ?string $reference = null): void
     {
         if ($enrollment->isPaid()) {
@@ -54,6 +54,7 @@ class CourseEnrollmentService
         ])->save();
     }
 
+    /** Sets the payment status of an enrollment to paid in the database and records the payment amount, payment time and payment reference. */
     public function markPaid(Enrollment $enrollment, ?int $amountCents = null, ?string $reference = null): void
     {
         $enrollment->forceFill([

@@ -2,6 +2,11 @@ import { Head } from '@inertiajs/react';
 import InventoryTable from '@/components/admin/InventoryTable';
 import { pluralize } from '@/lib/utils';
 
+/**
+ * Props for the admin courses page.
+ *
+ * @property courses - All courses on the platform.
+ */
 interface AdminCoursesProps {
     courses: Array<{
         id: number;
@@ -15,6 +20,15 @@ interface AdminCoursesProps {
     }>;
 }
 
+/**
+ * The admin courses page.
+ *
+ * This page lists all courses in a read-only table. Courses are created
+ * by instructors.
+ *
+ * @param props.courses - All courses on the platform.
+ * @returns The courses table.
+ */
 export default function AdminCourses({ courses }: AdminCoursesProps) {
     return (
         <>
@@ -35,7 +49,7 @@ export default function AdminCourses({ courses }: AdminCoursesProps) {
                             <>
                                 <p className="font-medium text-ink">{course.title}</p>
                                 <p className="mt-0.5 max-w-[52ch] text-xs text-ink-muted">
-                                    {course.description ?? 'No description'}
+                                    {course.description ?? 'No description was provided.'}
                                 </p>
                             </>
                         ),

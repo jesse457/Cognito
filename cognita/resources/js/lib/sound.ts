@@ -1,15 +1,24 @@
 /**
- * Sound cues for the call, synthesised with WebAudio.
+ * Sound cues for the call, synthesized with WebAudio.
  *
- * Nothing is downloaded: each cue is two or three short notes with a fast
- * envelope, which is enough to tell a join from a raised hand without a sample
- * library. The browser only allows audio after a gesture, so the context is
- * created on the first cue — which is always something the user just did.
+ * Each cue consists of short notes generated in the browser. No audio files
+ * are downloaded. The audio context is created on the first cue because
+ * browsers require a user gesture before audio playback.
  */
+
+/** The name of a sound cue. */
 export type Cue = 'join' | 'leave' | 'message' | 'hand' | 'pen' | 'room' | 'error' | 'copy';
 
+/**
+ * One note in a sound cue.
+ *
+ * @property at - Offset from the start of the cue, in seconds.
+ * @property hz - The note frequency, in hertz.
+ * @property ms - The note duration, in milliseconds.
+ * @property gain - The peak gain. Defaults to 0.18 in playNote.
+ * @property wave - The oscillator waveform. Defaults to sine in playNote.
+ */
 interface Note {
-    /** Offset from the start of the cue, in seconds. */
     at: number;
     hz: number;
     ms: number;
@@ -51,6 +60,12 @@ const MUTE_KEY = 'cognita.sound.muted';
 
 let context: AudioContext | null = null;
 
+/**
+ * Returns whether sound cues are muted.
+ *
+ * @returns True when the saved preference is muted. False when it is not
+ *   muted, when no preference is saved, or when storage is unavailable.
+ */
 export function soundMuted(): boolean {
     if (typeof window === 'undefined') {
         return false;
@@ -63,14 +78,28 @@ export function soundMuted(): boolean {
     }
 }
 
+/**
+ * Saves the sound cue mute preference.
+ *
+ * Storage failures are ignored.
+ *
+ * @param muted - Whether sound cues should be muted.
+ */
 export function muteSound(muted: boolean): void {
     try {
         window.localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
     } catch {
-        /* preference is best-effort */
+        /* Ignore storage failures. The preference is not saved. */
     }
 }
 
+/**
+ * Plays a sound cue.
+ *
+ * Does nothing when cues are muted or when WebAudio is unavailable.
+ *
+ * @param cue - The cue to play.
+ */
 export function playCue(cue: Cue): void {
     if (soundMuted()) {
         return;
@@ -101,7 +130,7 @@ function playNote(audio: AudioContext, bus: GainNode, at: number, note: Note): v
     oscillator.type = note.wave ?? 'sine';
     oscillator.frequency.setValueAtTime(note.hz, at);
 
-    // A short attack and a smooth decay: a bell rather than a click.
+    // Use a short attack and a gradual decay to avoid a click at the start.
     envelope.gain.setValueAtTime(0.0001, at);
     envelope.gain.exponentialRampToValueAtTime(peak, at + 0.012);
     envelope.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
@@ -128,7 +157,8 @@ function audioContext(): AudioContext | null {
         context = new Ctor();
     }
 
-    // Browsers park the context until a gesture; every cue follows one.
+    // Resume the context when it is suspended. Browsers suspend audio
+    // playback until a user gesture.
     if (context.state === 'suspended') {
         void context.resume();
     }

@@ -8,12 +8,15 @@ import ErrorBanner from '@/components/ui/ErrorBanner';
 import type { SharedProps } from '@/types';
 
 /**
- * The course editor's own shell.
+ * Layout for the course editor page.
  *
- * Writing is the whole surface here, so the dashboard sidebar goes away:
- * one slim top bar (back to the course list, the course being edited,
- * the account menu) and the page below it at full width. Only the
- * textbook editor wears this shell; everything else keeps the dashboard.
+ * This shell has no sidebar. It shows a top bar with a link back to the
+ * course list, the title of the course being edited, and the account menu.
+ * The page content is shown below the top bar at full width. Only the
+ * course editor uses this layout. All other pages use the dashboard layout.
+ *
+ * @param props.children - The page content shown inside this layout.
+ * @returns The course editor layout.
  */
 export default function EditorShell({ children }: { children: ReactNode }): ReactNode {
     const page = usePage<SharedProps & { course?: { title?: string } }>();

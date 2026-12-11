@@ -16,10 +16,9 @@ use Laravel\Ai\Promptable;
 use Stringable;
 
 /**
- * Grades the essay answers that accompany a lesson assessment.
+ * Grades essay answers for a lesson assessment.
  *
- * The grader sees the same lesson outline the question writer saw, so feedback
- * stays grounded in the material the student just studied.
+ * The agent receives the same lesson outline used to write the questions. Feedback is based on that lesson material.
  */
 #[Strict]
 #[MaxTokens(1200)]
@@ -28,6 +27,8 @@ class LessonEssayGraderAgent implements Agent, HasProviderOptions, HasStructured
     use Promptable;
 
     /**
+     * Creates the grader for a lesson with its outline and the essay answers to grade.
+     *
      * @param  array<string, mixed>  $outline
      * @param  list<array{prompt: string, model_answer: string, key_points: list<string>, answer: string}>  $essays
      */
@@ -37,6 +38,7 @@ class LessonEssayGraderAgent implements Agent, HasProviderOptions, HasStructured
         public array $essays,
     ) {}
 
+    /** Returns the system instructions for this agent, including the context provided to the constructor. */
     public function instructions(): Stringable|string
     {
         $material = json_encode($this->outline, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -61,7 +63,11 @@ ESSAYS:
 PROMPT;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Returns provider options for the given provider from configuration.
+     *
+     * @return array<string, mixed>
+     */
     public function providerOptions(Lab|string $provider): array
     {
         $name = $provider instanceof Lab ? $provider->value : $provider;
@@ -70,7 +76,11 @@ PROMPT;
         return is_array($options) ? $options : [];
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Returns the structured output schema for the grading results.
+     *
+     * @return array<string, mixed>
+     */
     public function schema(JsonSchema $schema): array
     {
         return [

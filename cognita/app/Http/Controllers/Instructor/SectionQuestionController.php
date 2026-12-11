@@ -16,17 +16,24 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
- * Section question bank for the textbook editor.
- *
- * AI drafts questions from the section's lessons; nothing is a question
- * until the instructor reviews it here and saves. Saving writes (or
- * replaces) the assessment of a "Section check" quiz lesson in the
- * section, reusing the same paper students already sit after a lesson.
+ * Generates draft questions for a section and saves reviewed questions as
+ * the assessment for the section check lesson. Saved questions replace the
+ * previous section check assessment.
  */
 class SectionQuestionController extends Controller
 {
     public function __construct(private readonly SectionQuestionGenerator $generator) {}
 
+    /**
+     * Generates draft questions for a section and returns them as JSON.
+     *
+     * No database records are written. Draft questions are not saved until the
+     * instructor reviews and submits them.
+     *
+     * @param  Request  $request  Request with an optional question `count`.
+     * @param  Section  $section  Section to generate questions for.
+     * @return JsonResponse JSON body contains a `data` key with `questions` and `source`.
+     */
     public function generate(Request $request, Section $section): JsonResponse
     {
         $this->authorizeSection($section);
@@ -43,6 +50,17 @@ class SectionQuestionController extends Controller
         ]);
     }
 
+    /**
+     * Saves reviewed questions as the assessment for the section check lesson
+     * and redirects back with a success flash message.
+     *
+     * Creates the section check lesson when needed, writes the assessment,
+     * deletes its previous questions, and creates the submitted questions.
+     *
+     * @param  StoreSectionQuestionsRequest  $request  Validated reviewed questions.
+     * @param  Section  $section  Section that owns the questions.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function store(StoreSectionQuestionsRequest $request, Section $section): RedirectResponse
     {
         $this->authorizeSection($section);
@@ -80,9 +98,16 @@ class SectionQuestionController extends Controller
             ]);
         }
 
-        return back()->with('success', 'Section questions saved to “'.$lesson->title.'”.');
+        return back()->with('success', 'The section questions were saved to “'.$lesson->title.'”.');
     }
 
+    /**
+     * Checks that the instructor may manage the course that owns the section.
+     *
+     * Aborts with 404 when the section has no course.
+     *
+     * @param  Section  $section  Section to authorize.
+     */
     private function authorizeSection(Section $section): void
     {
         $course = $section->course()->first();
@@ -91,7 +116,12 @@ class SectionQuestionController extends Controller
         $this->authorize('manageCurriculum', $course);
     }
 
-    /** The quiz lesson that carries this section's reviewed questions. */
+    /**
+     * Returns the quiz lesson that holds the section check questions, creating
+     * it when needed.
+     *
+     * @param  Section  $section  Section that owns the lesson.
+     */
     private function sectionCheckLesson(Section $section): Lesson
     {
         return $section->lessons()->firstOrCreate(

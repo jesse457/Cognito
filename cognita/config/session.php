@@ -9,9 +9,8 @@ return [
     | Default Session Driver
     |--------------------------------------------------------------------------
     |
-    | This option determines the default session driver that is utilized for
-    | incoming requests. Laravel supports a variety of storage options to
-    | persist session data. Database storage is a great default choice.
+    | This value sets the default session driver.
+    | The driver controls where session data is stored.
     |
     | Supported: "file", "cookie", "database", "memcached",
     |            "redis", "dynamodb", "array"
@@ -25,10 +24,9 @@ return [
     | Session Lifetime
     |--------------------------------------------------------------------------
     |
-    | Here you may specify the number of minutes that you wish the session
-    | to be allowed to remain idle before it expires. If you want them
-    | to expire immediately when the browser is closed then you may
-    | indicate that via the expire_on_close configuration option.
+    | This value sets how many minutes a session can remain idle before it
+    | expires. Set expire_on_close to true to expire sessions when the
+    | browser closes.
     |
     */
 
@@ -41,9 +39,8 @@ return [
     | Session Encryption
     |--------------------------------------------------------------------------
     |
-    | This option allows you to easily specify that all of your session data
-    | should be encrypted before it's stored. All encryption is performed
-    | automatically by Laravel and you may use the session like normal.
+    | When this value is true, session data is encrypted before storage.
+    | Laravel performs the encryption automatically.
     |
     */
 
@@ -54,9 +51,8 @@ return [
     | Session File Location
     |--------------------------------------------------------------------------
     |
-    | When utilizing the "file" session driver, the session files are placed
-    | on disk. The default storage location is defined here; however, you
-    | are free to provide another location where they should be stored.
+    | This value sets the folder that stores session files when the file
+    | driver is used.
     |
     */
 
@@ -67,9 +63,8 @@ return [
     | Session Database Connection
     |--------------------------------------------------------------------------
     |
-    | When using the "database" or "redis" session drivers, you may specify a
-    | connection that should be used to manage these sessions. This should
-    | correspond to a connection in your database configuration options.
+    | This value sets the database or Redis connection used for sessions.
+    | It must match a connection name in the database configuration.
     |
     */
 
@@ -80,9 +75,8 @@ return [
     | Session Database Table
     |--------------------------------------------------------------------------
     |
-    | When using the "database" session driver, you may specify the table to
-    | be used to store sessions. Of course, a sensible default is defined
-    | for you; however, you're welcome to change this to another table.
+    | This value sets the table that stores sessions when the database
+    | driver is used.
     |
     */
 
@@ -93,9 +87,8 @@ return [
     | Session Cache Store
     |--------------------------------------------------------------------------
     |
-    | When using one of the framework's cache driven session backends, you may
-    | define the cache store which should be used to store the session data
-    | between requests. This must match one of your defined cache stores.
+    | This value sets the cache store used by cache backed session drivers.
+    | It must match a cache store name in the cache configuration.
     |
     | Affects: "dynamodb", "memcached", "redis"
     |
@@ -108,9 +101,8 @@ return [
     | Session Sweeping Lottery
     |--------------------------------------------------------------------------
     |
-    | Some session drivers must manually sweep their storage location to get
-    | rid of old sessions from storage. Here are the chances that it will
-    | happen on a given request. By default, the odds are 2 out of 100.
+    | These values set the odds of sweeping old sessions on each request.
+    | The default odds are 2 out of 100.
     |
     */
 
@@ -121,9 +113,8 @@ return [
     | Session Cookie Name
     |--------------------------------------------------------------------------
     |
-    | Here you may change the name of the session cookie that is created by
-    | the framework. Typically, you should not need to change this value
-    | since doing so does not grant a meaningful security improvement.
+    | This value sets the name of the session cookie. Changing this value
+    | does not improve security.
     |
     */
 
@@ -137,9 +128,8 @@ return [
     | Session Cookie Path
     |--------------------------------------------------------------------------
     |
-    | The session cookie path determines the path for which the cookie will
-    | be regarded as available. Typically, this will be the root path of
-    | your application, but you're free to change this when necessary.
+    | This value sets the path where the session cookie is available. The
+    | default path is the application root path.
     |
     */
 
@@ -150,9 +140,9 @@ return [
     | Session Cookie Domain
     |--------------------------------------------------------------------------
     |
-    | This value determines the domain and subdomains the session cookie is
-    | available to. By default, the cookie will be available to the root
-    | domain without subdomains. Typically, this shouldn't be changed.
+    | This value sets the domain where the session cookie is available.
+    | The default value is null, so the cookie is available on the root
+    | domain without subdomains.
     |
     */
 
@@ -163,9 +153,8 @@ return [
     | HTTPS Only Cookies
     |--------------------------------------------------------------------------
     |
-    | By setting this option to true, session cookies will only be sent back
-    | to the server if the browser has a HTTPS connection. This will keep
-    | the cookie from being sent to you when it can't be done securely.
+    | When this value is true, the session cookie is sent only over an
+    | HTTPS connection.
     |
     */
 
@@ -176,9 +165,8 @@ return [
     | HTTP Access Only
     |--------------------------------------------------------------------------
     |
-    | Setting this value to true will prevent JavaScript from accessing the
-    | value of the cookie and the cookie will only be accessible through
-    | the HTTP protocol. It's unlikely you should disable this option.
+    | When this value is true, JavaScript cannot read the session cookie.
+    | The cookie is accessible only through the HTTP protocol.
     |
     */
 
@@ -189,11 +177,8 @@ return [
     | Same-Site Cookies
     |--------------------------------------------------------------------------
     |
-    | This option determines how your cookies behave when cross-site requests
-    | take place, and can be used to mitigate CSRF attacks. By default, we
-    | will set this value to "lax" to permit secure cross-site requests.
-    |
-    | See: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie#samesitesamesite-value
+    | This value controls session cookie behavior on cross-site requests.
+    | It helps prevent CSRF attacks. The default value is lax.
     |
     | Supported: "lax", "strict", "none", null
     |
@@ -206,9 +191,9 @@ return [
     | Partitioned Cookies
     |--------------------------------------------------------------------------
     |
-    | Setting this value to true will tie the cookie to the top-level site for
-    | a cross-site context. Partitioned cookies are accepted by the browser
-    | when flagged "secure" and the Same-Site attribute is set to "none".
+    | When this value is true, the session cookie is partitioned for
+    | cross-site contexts. Browsers accept partitioned cookies when the
+    | cookie is secure and the SameSite value is none.
     |
     */
 
@@ -219,10 +204,9 @@ return [
     | Session Serialization
     |--------------------------------------------------------------------------
     |
-    | This value controls the serialization strategy for session data, which
-    | is JSON by default. Setting this to "php" allows the storage of PHP
-    | objects in the session but can make an application vulnerable to
-    | "gadget chain" serialization attacks if the APP_KEY is leaked.
+    | This value controls how session data is serialized. The default format
+    | is json. The php format can store PHP objects, but it can expose the
+    | application to gadget chain attacks if the application key is leaked.
     |
     | Supported: "json", "php"
     |

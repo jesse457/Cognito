@@ -11,9 +11,10 @@ use App\Support\MediaDisk;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 
-/** Store and remove the files attached to one lesson. */
+/** Stores and deletes files attached to one lesson. Storing a file writes it to the media disk and creates a database record. */
 final class CourseMaterialStore
 {
+    /** Stores an uploaded file for a lesson on the media disk and creates the material record in the database. Returns null if the lesson has no course or if storing the file fails. */
     public function store(
         UploadedFile $file,
         Lesson $lesson,
@@ -46,7 +47,7 @@ final class CourseMaterialStore
         return $lesson->materials()->create([
             'course_id' => (int) $courseId,
             'uploaded_by' => $uploader?->getKey(),
-            'title' => mb_substr($name === '' ? 'Lesson file' : $name, 0, 160),
+            'title' => mb_substr($name === '' ? 'Untitled lesson file' : $name, 0, 160),
             'path' => $path,
             'disk' => MediaDisk::name(),
             'mime_type' => $file->getClientMimeType(),
@@ -54,6 +55,7 @@ final class CourseMaterialStore
         ]);
     }
 
+    /** Deletes a lesson material file from the media disk and deletes its database record. */
     public function delete(CourseMaterial $material): void
     {
         MediaDisk::of($material->disk)->delete($material->path);

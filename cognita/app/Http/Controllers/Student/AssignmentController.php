@@ -16,13 +16,23 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** The class assignments a student has to hand in. */
+/**
+ * Shows class assignments to a student and records a student's submitted
+ * answer or file.
+ */
 class AssignmentController extends Controller
 {
     public function __construct(
         private AssignmentService $assignments,
     ) {}
 
+    /**
+     * Lists assignments visible to the signed-in student with any submission
+     * they already made. No database records are written.
+     *
+     * @param  Request  $request  Current request.
+     * @return Response Inertia response rendering `Student/Assignments` with payload keys `assignments` and `stats`. `stats` contains total, submitted, and graded counts.
+     */
     public function index(Request $request): Response
     {
         /** @var User $student */
@@ -58,6 +68,16 @@ class AssignmentController extends Controller
         ]);
     }
 
+    /**
+     * Shows one assignment and the signed-in student's submission for it, when
+     * one exists.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Assignment  $assignment  Assignment to show.
+     * @return Response Inertia response rendering `Student/Assignment` with payload keys `assignment`, `submission`, and `submit_url`.
+     */
     public function show(Request $request, Assignment $assignment): Response
     {
         $this->authorize('view', $assignment);
@@ -82,27 +102,34 @@ class AssignmentController extends Controller
                 'overdue' => $assignment->isOverdue(),
                 'max_points' => (int) $assignment->max_points,
                 'file_name' => $assignment->file_name,
-                'file_url' => $assignment->file_path === null
-                    ? null
-                    : route('student.assignments.brief', ['assignment' => $assignment->getKey()]),
-                'url' => route('student.assignments.show', ['assignment' => $assignment->getKey()]),
+                'has_file' => $assignment->file_path !== null,
             ],
             'submission' => $submission === null ? null : [
                 'body' => $submission->body,
                 'file_name' => $submission->file_name,
-                'file_url' => $submission->file_path === null
-                    ? null
-                    : route('student.assignments.file', ['assignment' => $assignment->getKey()]),
+                'has_file' => $submission->file_path !== null,
+                'assignment_id' => (int) $assignment->getKey(),
                 'status' => $submission->status->value,
                 'grade' => $submission->grade,
                 'feedback' => $submission->feedback,
                 'submitted_at' => $submission->submitted_at?->toIso8601String(),
                 'graded_at' => $submission->graded_at?->toIso8601String(),
             ],
-            'submit_url' => route('student.assignments.submit', ['assignment' => $assignment->getKey()]),
         ]);
     }
 
+    /**
+     * Submits the student's answer or attached file for one assignment and
+     * redirects to the assignment page with a success flash message.
+     *
+     * Creates or replaces the submission record and stores the file when one
+     * is submitted. Returns a validation error on `body` when neither an
+     * answer nor a file is submitted.
+     *
+     * @param  Request  $request  Validated optional answer body and optional file.
+     * @param  Assignment  $assignment  Assignment being submitted.
+     * @return RedirectResponse Redirects to the assignment page with a `success` flash message.
+     */
     public function submit(Request $request, Assignment $assignment): RedirectResponse
     {
         $this->authorize('submit', $assignment);
@@ -117,15 +144,28 @@ class AssignmentController extends Controller
         ]);
 
         if (blank($data['body'] ?? null) && ! $request->hasFile('file')) {
-            return back()->withErrors(['body' => 'Write an answer or attach a file before submitting.']);
+            return back()->withErrors(['body' => 'Please write an answer or attach a file before you submit.']);
+        }
+
+        if ($assignment->isOverdue()) {
+            return back()->withErrors(['body' => 'The due date for this assignment has passed, so it can no longer be submitted.']);
         }
 
         $this->assignments->submit($student, $assignment, $data, $request->file('file'));
 
         return to_route('student.assignments.show', ['assignment' => $assignment->getKey()])
-            ->with('success', 'Assignment submitted.');
+            ->with('success', 'Your assignment was submitted.');
     }
 
+    /**
+     * Downloads the handout file attached to one assignment.
+     *
+     * No database records are written. Aborts with 404 when the assignment has
+     * no file.
+     *
+     * @param  Assignment  $assignment  Assignment whose handout file is downloaded.
+     * @return StreamedResponse Download response containing the handout file.
+     */
     public function brief(Assignment $assignment): StreamedResponse
     {
         $this->authorize('view', $assignment);
@@ -138,6 +178,16 @@ class AssignmentController extends Controller
         );
     }
 
+    /**
+     * Downloads the file attached to the signed-in student's own submission.
+     *
+     * No database records are written. Aborts with 404 when the student has no
+     * submission or the submission has no file.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Assignment  $assignment  Assignment that owns the submission.
+     * @return StreamedResponse Download response containing the submitted file.
+     */
     public function file(Request $request, Assignment $assignment): StreamedResponse
     {
         /** @var User $student */
@@ -154,7 +204,12 @@ class AssignmentController extends Controller
         );
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Formats one assignment for the student assignment list.
+     *
+     * @param  Assignment  $assignment  Assignment to format.
+     * @return array<string, mixed>
+     */
     private function row(Assignment $assignment): array
     {
         return [
@@ -169,11 +224,16 @@ class AssignmentController extends Controller
             'overdue' => $assignment->isOverdue(),
             'max_points' => (int) $assignment->max_points,
             'submission' => $this->submissionRow($assignment->submissionFor),
-            'url' => route('student.assignments.show', ['assignment' => $assignment->getKey()]),
         ];
     }
 
-    /** @return array<string, mixed>|null */
+    /**
+     * Formats one submission for display, or returns null when there is no
+     * submission.
+     *
+     * @param  AssignmentSubmission|null  $submission  Submission to format.
+     * @return array<string, mixed>|null
+     */
     private function submissionRow(?AssignmentSubmission $submission): ?array
     {
         if ($submission === null) {
@@ -184,9 +244,8 @@ class AssignmentController extends Controller
             'id' => (int) $submission->getKey(),
             'body' => $submission->body,
             'file_name' => $submission->file_name,
-            'file_url' => $submission->file_path === null
-                ? null
-                : route('student.assignments.file', ['assignment' => $submission->assignment_id]),
+            'has_file' => $submission->file_path !== null,
+            'assignment_id' => (int) $submission->assignment_id,
             'status' => $submission->status->value,
             'grade' => $submission->grade,
             'feedback' => $submission->feedback,

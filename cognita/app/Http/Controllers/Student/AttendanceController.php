@@ -18,11 +18,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The student's attendance history: every call the tracker recorded for them,
- * grouped by class, with the running totals a student actually cares about.
- *
- * Attendance is read-only here for the same reason it is read-only for the
- * instructor: it is written by the call, not by hand.
+ * Shows the attendance history recorded for the signed-in student, grouped
+ * by classroom. Records are created during calls and are read only on this
+ * page.
  */
 class AttendanceController extends Controller
 {
@@ -33,6 +31,15 @@ class AttendanceController extends Controller
         private readonly ClassroomAccess $access,
     ) {}
 
+    /**
+     * Shows the signed-in student attendance history for the last 90 days,
+     * with totals per classroom and recent sessions.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Request with an optional `classroom` filter value.
+     * @return Response Inertia response rendering `Student/Attendance` with payload keys `filters`, `summary`, `classrooms`, and `sessions`. `summary` contains sessions, days, seconds, last_on, time_in_class, and streak.
+     */
     public function index(Request $request): Response
     {
         /** @var User $student */
@@ -104,15 +111,20 @@ class AttendanceController extends Controller
                     'live' => $record->left_at === null
                         && $record->last_seen_at !== null
                         && $record->last_seen_at->getTimestamp() >= now()->subSeconds(AttendanceTracker::PRESENT_WINDOW_SECONDS)->getTimestamp(),
-                    'href' => route('call.show', ['classroom' => $record->classroom_id]),
-                    'class_url' => route('student.classes.show', ['classroom' => $record->classroom_id]),
+                    'classroom_id' => (int) $record->classroom_id,
                 ])
                 ->values()
                 ->all(),
         ]);
     }
 
-    /** @param  Collection<int, AttendanceRecord>  $records */
+    /**
+     * Returns session, day, second, and last attended day totals for a set of
+     * attendance records.
+     *
+     * @param  Collection<int, AttendanceRecord>  $records  Attendance records to total.
+     * @return array{sessions: int, days: int, seconds: int, last_on: string|null}
+     */
     private function summary(Collection $records): array
     {
         return [
@@ -124,10 +136,12 @@ class AttendanceController extends Controller
     }
 
     /**
-     * Consecutive days ending today (or yesterday, so a streak survives until
-     * the end of the day a student has not joined yet).
+     * Counts consecutive attended days ending today or yesterday. Yesterday is
+     * accepted so the streak does not reset before the student has had a
+     * chance to attend today.
      *
-     * @param  Collection<int, AttendanceRecord>  $records
+     * @param  Collection<int, AttendanceRecord>  $records  Attendance records to check.
+     * @return int Number of consecutive attended days.
      */
     private function streak(Collection $records): int
     {
@@ -165,6 +179,11 @@ class AttendanceController extends Controller
         return $streak;
     }
 
+    /**
+     * Returns a short label for the last attended date.
+     *
+     * @param  string|null  $date  Last attended date in Y-m-d format, when known.
+     */
     private function lastAttendedLabel(?string $date): string
     {
         return HumanTime::lastAttended($date);

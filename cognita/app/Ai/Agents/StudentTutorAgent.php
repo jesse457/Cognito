@@ -16,17 +16,16 @@ use Laravel\Ai\Promptable;
 use Stringable;
 
 /**
- * Answers a student's question using their own weakness history as context.
+ * Answers a student's question using lesson material and the student's assessment history.
  *
- * The learning context is assembled by the application, not by the model: the
- * agent cannot claim a concept is mastered when the assessment history says it
- * is weak.
+ * The application assembles the learning context. The context includes weak and mastered concepts from assessment results, so the agent does not mark a weak concept as mastered.
  */
 #[MaxTokens(4096)]
 class StudentTutorAgent implements Agent, HasProviderOptions, HasTools
 {
     use Promptable;
 
+    /** Creates the agent with the student name, course title, learning context and an optional conversation history. */
     public function __construct(
         public string $studentName,
         public string $courseTitle,
@@ -34,7 +33,11 @@ class StudentTutorAgent implements Agent, HasProviderOptions, HasTools
         public string $conversation = '',
     ) {}
 
-    /** @return array<string, mixed> */
+    /**
+     * Returns provider options for the given provider from configuration.
+     *
+     * @return array<string, mixed>
+     */
     public function providerOptions(Lab|string $provider): array
     {
         $name = $provider instanceof Lab ? $provider->value : $provider;
@@ -43,7 +46,11 @@ class StudentTutorAgent implements Agent, HasProviderOptions, HasTools
         return is_array($options) ? $options : [];
     }
 
-    /** @return list<Tool> */
+    /**
+     * Returns the tools available to this agent.
+     *
+     * @return list<Tool>
+     */
     public function tools(): iterable
     {
         return [
@@ -52,6 +59,7 @@ class StudentTutorAgent implements Agent, HasProviderOptions, HasTools
         ];
     }
 
+    /** Returns the system instructions for this agent, including the context provided to the constructor. */
     public function instructions(): Stringable|string
     {
         return <<<PROMPT

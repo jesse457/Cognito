@@ -1,10 +1,9 @@
 /**
- * LiveKit behind the transport interface.
+ * LiveKit implementation of the call transport interface.
  *
- * This is the only file in the browser bundle that knows livekit-client exists.
- * It turns room events into the app's vocabulary, publishes the three frame
- * topics, and keeps playback of remote microphones to itself so the React layer
- * never handles a track.
+ * This module converts LiveKit room events to transport events. It publishes
+ * board, presence, and comment frames. It also owns playback of remote
+ * microphone tracks so that the React layer does not handle audio elements.
  */
 import {
     ConnectionState,
@@ -49,43 +48,37 @@ const CONNECT_TIMEOUT_MS = 25_000;
 const RETRY_DELAY_MS = 1_200;
 
 /**
- * Screen share is the one track where a student pays for every pixel.
+ * Resolution and frame rate used for published screen shares.
  *
- * The SDK default is 1080p at 2.5 Mbit/s, which is roughly a gigabyte per hour
- * per student — a lot of data for a slide deck, and more than a phone on mobile
- * data can sustain. 1280x720 at 15 fps stays legible for text and diagrams,
- * and the bitrate ceiling below is enforced by the encoder rather than
- * requested politely.
- *
- * `contentHint: 'detail'` tells the encoder to protect sharp edges (text) over
- * smooth motion, which is what makes a lower bitrate still readable. Without it
- * the browser assumes video and throws away exactly the pixels that matter.
+ * The LiveKit SDK default is 1080p at 2.5 Mbit/s. This lower resolution uses
+ * less bandwidth for each viewer while keeping shared text readable. The
+ * contentHint detail setting tells the encoder to preserve sharp edges over
+ * smooth motion.
  */
 const SCREEN_SHARE_RESOLUTION = { width: 1280, height: 720, frameRate: 15 };
 
-/** 800 kbit/s: clear for shared documents, ~360 MiB for a 45-minute class. */
+/** Maximum bitrate and frame rate for the top screen share layer. */
 const SCREEN_SHARE_ENCODING = { maxBitrate: 800_000, maxFramerate: 15 };
 
 /**
- * The quality rungs a student can be given.
+ * Additional screen share layers published by the instructor.
  *
- * Two layers, lowest first as the SDK requires. A phone or a throttled link
- * takes the 640x360 rung at around 150 kbit/s — well under the top layer's
- * bandwidth — and the instructor's browser pays for one extra encode, not one
- * per viewer. Science on the trade: a frozen 720p feed is worse than a smooth
- * 360p one, so losing resolution is the right thing to lose first.
+ * The SDK requires layers in ascending order. The lower layer is 640x360 at
+ * about 150 kbit/s for viewers that cannot use the top layer bandwidth.
  */
 const SCREEN_SHARE_LAYERS = [new VideoPreset(640, 360, 150_000, 15, 'low')];
 
-/** The widths a share is ever requested at, so a slow drag cannot thrash it. */
+/** Widths that can be requested for a received screen share. */
 const SCREEN_SHARE_STEPS = [360, 640, 1280];
 
 /**
- * Round a wanted width up to a rung the publisher actually offers.
+ * Returns the smallest offered width that is at least the requested width.
  *
- * These are the dimensions of the published layers, not arbitrary sizes: asking
- * for 960 when the encoder made 640 and 1280 would match neither and fall back
- * to the top layer, which is the opposite of the point.
+ * Only published layer widths are requested. An arbitrary width does not
+ * match a published layer and can cause the SDK to select the top layer.
+ *
+ * @param width - The requested width.
+ * @returns A published layer width.
  */
 function snapToStep(width: number): number {
     for (const step of SCREEN_SHARE_STEPS) {
@@ -97,6 +90,9 @@ function snapToStep(width: number): number {
     return SCREEN_SHARE_STEPS[SCREEN_SHARE_STEPS.length - 1];
 }
 
+/**
+ * A call transport backed by a LiveKit room.
+ */
 export class LiveKitTransport implements CallTransport {
     readonly driver = 'livekit';
 
@@ -105,24 +101,35 @@ export class LiveKitTransport implements CallTransport {
     private audioHost: HTMLDivElement | null = null;
     private stopWatchingConnections: (() => void) | null = null;
     /**
-     * Bumped every time publishing rights are withdrawn. A publish that started
-     * before the bump must not land after it, or a taken-back microphone would
-     * silently come back on when a slow getUserMedia finally resolves.
+     * Incremented when publishing permission is withdrawn. A publish started
+     * before the increment is undone when it finishes after the increment.
      */
     private publishEpoch = 0;
-    /** Pending debounce for re-requesting the screen share size. */
+    /** Pending timer for requesting a new screen share size. */
     private qualityTimer: number | null = null;
     private stopWatchingResize: (() => void) | null = null;
-    /** The on-device recorder, while one is running. */
+    /** The local recorder, while a recording is running. */
     private recorder: LocalRecording | null = null;
     private startingRecording = false;
     private stopping: Promise<RecordingResult | null> | null = null;
 
+    /**
+     * Creates a LiveKitTransport.
+     *
+     * @param config - The realtime configuration from the server.
+     * @param options - Options for the local participant.
+     */
     constructor(
         private readonly config: RealtimeConfig,
         private readonly options: TransportOptions,
     ) {}
 
+    /**
+     * Subscribes to transport events.
+     *
+     * @param listener - Called for each transport event.
+     * @returns A function that removes the subscription.
+     */
     subscribe(listener: (event: TransportEvent) => void): () => void {
         this.listeners.add(listener);
 
@@ -131,6 +138,13 @@ export class LiveKitTransport implements CallTransport {
         };
     }
 
+    /**
+     * Joins the LiveKit room named in the call grant.
+     *
+     * @returns The local participant identity and the session, board, and
+     *   attendance data from the grant.
+     * @throws {Error} When the call grant request or the room connection fails.
+     */
     async join(): Promise<JoinResult> {
         const isHost = this.options.role === 'host';
 
@@ -151,25 +165,18 @@ export class LiveKitTransport implements CallTransport {
         let grant: CallGrant;
 
         try {
-            grant = await requestGrant(this.config.tokenUrl, this.options.tabSession);
+            grant = await requestGrant(this.config.classroomId, this.options.tabSession);
         } catch (error) {
             this.emit({ type: 'phase', phase: null });
             throw error;
         }
 
         const room = new Room({
-            // adaptiveStream is deliberately OFF.
-            //
-            // It works by watching the elements LiveKit's own `attach()` placed
-            // a track in. This app never calls attach(): ScreenShareView renders
-            // the raw MediaStreamTrack through `srcObject`, so the SDK's element
-            // list stays empty and its idea of the visible size stays {0,0}.
-            // With adaptiveStream on, that zero is compared against every size
-            // request and always "smaller", so it silently overwrote ours and
-            // every share came through at full resolution.
-            //
-            // The size is reported explicitly instead (requestScreenShareSize),
-            // measured from the element that is really showing the video.
+            // adaptiveStream is disabled because this app does not use the
+            // elements created by the SDK attach method. The screen share
+            // view uses the raw media track, so the SDK would keep a visible
+            // size of zero and override the size reported by
+            // requestScreenShareSize.
             adaptiveStream: false,
             dynacast: true,
             audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -218,6 +225,11 @@ export class LiveKitTransport implements CallTransport {
         };
     }
 
+    /**
+     * Leaves the LiveKit room and reports empty participant state.
+     *
+     * @returns A promise that resolves when leaving is complete.
+     */
     async leave(): Promise<void> {
         await this.abort();
         this.emit({ type: 'status', status: 'idle' });
@@ -226,6 +238,15 @@ export class LiveKitTransport implements CallTransport {
         this.emit({ type: 'screenShare', enabled: false });
     }
 
+    /**
+     * Enables or disables the local microphone.
+     *
+     * Emits a notice instead of publishing when the server does not allow
+     * this participant to publish.
+     *
+     * @param enabled - Whether the microphone should be enabled.
+     * @returns A promise that resolves when the change is complete.
+     */
     async setMicrophone(enabled: boolean): Promise<void> {
         const room = this.room;
 
@@ -248,8 +269,8 @@ export class LiveKitTransport implements CallTransport {
         try {
             await room.localParticipant.setMicrophoneEnabled(enabled);
 
-            // The instructor took the microphone back while getUserMedia was
-            // still starting. Undo the publish that just landed.
+            // Publishing permission was withdrawn while the microphone was
+            // being enabled. Undo the publish that just completed.
             if (enabled && (epoch !== this.publishEpoch || !this.canPublish(room.localParticipant))) {
                 await this.leaveTrack(room, Track.Source.Microphone);
 
@@ -272,11 +293,14 @@ export class LiveKitTransport implements CallTransport {
     }
 
     /**
-     * Take one source off the room and stop the capture device behind it.
+     * Removes one published track source and stops the underlying media track.
      *
-     * Muting alone keeps the track published, and LiveKit keeps forwarding it,
-     * so the microphone light stays on and packets keep flowing. Removing the
-     * publication is the only state a student has nothing to re-enable from.
+     * Muting keeps the track published. Removing the publication stops the
+     * track from being forwarded.
+     *
+     * @param room - The LiveKit room.
+     * @param source - The track source to remove.
+     * @returns A promise that resolves when the track is removed.
      */
     private async leaveTrack(room: Room, source: Track.Source): Promise<void> {
         const publication = room.localParticipant.getTrackPublication(source);
@@ -289,23 +313,21 @@ export class LiveKitTransport implements CallTransport {
         try {
             await room.localParticipant.unpublishTrack(track, true);
         } catch {
-            /* fall through to stopping the media track directly */
+            /* Stop the media track directly. */
         }
 
         track.stop();
     }
 
     /**
-     * Ask the server for a screen share no larger than this device can show.
+     * Requests a remote screen share size that fits the display area.
      *
-     * Screen share is the one track a student pays real data for. The publisher
-     * offers a 640x360 rung and a 1280x720 one; which arrives is decided here,
-     * by the size of the box the share is actually rendered into. Without this
-     * a phone downloads the full 720p layer and throws most of it away.
+     * The publisher offers 640x360 and 1280x720 layers. This method selects
+     * the smallest offered layer that can fill the display area, capped by
+     * device pixel ratio.
      *
-     * Only ever asks for one of the published rungs: LiveKit picks the layer
-     * whose dimensions fit, so naming an arbitrary width just means "not that
-     * one" rather than a resolution it cannot deliver.
+     * @param width - The display width, in CSS pixels.
+     * @param height - The display height, in CSS pixels.
      */
     requestScreenShareSize(width: number, height: number): void {
         const room = this.room;
@@ -316,11 +338,9 @@ export class LiveKitTransport implements CallTransport {
 
         const dpr = typeof window === 'undefined' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
 
-        // The box the video is drawn in, not the size it is painted at. The
-        // element uses object-contain, so a 601x476 box shows a 601x338 picture
-        // with black bands above and below. Sizing by the *height* of that box
-        // (476) would ask for a taller picture than is ever visible, so cap by
-        // whichever axis runs out first at the share's 16:9 shape.
+        // Cap the requested width by the display box, using the 16 by 9
+        // shape of a shared screen. The display element uses object-contain,
+        // so the visible picture can be smaller than the box.
         const wanted = snapToStep(Math.round(Math.min(width, height * (16 / 9)) * dpr));
 
         for (const participant of room.remoteParticipants.values()) {
@@ -338,10 +358,7 @@ export class LiveKitTransport implements CallTransport {
     }
 
     /**
-     * Ask for the smallest share that still looks right, measured from the
-     * element that is displaying it.
-     *
-     * Called when a share arrives and whenever the window changes size.
+     * Requests a screen share size based on the stage element size.
      */
     private applyScreenShareQuality(): void {
         if (typeof document === 'undefined') {
@@ -360,11 +377,10 @@ export class LiveKitTransport implements CallTransport {
     }
 
     /**
-     * Coalesce quality changes.
+     * Schedules a screen share size request after resize events stop.
      *
-     * Dragging a window edge fires resize on every frame, and each request is a
-     * round trip to the call server. Waiting for the resize to stop means one
-     * request instead of hundreds.
+     * Resizing a window can fire many resize events. Waiting 350 ms after
+     * the last event sends one request instead.
      */
     private scheduleScreenShareQuality(): void {
         if (this.qualityTimer !== null) {
@@ -377,7 +393,11 @@ export class LiveKitTransport implements CallTransport {
         }, 350);
     }
 
-    /** Re-negotiate the share size when the student resizes their window. */
+    /**
+     * Requests a new screen share size when the window is resized.
+     *
+     * @returns A function that removes the resize listener.
+     */
     private watchResize(): () => void {
         if (typeof window === 'undefined') {
             return () => {};
@@ -390,6 +410,12 @@ export class LiveKitTransport implements CallTransport {
         return () => window.removeEventListener('resize', onChange);
     }
 
+    /**
+     * Starts or stops publishing the local screen.
+     *
+     * @param enabled - Whether screen sharing should start.
+     * @returns A promise that resolves when the change is complete.
+     */
     async setScreenShare(enabled: boolean): Promise<void> {
         const room = this.room;
 
@@ -410,13 +436,8 @@ export class LiveKitTransport implements CallTransport {
         const epoch = this.publishEpoch;
 
         try {
-            // Capture at a sensible ceiling and publish two layers.
-            //
-            // A single-layer share can only be forwarded whole, so a student on
-            // a phone still downloads every pixel of a 720p desktop. Two layers
-            // let the server hand each student the size that suits their window
-            // and connection: a small one for a phone or a slow link, the full
-            // one only for someone who can actually show it.
+            // Publish two layers so that the server can send a smaller layer
+            // to a small display or a slow connection.
             await room.localParticipant.setScreenShareEnabled(
                 enabled,
                 {
@@ -425,20 +446,19 @@ export class LiveKitTransport implements CallTransport {
                     contentHint: 'detail',
                 },
                 {
-                    // Screen share ignores `videoEncoding`; the SDK reads
-                    // `screenShareEncoding` for this source, and defaults it to
-                    // 1080p / 2.5 Mbit/s. This is the top layer's ceiling.
+                    // The SDK uses screenShareEncoding for screen shares and
+                    // defaults it to 1080p at 2.5 Mbit/s.
                     screenShareEncoding: SCREEN_SHARE_ENCODING,
                     simulcast: true,
-                    // Low quality first, as the SDK requires.
+                    // The SDK requires layers in ascending order.
                     screenShareSimulcastLayers: SCREEN_SHARE_LAYERS,
                     dtx: true,
                     degradationPreference: 'maintain-resolution',
                 },
             );
 
-            // Same late-arrival guard as the microphone: a share that finished
-            // starting after the instructor withdrew permission is undone.
+            // Undo the publish when permission was withdrawn while sharing
+            // was starting.
             if (enabled && epoch !== this.publishEpoch) {
                 await this.leaveTrack(room, Track.Source.ScreenShare);
                 await this.leaveTrack(room, Track.Source.ScreenShareAudio);
@@ -454,6 +474,13 @@ export class LiveKitTransport implements CallTransport {
         }
     }
 
+    /**
+     * Starts audio playback for the room.
+     *
+     * Emits a notice when playback cannot be started.
+     *
+     * @returns A promise that resolves when playback is started or reported blocked.
+     */
     async enableAudio(): Promise<void> {
         const room = this.room;
 
@@ -464,18 +491,20 @@ export class LiveKitTransport implements CallTransport {
         try {
             await room.startAudio();
         } catch {
-            this.emit({ type: 'notice', message: 'Could not start audio playback.' });
+            this.emit({ type: 'notice', message: 'Audio playback could not be started.' });
         }
 
         this.emit({ type: 'audio', blocked: !room.canPlaybackAudio });
     }
 
     /**
-     * Record the lesson on this device only.
+     * Starts a local recording of room audio and the shared screen.
      *
-     * The recorder reads the room's live media tracks directly, so no server
-     * recording service is involved: the voices, and whichever screen is on the
-     * stage, are mixed by the browser and downloaded when the instructor stops.
+     * The recording is made in the browser and is not uploaded.
+     *
+     * @param title - The class title used in the recording.
+     * @returns A promise that resolves when recording starts.
+     * @throws {Error} When the participant has not joined the call.
      */
     async startRecording(title: string): Promise<void> {
         if (this.recorder !== null || this.startingRecording) {
@@ -485,7 +514,7 @@ export class LiveKitTransport implements CallTransport {
         const room = this.room;
 
         if (room === null) {
-            throw new Error('Join the call before recording.');
+            throw new Error('You must join the call before recording.');
         }
 
         this.startingRecording = true;
@@ -505,6 +534,12 @@ export class LiveKitTransport implements CallTransport {
         }
     }
 
+    /**
+     * Stops the local recording.
+     *
+     * @returns The finished recording, or null when no recording is running
+     *   or no data was recorded.
+     */
     async stopRecording(): Promise<RecordingResult | null> {
         if (this.stopping !== null) {
             return this.stopping;
@@ -531,7 +566,12 @@ export class LiveKitTransport implements CallTransport {
         return this.stopping;
     }
 
-    /** Every live audio track the room can hear, this microphone included. */
+    /**
+     * Returns every live audio track in the room, including the local microphone.
+     *
+     * @param room - The LiveKit room.
+     * @returns The live audio tracks.
+     */
     private recordingAudio(room: Room): MediaStreamTrack[] {
         const tracks: MediaStreamTrack[] = [];
         const push = (publication: TrackPublication | undefined): void => {
@@ -554,7 +594,12 @@ export class LiveKitTransport implements CallTransport {
         return tracks;
     }
 
-    /** The share the stage is showing, so the recording shows it too. */
+    /**
+     * Returns the first live screen share track in the room.
+     *
+     * @param room - The LiveKit room.
+     * @returns The screen share track, or null when no participant is sharing.
+     */
     private recordingShare(room: Room): MediaStreamTrack | null {
         const local = this.screenShareOf(room.localParticipant);
 
@@ -573,23 +618,44 @@ export class LiveKitTransport implements CallTransport {
         return null;
     }
 
+    /**
+     * Sends a board message to other participants.
+     *
+     * @param message - The board message to send.
+     * @param kind - Delivery mode. lossy sends the message as unreliable data.
+     */
     sendBoard(message: BoardMessage, kind: 'reliable' | 'lossy' = 'reliable'): void {
         this.publish(BOARD_TOPIC, message, kind === 'reliable');
     }
 
+    /**
+     * Sends a presence frame as unreliable data.
+     *
+     * @param frame - The presence frame to send.
+     */
     sendPresence(frame: PresenceFrame): void {
         this.publish(PRESENCE_TOPIC, frame, false);
     }
 
+    /**
+     * Sends a call comment to other participants.
+     *
+     * @param message - The comment message to send.
+     */
     sendComment(message: CallMessage): void {
         this.publish(CALL_TOPIC, message, true);
     }
 
+    /**
+     * Returns a diagnostic label for the selected media path.
+     *
+     * @returns The media path label, or null when it cannot be determined.
+     */
     async mediaPath(): Promise<string | null> {
         return describeMediaPathText(await describeMediaPath());
     }
 
-    // -- room wiring -------------------------------------------------------
+    // Room event handling.
 
     private wire(room: Room): void {
         const refresh = (): void => this.emitParticipants();
@@ -615,8 +681,8 @@ export class LiveKitTransport implements CallTransport {
                 this.attachAudio(track);
                 refresh();
 
-                // A share just arrived: ask for the size this browser can
-                // actually show before it settles into a full-resolution feed.
+                // Request a screen share size that fits this display when a
+                // remote share arrives.
                 if (track.source === Track.Source.ScreenShare) {
                     this.scheduleScreenShareQuality();
                 }
@@ -644,7 +710,10 @@ export class LiveKitTransport implements CallTransport {
             })
             .on(RoomEvent.Reconnecting, () => {
                 this.emit({ type: 'status', status: 'reconnecting' });
-                this.emit({ type: 'notice', message: 'Connection dropped. Reconnecting…' });
+                this.emit({
+                    type: 'notice',
+                    message: 'The connection was lost. The call is reconnecting.',
+                });
             })
             .on(RoomEvent.Reconnected, () => {
                 this.emit({ type: 'status', status: 'connected' });
@@ -658,9 +727,13 @@ export class LiveKitTransport implements CallTransport {
     }
 
     /**
-     * The instructor changed somebody's microphone access. Everyone gets the
-     * new participant list; the affected student stops or starts publishing
-     * here so the browser and the call server agree without a second click.
+     * Applies a change to participant publishing permission.
+     *
+     * Emits the updated participant list. When permission is withdrawn from
+     * the local participant, stops local publishing. When permission is
+     * granted to a participant whose microphone is off, enables the microphone.
+     *
+     * @param participant - The participant whose permission changed.
      */
     private applyPermissionChange(participant: Participant): void {
         const room = this.room;
@@ -679,11 +752,10 @@ export class LiveKitTransport implements CallTransport {
         }
 
         if (!canPublish) {
-            // Muting is not enough. LiveKit checks canPublish only when a track
-            // is first published, so a track already on the wire keeps sending
-            // audio after the permission is withdrawn. Leaving the microphone
-            // on while packets still flow is exactly what this gate prevents, so
-            // the track comes off the room and the capture device is released.
+            // Muting is not sufficient because LiveKit checks permission when
+            // a track is first published. A track that is already published
+            // continues to send audio after permission is withdrawn. Remove
+            // the published tracks instead.
             void this.silenceAll();
 
             return;
@@ -695,16 +767,13 @@ export class LiveKitTransport implements CallTransport {
     }
 
     /**
-     * Stop publishing every outgoing track and release the capture devices.
+     * Stops publishing all local tracks and releases the capture devices.
      *
-     * This is the "your microphone was taken back" path. After it the browser
-     * holds no live track at all: nothing to leak, and the microphone indicator
-     * in the browser really goes out.
+     * The publish epoch is incremented before any await. A publish operation
+     * that started before permission was withdrawn checks the epoch when it
+     * finishes and removes the track that it published.
      *
-     * The epoch is bumped before anything is awaited. Publishing is async, and a
-     * grant that was already in flight when the instructor clicked "take back"
-     * would otherwise finish afterwards and quietly republish the microphone.
-     * setMicrophone checks the epoch before it publishes, so a late grant loses.
+     * @returns A promise that resolves when local publishing has stopped.
      */
     private async silenceAll(): Promise<void> {
         const room = this.room;
@@ -725,8 +794,8 @@ export class LiveKitTransport implements CallTransport {
     }
 
     private onDisconnected(reason?: DisconnectReason): void {
-        // A recording must survive the room going away. MediaRecorder holds its
-        // own streams, so it can still finish and hand the file over.
+        // Stop the recording before clearing room state. MediaRecorder owns
+        // its streams and can finish after the room disconnects.
         void this.stopRecording();
 
         this.emit({ type: 'status', status: 'disconnected' });
@@ -829,12 +898,17 @@ export class LiveKitTransport implements CallTransport {
         });
     }
 
-    // -- microphone --------------------------------------------------------
+    // Microphone access request made before connecting.
 
-    /** Ask once, before connecting, so a blocked microphone is said out loud. */
+    /**
+     * Checks microphone access before the room connection starts.
+     *
+     * @returns Null when microphone access is granted. Otherwise a message
+     *   that explains why the participant will join muted.
+     */
     private async askForMicrophone(): Promise<string | null> {
         if (!this.options.secureContext) {
-            return 'Joined without a microphone: this address is not a secure origin, so the browser blocks it.';
+            return 'You are joining without a microphone because this address is not a secure origin and the browser blocks microphone access.';
         }
 
         try {
@@ -847,8 +921,16 @@ export class LiveKitTransport implements CallTransport {
         }
     }
 
-    // -- connection --------------------------------------------------------
+    // Room connection handling.
 
+    /**
+     * Connects to the room, with one retry after a failed first attempt.
+     *
+     * @param room - The LiveKit room to connect.
+     * @param grant - The call grant for the room.
+     * @returns A promise that resolves when the room is connected.
+     * @throws The error from the second failed attempt.
+     */
     private async connectWithRetry(room: Room, grant: CallGrant): Promise<void> {
         for (let attempt = 1; ; attempt += 1) {
             try {
@@ -860,7 +942,10 @@ export class LiveKitTransport implements CallTransport {
                     throw error;
                 }
 
-                this.emit({ type: 'notice', message: 'The call server did not answer. Retrying once…' });
+                this.emit({
+                    type: 'notice',
+                    message: 'The call server did not answer. The connection will be retried once.',
+                });
                 await new Promise((resolve) => window.setTimeout(resolve, RETRY_DELAY_MS));
             }
         }
@@ -911,15 +996,16 @@ export class LiveKitTransport implements CallTransport {
         try {
             await room?.disconnect();
         } catch {
-            /* the room is being thrown away either way */
+            /* Ignore disconnect failures. The room is discarded after this call. */
         }
     }
 
-    // -- playback ----------------------------------------------------------
+    // Remote audio playback.
 
     /**
-     * Remote microphones are attached to hidden elements that this transport
-     * owns, so the page never has to render or track an audio element.
+     * Attaches a remote audio track to a hidden element owned by this transport.
+     *
+     * @param track - The remote track to attach.
      */
     private attachAudio(track: RemoteTrack): void {
         if (track.kind !== Track.Kind.Audio) {
@@ -954,7 +1040,7 @@ export class LiveKitTransport implements CallTransport {
         this.audioHost = null;
     }
 
-    // -- plumbing ----------------------------------------------------------
+    // Data publishing and event emission.
 
     private publish(topic: string, payload: unknown, reliable: boolean): void {
         const room = this.room;
@@ -966,7 +1052,7 @@ export class LiveKitTransport implements CallTransport {
         void room.localParticipant
             .publishData(encodeFrame(payload), { reliable, topic })
             .catch(() => {
-                /* a dropped frame is cheaper than a broken call */
+                /* Ignore a failed data publish so that it does not break the call. */
             });
     }
 

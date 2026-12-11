@@ -10,12 +10,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
- * A PDF that belongs to a class, independent of the board currently showing it.
+ * Stores a PDF document uploaded to a classroom.
  *
- * Uploads are kept in this library instead of being replaced, so an instructor
- * can put a deck back on the board later without uploading it again. The file
- * itself lives on the media disk; this row holds its metadata, the disk it is
- * on and a stable URL.
+ * Uploaded files are kept so an instructor can show the same document again later without uploading it again. The file is stored on the media disk. This model stores the file metadata, the disk name and a stable URL.
  */
 class ClassDocument extends Model
 {
@@ -34,6 +31,8 @@ class ClassDocument extends Model
     ];
 
     /**
+     * Returns the attribute casts for this model.
+     *
      * @return array<string, string>
      */
     protected function casts(): array
@@ -44,19 +43,19 @@ class ClassDocument extends Model
         ];
     }
 
-    /** @return BelongsTo<Classroom, $this> */
+    /** Returns the classroom relation for this class document. @return BelongsTo<Classroom, $this> */
     public function classroom(): BelongsTo
     {
         return $this->belongsTo(Classroom::class);
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the uploader relation for this class document. @return BelongsTo<User, $this> */
     public function uploader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by');
     }
 
-    /** @return BelongsToMany<CallSession, $this> */
+    /** Returns the sessions relation for this class document. @return BelongsToMany<CallSession, $this> */
     public function sessions(): BelongsToMany
     {
         return $this->belongsToMany(CallSession::class, 'session_materials')
@@ -64,9 +63,9 @@ class ClassDocument extends Model
     }
 
     /**
-     * The document as a student sees it on an announced session.
+     * Returns the document data shown to a student for an announced session.
      *
-     * @return array{id: int, name: string, pages: int, size: int, url: string}
+     * @return array{id: int, name: string, pages: int, size: int, classroom_id: int} The classroom id lets the client build the document path.
      */
     public function materialReference(): array
     {
@@ -75,45 +74,35 @@ class ClassDocument extends Model
             'name' => (string) $this->name,
             'pages' => max(1, (int) $this->pages),
             'size' => max(0, (int) $this->size),
-            'url' => route('board.documents.show', [
-                'classroom' => $this->classroom_id,
-                'document' => $this->getKey(),
-            ]),
+            'classroom_id' => (int) $this->classroom_id,
         ];
     }
 
     /**
-     * The document as the board sees it. A stable per-document URL lets the
-     * browser and PDF.js reuse an immutable cached copy, and lets range
-     * requests be served for just the pages a student opens.
+     * Returns the document data used by the board.
      *
-     * @return array{id: int, name: string, url: string, pages: int, size: int}
+     * @return array{id: int, name: string, classroom_id: int, pages: int, size: int}
      */
     public function boardReference(): array
     {
         return [
             'id' => (int) $this->getKey(),
             'name' => (string) $this->name,
-            'url' => route('board.documents.show', [
-                'classroom' => $this->classroom_id,
-                'document' => $this->getKey(),
-            ], absolute: false),
+            'classroom_id' => (int) $this->classroom_id,
             'pages' => max(1, (int) $this->pages),
             'size' => max(0, (int) $this->size),
         ];
     }
 
     /**
-     * @return array{id: int, name: string, url: string, pages: int, size: int, selectUrl: string, active: bool}
+     * Returns the document data used by the board, with a flag that shows whether this document is active.
+     *
+     * @return array{id: int, name: string, classroom_id: int, pages: int, size: int, active: bool}
      */
     public function boardSummary(int $activeId): array
     {
         return [
             ...$this->boardReference(),
-            'selectUrl' => route('board.documents.present', [
-                'classroom' => $this->classroom_id,
-                'document' => $this->getKey(),
-            ], absolute: false),
             'active' => (int) $this->getKey() === $activeId,
         ];
     }

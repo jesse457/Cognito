@@ -14,11 +14,20 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Account administration. The only write powers are "change role" and "delete
- * account": an admin never edits someone else's classes or courses.
+ * Lists user accounts for administrators and handles changing a user role
+ * or deleting an account. Administrators do not edit other users classes
+ * or courses through this controller.
  */
 class UserController extends Controller
 {
+    /**
+     * Lists user accounts, optionally filtered by a search term and a role.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Request with optional `search` and `role` query values.
+     * @return Response Inertia response rendering `Admin/Users` with payload keys `users` and `filters`. `users` is a paginator of id, name, email, role, and created_at values. `filters` contains `search` and `role`.
+     */
     public function index(Request $request): Response
     {
         $this->authorize('viewAny', User::class);
@@ -53,6 +62,16 @@ class UserController extends Controller
         ]);
     }
 
+    /**
+     * Changes the role of one user and redirects back with a success flash
+     * message.
+     *
+     * Writes the user roles in the database.
+     *
+     * @param  UpdateUserRoleRequest  $request  Validated new role.
+     * @param  User  $user  User whose role is changed.
+     * @return RedirectResponse Redirects back with a `success` flash message naming the user and the new role label.
+     */
     public function updateRole(UpdateUserRoleRequest $request, User $user): RedirectResponse
     {
         $this->authorize('updateRole', $user);
@@ -62,15 +81,25 @@ class UserController extends Controller
 
         $user->syncRoles(UserRole::from($data['role'])->provision());
 
-        return back()->with('success', $user->name.' is now '.UserRole::from($data['role'])->label().'.');
+        return back()->with('success', $user->name.' now has the role of '.UserRole::from($data['role'])->label().'.');
     }
 
+    /**
+     * Deletes one user account and redirects back with a success flash
+     * message.
+     *
+     * Deletes the user record in the database.
+     *
+     * @param  Request  $request  Current request.
+     * @param  User  $user  User to delete.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function destroy(Request $request, User $user): RedirectResponse
     {
         $this->authorize('delete', $user);
 
         $user->delete();
 
-        return back()->with('success', 'Account deleted.');
+        return back()->with('success', 'The account was deleted.');
     }
 }

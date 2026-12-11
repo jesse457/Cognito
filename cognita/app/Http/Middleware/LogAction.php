@@ -11,12 +11,22 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 /**
- * Writes one structured log entry for every controller action.
+ * Writes one structured log entry for each controller action after the
+ * response is produced.
  */
 class LogAction
 {
     /**
-     * @param  Closure(Request): (Response)  $next
+     * Runs the next handler and writes one structured log entry for the
+     * action.
+     *
+     * Writes a log record only. Errors thrown by the next handler are logged
+     * and rethrown. Responses that carry an exception are logged with that
+     * exception details.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Closure(Request): (Response)  $next  Next handler in the middleware pipeline.
+     * @return Response Response returned by the next handler.
      */
     public function handle(Request $request, Closure $next): Response
     {
@@ -30,8 +40,8 @@ class LogAction
             throw $exception;
         }
 
-        // The routing pipeline converts exceptions into responses and attaches
-        // the throwable, so failed actions still carry their error details.
+        // Responses may carry the thrown exception. Read it so failed
+        // actions are logged with error details.
         $exception = $response->exception ?? null;
 
         $this->writeLog(

@@ -14,23 +14,23 @@ use Illuminate\Support\Collection;
 use Throwable;
 
 /**
- * The student's assistant across every course they are enrolled in.
+ * Provides the student assistant across all courses in which the student is enrolled.
  *
- * Scope is the enrolment list and nothing else: passages come from
- * {@see CourseKnowledge} over enrolled courses, weak concepts from the
- * student's own assessment history. The per-lesson tutor
- * ({@see StudyAssistant}) remains the place for questions about one lesson.
+ * Passages are retrieved from enrolled courses with {@see CourseKnowledge}. Weak and mastered concepts come from the student's assessment history. Questions about one lesson are handled by the per-lesson tutor in {@see StudyAssistant}.
  */
 class StudentAssistant
 {
     use AssistantPrompts;
 
+    /** Creates the assistant with the learning AI service and the course knowledge service. */
     public function __construct(
         private LearningAi $ai,
         private CourseKnowledge $knowledge,
     ) {}
 
     /**
+     * Answers a student question using enrolled course material. Uses the AI provider if it is enabled and available. Otherwise, returns a local answer from retrieved passages and assessment history. Reads enrollments and weakness records from the database and lesson material through CourseKnowledge.
+     *
      * @param  list<array{role: string, text: string}>  $history
      * @return array{answer: string, source: 'ai'|'local', context: array<string, mixed>, notice: string|null}
      */
@@ -40,6 +40,8 @@ class StudentAssistant
     }
 
     /**
+     * Streams an answer to a student question as a sequence of events. The events have the types start, delta, notice and done.
+     *
      * @param  list<array{role: string, text: string}>  $history
      * @return Generator<int, array<string, mixed>>
      */
@@ -61,6 +63,8 @@ class StudentAssistant
     }
 
     /**
+     * Resolves an answer for a student question. Retrieves material from enrolled courses. Calls the AI provider over HTTP if it is enabled. If the provider is unavailable or returns no answer, returns a local answer.
+     *
      * @param  list<array{role: string, text: string}>  $history
      * @return array{answer: string, source: 'ai'|'local', context: array<string, mixed>, notice: string|null}
      */
@@ -110,7 +114,11 @@ class StudentAssistant
         return ['answer' => $answer, 'source' => 'ai', 'context' => $context, 'notice' => $notice];
     }
 
-    /** @return Collection<int, Course> */
+    /**
+     * Returns the courses in which the student is enrolled, with sections, lessons and materials loaded. This method reads from the database.
+     *
+     * @return Collection<int, Course>
+     */
     public function enrolledCourses(User $student): Collection
     {
         return Course::query()
@@ -121,6 +129,8 @@ class StudentAssistant
     }
 
     /**
+     * Returns weak concepts and mastered concepts from the student's assessment history. Concepts with mastery below 70 are weak. Concepts with mastery of 70 or more are mastered. This method reads from the database.
+     *
      * @return array{0: list<array{concept: string, mastery: int}>, 1: list<array{concept: string, mastery: int}>}
      */
     private function weaknesses(User $student): array
@@ -144,11 +154,12 @@ class StudentAssistant
     }
 
     /**
+     * Formats enrolled courses, retrieved passages and concept lists as context for the AI model.
+     *
      * @param  Collection<int, Course>  $courses
      * @param  list<array{source: string, text: string, kind: string}>  $passages
      * @param  list<array{concept: string, mastery: int}>  $weak
      * @param  list<array{concept: string, mastery: int}>  $mastered
-     * @return array<string, mixed>
      */
     private function formatContext(Collection $courses, array $passages, array $weak, array $mastered): string
     {
@@ -172,6 +183,8 @@ class StudentAssistant
     }
 
     /**
+     * Returns a local answer without calling the AI provider. Uses the first retrieved passage if one exists, and otherwise reports that no course material matched closely.
+     *
      * @param  list<array{source: string, text: string, kind: string}>  $passages
      * @param  list<array{concept: string, mastery: int}>  $weak
      * @param  list<array{concept: string, mastery: int}>  $mastered
@@ -193,7 +206,7 @@ class StudentAssistant
 
         if ($weak !== []) {
             $names = implode(', ', array_map(static fn (array $row): string => $row['concept'].' ('.$row['mastery'].'%)', array_slice($weak, 0, 3)));
-            $parts[] = 'Worth revisiting first: **'.$names.'** — your assessment history marks these as needing review.';
+            $parts[] = 'Worth revisiting first: **'.$names.'**. Your assessment history marks these as needing review.';
         }
 
         if ($mastered !== [] && $passages === []) {
@@ -201,12 +214,14 @@ class StudentAssistant
             $parts[] = 'You have already shown strength in '.$names.', so try connecting this question to that.';
         }
 
-        $parts[] = 'Ask me to explain it simpler, give an example, or quiz you on it.';
+        $parts[] = 'Ask me to explain it more simply, give an example, or quiz you on it.';
 
         return implode("\n\n", $parts);
     }
 
     /**
+     * Returns course, concept and resource data for display with the assistant answer.
+     *
      * @param  Collection<int, Course>  $courses
      * @param  list<array{source: string, text: string, kind: string}>  $passages
      * @param  list<array{concept: string, mastery: int}>  $weak
@@ -226,7 +241,11 @@ class StudentAssistant
         ];
     }
 
-    /** @param  list<array{concept: string, mastery: int}>  $rows */
+    /**
+     * Formats concept rows as a comma-separated list with mastery percentages. Returns a statement that no concepts are recorded yet if the list is empty.
+     *
+     * @param  list<array{concept: string, mastery: int}>  $rows
+     */
     private function names(array $rows): string
     {
         return $rows === []
@@ -234,6 +253,7 @@ class StudentAssistant
             : implode(', ', array_map(static fn (array $row): string => $row['concept'].' ('.$row['mastery'].'%)', $rows));
     }
 
+    /** Returns the configured timeout for AI provider requests, in seconds. */
     private function timeout(): int
     {
         return max(5, (int) config('services.study.tutor.timeout', 30));

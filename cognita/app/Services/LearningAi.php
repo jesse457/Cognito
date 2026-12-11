@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace App\Services;
 
 /**
- * The one place that decides whether the learning AI can run.
+ * Determines whether the learning AI provider is configured and usable.
  *
- * A provider needs a key, except for local drivers where a URL is enough.
- * When nothing is configured the tutor and the assessment generator fall back
- * to their deterministic local implementations instead of failing a lesson.
+ * A provider normally requires an API key. Local drivers require a URL instead. When no provider is configured, the tutor and the assessment generator use their local fallback implementations.
  */
 class LearningAi
 {
+    /** Returns whether the learning AI is enabled and a usable provider is configured. Reads configuration only. */
     public function enabled(): bool
     {
         if (! (bool) config('services.study.enabled', true)) {
@@ -35,7 +34,7 @@ class LearningAi
             && filled(config("ai.providers.{$provider}.url"));
     }
 
-    /** The named provider, or the SDK's default text provider. */
+    /** Returns the configured provider name. If no provider is named in study services configuration, returns the default AI provider. Returns null if no provider is configured. */
     public function provider(): ?string
     {
         $provider = config('services.study.provider');
@@ -49,7 +48,7 @@ class LearningAi
         return is_string($default) && trim($default) !== '' ? trim($default) : null;
     }
 
-    /** The named model; null lets the provider pick its default. */
+    /** Returns the configured model name. Returns null if no model is named, in which case the provider default model is used. */
     public function model(): ?string
     {
         $model = config('services.study.model');
@@ -57,6 +56,7 @@ class LearningAi
         return is_string($model) && trim($model) !== '' ? trim($model) : null;
     }
 
+    /** Returns the configured timeout for AI provider requests, in seconds. */
     public function timeout(): int
     {
         return max(5, (int) config('services.study.timeout', 30));

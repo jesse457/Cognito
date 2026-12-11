@@ -15,10 +15,7 @@ use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
-/**
- * The textbook course editor: one page where sections and their lessons
- * are written, with image uploads for embedding in lesson Markdown.
- */
+/** Tests cover editing course sections and lessons and uploading images to lesson content. */
 class CourseEditorTest extends TestCase
 {
     use RefreshDatabase;
@@ -58,7 +55,6 @@ class CourseEditorTest extends TestCase
                 ->where('sections.0.title', 'Week 1')
                 ->where('sections.0.lessons.0.id', $lesson->getKey())
                 ->where('sections.0.lessons.0.content', $lesson->content)
-                ->where('editor_image_template', '/instructor/courses/'.$course->getKey().'/lessons/{lesson}/editor-image'),
             );
     }
 
@@ -73,7 +69,7 @@ class CourseEditorTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_the_editor_accepts_an_image_upload_and_returns_its_url(): void
+    public function test_the_editor_accepts_an_image_upload_and_returns_the_material_id(): void
     {
         Storage::fake('local');
         config(['filesystems.media_disk' => 'local']);
@@ -90,9 +86,9 @@ class CourseEditorTest extends TestCase
         );
 
         $response->assertOk();
-        $this->assertStringContainsString('/course-materials/', (string) $response->json('data.url'));
-
         $material = CourseMaterial::query()->firstOrFail();
+
+        $this->assertSame($material->getKey(), $response->json('data.id'));
         $this->assertSame($lesson->getKey(), (int) $material->lesson_id);
         Storage::disk('local')->assertExists($material->path);
     }

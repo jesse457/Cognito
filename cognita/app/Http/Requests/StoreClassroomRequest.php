@@ -8,17 +8,27 @@ use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
+/**
+ * Validates data for creating a classroom.
+ */
 class StoreClassroomRequest extends FormRequest
 {
+    /**
+     * Returns whether the request is allowed to proceed. Authorization for the
+     * target record is checked in the controller.
+     *
+     * @return bool Always true.
+     */
     public function authorize(): bool
     {
         return true;
     }
 
     /**
-     * Only the instructor's own courses are selectable for a new class.
+     * Returns the validation rules for a new classroom. The selected course
+     * must belong to the signed-in instructor.
      *
-     * @return array<string, mixed>
+     * @return array<string, mixed> Validation rules keyed by field name.
      */
     public function rules(): array
     {

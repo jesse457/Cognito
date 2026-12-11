@@ -14,10 +14,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
- * The class's PDF library, managed from the instructor's class page.
- *
- * Uploading here only adds the file to the library; attaching it to a lesson
- * happens when the instructor schedules the session.
+ * Manages PDF files stored in a classroom library. Uploading a file adds
+ * it to the library for later use in a session.
  */
 class MaterialController extends Controller
 {
@@ -26,6 +24,18 @@ class MaterialController extends Controller
         private readonly ClassMaterials $materials,
     ) {}
 
+    /**
+     * Adds an uploaded PDF to the classroom library and redirects back with a
+     * success flash message.
+     *
+     * Writes the file to storage and creates or reuses the document record.
+     * Returns an error flash message when no file is submitted or the file
+     * cannot be stored.
+     *
+     * @param  UploadClassMaterialRequest  $request  Validated uploaded PDF file.
+     * @param  Classroom  $classroom  Classroom that receives the document.
+     * @return RedirectResponse Redirects back with a `success` or `error` flash message.
+     */
     public function store(UploadClassMaterialRequest $request, Classroom $classroom): RedirectResponse
     {
         $this->authorize('manageMaterials', $classroom);
@@ -33,18 +43,30 @@ class MaterialController extends Controller
         $file = $request->file('document');
 
         if ($file === null) {
-            return back()->with('error', 'Choose a PDF to upload.');
+            return back()->with('error', 'Please choose a PDF file to upload.');
         }
 
         $document = $this->materials->storeIfNew($file, $classroom, $request->user());
 
         if ($document === null) {
-            return back()->with('error', 'The PDF could not be stored. Try again.');
+            return back()->with('error', 'The PDF file could not be saved. Please try again.');
         }
 
-        return back()->with('success', $document->name.' is now in the class materials.');
+        return back()->with('success', $document->name.' was added to the class materials.');
     }
 
+    /**
+     * Removes one document from the classroom library and redirects back with
+     * a success flash message.
+     *
+     * Deletes the stored file and the document record. Aborts with 404 when
+     * the document does not belong to the classroom.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Classroom  $classroom  Classroom that owns the document.
+     * @param  ClassDocument  $document  Document to delete.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function destroy(Request $request, Classroom $classroom, ClassDocument $document): RedirectResponse
     {
         $this->authorize('manageMaterials', $classroom);
@@ -52,6 +74,6 @@ class MaterialController extends Controller
 
         $this->materials->delete($document);
 
-        return back()->with('success', 'Material removed from the class.');
+        return back()->with('success', 'The material was removed from the class.');
     }
 }

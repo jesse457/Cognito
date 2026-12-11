@@ -3,6 +3,16 @@ import { CaretRight, CheckCircle, Clock } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
+/**
+ * One course row in the course table.
+ *
+ * @property id - Unique identifier for the course.
+ * @property title - The course title shown in the first column.
+ * @property subtitle - Optional text shown under the course title.
+ * @property percent - The completion percentage for the course, from 0 to 100.
+ * @property detail - The content shown in the detail column.
+ * @property href - The URL that the course row links to.
+ */
 export interface CourseTableRow {
     id: number;
     title: string;
@@ -25,7 +35,18 @@ const AVATAR_TONES = [
     'bg-violet-50 text-violet-500 dark:bg-violet-500/10 dark:text-violet-400',
 ] as const;
 
-/** The course list that closes a dashboard: progress, a detail, and a status. */
+/**
+ * A table of courses with progress and status.
+ *
+ * Each row shows the course title, a progress bar with a percentage, a
+ * detail value, and a status of Completed or In progress.
+ *
+ * @param props - Table rows and labels.
+ * @param props.rows - The course rows to show.
+ * @param props.detailLabel - The heading of the detail column. Defaults to "Lessons".
+ * @param props.empty - The message shown when there are no rows. Defaults to a message that no courses exist yet.
+ * @returns The course table, or the empty message when there are no rows.
+ */
 export default function CourseTable({ rows, detailLabel = 'Lessons', empty }: CourseTableProps) {
     if (rows.length === 0) {
         return (

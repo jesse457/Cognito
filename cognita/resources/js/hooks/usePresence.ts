@@ -4,8 +4,17 @@ import { PRESENCE_STALE_MS, type CallRole, type PresenceFrame } from '@/realtime
 const TICK_MS = 250;
 const SWEEP_MS = 1_000;
 
+/**
+ * Options for usePresence.
+ *
+ * @property active - Whether presence frames should be published. Set this
+ *   only while the call is connected.
+ * @property identity - The local participant identity, or null before joining.
+ * @property name - The local participant display name.
+ * @property role - The local participant role.
+ * @property send - Sends a presence frame to other participants.
+ */
 export interface UsePresenceOptions {
-    /** Off until the call is connected: nothing to publish to before that. */
     active: boolean;
     identity: string | null;
     name: string;
@@ -13,11 +22,22 @@ export interface UsePresenceOptions {
     send: (frame: PresenceFrame) => void;
 }
 
+/**
+ * Presence state and actions for the local participant.
+ *
+ * @property mine - The latest presence frame for the local participant, or
+ *   null when presence is not active.
+ * @property frames - The latest presence frame from each other participant.
+ *   Stale frames are removed.
+ * @property now - Current time in milliseconds, updated once per second for
+ *   staleness checks.
+ * @property update - Updates fields in the local presence frame and sends it.
+ * @property raiseHand - Sets the raised-hand state in the local presence frame.
+ * @property accept - Stores a presence frame received from another participant.
+ */
 export interface PresenceApi {
     mine: PresenceFrame | null;
-    /** Frames from everyone else, stale ones dropped. */
     frames: PresenceFrame[];
-    /** A clock for staleness checks, refreshed once a second. */
     now: number;
     update: (patch: Partial<PresenceFrame>) => void;
     raiseHand: (raised: boolean) => void;
@@ -25,11 +45,14 @@ export interface PresenceApi {
 }
 
 /**
- * Live cursors and raised hands.
+ * Publishes and receives presence frames for cursors and raised hands.
  *
- * Presence is cheap and disposable: a frame every 250 ms, dropped after 15
- * seconds of silence, never persisted. Keeping it in its own hook means the
- * call hook only deals with connections and the board hook only with ink.
+ * A frame is published every 250 ms while active. Frames received from other
+ * participants are removed after PRESENCE_STALE_MS without an update.
+ * Presence frames are not stored.
+ *
+ * @param options - The presence options.
+ * @returns The local frame, frames from other participants, and presence actions.
  */
 export function usePresence(options: UsePresenceOptions): PresenceApi {
     const { active, identity, name, role } = options;
@@ -69,7 +92,7 @@ export function usePresence(options: UsePresenceOptions): PresenceApi {
         [publish],
     );
 
-    // A frame of our own to keep warm while the call is open.
+    // Create the local frame and publish it regularly while the call is active.
     useEffect(() => {
         if (!active || identity === null) {
             mine.current = null;
@@ -101,7 +124,7 @@ export function usePresence(options: UsePresenceOptions): PresenceApi {
         return () => window.clearInterval(timer);
     }, [active, identity, name, role, publish]);
 
-    // Drop frames nobody refreshed, and keep the staleness clock moving.
+    // Remove stale frames and update the time used for staleness checks.
     useEffect(() => {
         const timer = window.setInterval(() => {
             const stamp = Date.now();

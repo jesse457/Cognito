@@ -4,15 +4,24 @@ import CourseCover from '@/components/learning/CourseCover';
 import { useMemo, useState } from 'react';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
+import FilterBar from '@/components/ui/FilterBar';
 import SearchInput from '@/components/ui/SearchInput';
 import Select from '@/components/ui/Select';
 import { routes } from '@/lib/routes';
 import { pluralize } from '@/lib/utils';
 import type { SharedProps, StudentCourseView } from '@/types';
 
+/** Access filter values for the course list. */
 type AccessFilter = 'all' | 'free' | 'paid';
+/** Sort values for the course list. */
 type CourseSort = 'title' | 'sections' | 'lessons';
 
+/**
+ * Shows the access or payment badge for a course.
+ *
+ * @param props.course - The course to label.
+ * @returns The badge for the course status.
+ */
 function CourseBadge({ course }: { course: StudentCourseView }) {
     if (course.payment_status === 'pending') {
         return <span className="chip chip-brand">Payment pending</span>;
@@ -45,6 +54,17 @@ function CourseBadge({ course }: { course: StudentCourseView }) {
     );
 }
 
+/**
+ * The student courses page.
+ *
+ * This page lists courses the student is studying first, with progress.
+ * It also lists published courses the student has not joined. The student
+ * can search, filter by access, and sort the course list.
+ *
+ * @param props.explore - Published courses the student has not joined.
+ * @param props.mine - Courses the student is enrolled in or teaches.
+ * @returns The courses page.
+ */
 export default function StudentCourses({
     explore,
     mine,
@@ -107,8 +127,8 @@ export default function StudentCourses({
                 <p className="eyebrow">Community · Learning</p>
                 <h1 className="page-title mt-1.5">Courses</h1>
                 <p className="page-sub max-w-[72ch]">
-                    Your courses are up first with their progress. The rest of the catalogue is below — free and paid courses
-                    you have not joined yet.
+                    Your courses are listed first, with their progress. The rest of the catalogue is below. It includes
+                    free and paid courses you have not joined yet.
                 </p>
             </header>
 
@@ -154,7 +174,7 @@ export default function StudentCourses({
                                 className="card group flex w-[268px] shrink-0 snap-start flex-col overflow-hidden transition hover:border-line-strong"
                             >
                                 <Link
-                                    href={course.url}
+                                    href={routes.student.course(course.id)}
                                     className="relative flex h-28 items-center justify-center overflow-hidden border-b border-line bg-surface-sunken"
                                     aria-label={course.title}
                                 >
@@ -173,7 +193,7 @@ export default function StudentCourses({
 
                                 <div className="flex flex-1 flex-col gap-2 p-3.5">
                                     <Link
-                                        href={course.url}
+                                        href={routes.student.course(course.id)}
                                         className="line-clamp-2 text-[14px] leading-snug font-semibold text-ink group-hover:text-brand"
                                     >
                                         {course.title}
@@ -188,7 +208,7 @@ export default function StudentCourses({
 
                                     <div className="mt-auto pt-1">
                                         <div className="flex items-center justify-between text-[11px] text-ink-muted">
-                                            <span>'Your progress'</span>
+                                            <span>Your progress</span>
                                             <span className="tabular">{course.progress.percent}%</span>
                                         </div>
                                         <div
@@ -204,15 +224,21 @@ export default function StudentCourses({
                                     </div>
 
                                     <Link
-                                        href={course.payment_url ?? course.continue_url ?? course.url}
+                                        href={
+                                            course.needs_payment
+                                                ? routes.student.coursePayment(course.id)
+                                                : course.next_lesson_id !== null
+                                                  ? routes.student.lesson(course.next_lesson_id)
+                                                  : routes.student.course(course.id)
+                                        }
                                         className="btn btn-primary btn-sm mt-1 w-full justify-center"
                                     >
-                                        {course.payment_url ? (
+                                        {course.needs_payment ? (
                                             <LockKey size={14} aria-hidden="true" />
                                         ) : (
                                             <PlayCircle size={14} aria-hidden="true" />
                                         )}
-                                        {course.payment_url
+                                        {course.needs_payment
                                             ? course.payment_status === 'pending'
                                                 ? 'Payment pending'
                                                 : 'Pay now'
@@ -231,54 +257,55 @@ export default function StudentCourses({
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <h2 id="explore-heading" className="section-title">Explore courses</h2>
-                        <p className="meta mt-0.5">New courses to discover — courses you have joined are not listed here.</p>
+                        <p className="meta mt-0.5">New courses are listed here. Courses you have joined are not listed here.</p>
                     </div>
                     {filtering ? (
                         <p className="meta">Showing {visible.length} of {explore.length} courses</p>
                     ) : null}
                 </div>
 
-                <div className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
+                <div className="flex items-center gap-2.5">
+                    <FilterBar active={access !== 'all'}>
+                        <label className="w-[170px]">
+                            <span className="label">Access</span>
+                            <Select
+                                value={access}
+                                onChange={(value) => setAccess(value as AccessFilter)}
+                                options={[
+                                    { value: 'all', label: 'All courses' },
+                                    { value: 'free', label: 'Free' },
+                                    { value: 'paid', label: 'Paid' },
+                                ]}
+                            />
+                        </label>
+
+                        <label className="w-[190px]">
+                            <span className="label">Sort by</span>
+                            <Select
+                                value={sort}
+                                onChange={(value) => setSort(value as CourseSort)}
+                                options={[
+                                    { value: 'title', label: 'Title' },
+                                    { value: 'sections', label: 'Most sections' },
+                                    { value: 'lessons', label: 'Most lessons' },
+                                ]}
+                            />
+                        </label>
+
+                        {filtering ? (
+                            <Button type="button" variant="quiet" onClick={reset}>
+                                Reset
+                            </Button>
+                        ) : null}
+                    </FilterBar>
+
                     <SearchInput
                         className="flex-1"
-                        label="Search"
                         value={query}
                         onChange={setQuery}
                         placeholder="Course, teacher or topic"
                         ariaLabel="Search courses"
                     />
-
-                    <label className="sm:w-[170px]">
-                        <span className="label">Access</span>
-                        <Select
-                            value={access}
-                            onChange={(value) => setAccess(value as AccessFilter)}
-                            options={[
-                                { value: 'all', label: 'All courses' },
-                                { value: 'free', label: 'Free' },
-                                { value: 'paid', label: 'Paid' },
-                            ]}
-                        />
-                    </label>
-
-                    <label className="sm:w-[190px]">
-                        <span className="label">Sort by</span>
-                        <Select
-                            value={sort}
-                            onChange={(value) => setSort(value as CourseSort)}
-                            options={[
-                                { value: 'title', label: 'Title' },
-                                { value: 'sections', label: 'Most sections' },
-                                { value: 'lessons', label: 'Most lessons' },
-                            ]}
-                        />
-                    </label>
-
-                    {filtering ? (
-                        <Button type="button" variant="quiet" onClick={reset}>
-                            Reset
-                        </Button>
-                    ) : null}
                 </div>
 
                 {visible.length === 0 ? (
@@ -286,7 +313,7 @@ export default function StudentCourses({
                         <EmptyState
                             title={explore.length === 0 ? 'No more courses yet' : 'No courses match'}
                             body={explore.length === 0
-                                ? 'You have seen every published course. New courses will show up here.'
+                                ? 'There are no more published courses to show. New courses will appear here.'
                                 : 'Try another word, or clear the filter to see the whole catalogue.'}
                             action={
                                 explore.length > 0 ? (
@@ -302,7 +329,7 @@ export default function StudentCourses({
                         {visible.map((course) => (
                             <Link
                                 key={course.id}
-                                href={course.url}
+                                href={routes.student.course(course.id)}
                                 className="card group flex flex-col overflow-hidden transition hover:border-line-strong"
                             >
                                 <div className="relative h-32 shrink-0 overflow-hidden border-b border-line bg-surface-sunken">

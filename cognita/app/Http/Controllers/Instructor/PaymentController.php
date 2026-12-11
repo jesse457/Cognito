@@ -14,21 +14,32 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
- * The instructor's confirmation of a student's payment.
- *
- * Joining a paid course with the class key creates an unpaid membership. This
- * endpoint is the only way an enrolment becomes paid, so the live room always
- * waits for the person who actually received the money.
+ * Records how an instructor confirms or changes a student payment for a
+ * paid course. Joining a paid course with a class key creates an unpaid
+ * enrollment. This controller updates its payment status.
  */
 class PaymentController extends Controller
 {
+    /**
+     * Sets the payment status for one student in a paid course and redirects
+     * back with a success flash message.
+     *
+     * Creates the enrollment when needed and writes its payment status,
+     * amount, payment date, and reference in the database. Aborts with 404
+     * when the classroom has no course and with 422 when the course is free.
+     *
+     * @param  Request  $request  Validated payment status and optional amount and reference.
+     * @param  Classroom  $classroom  Classroom that links the student to the course.
+     * @param  User  $student  Student whose payment status is changed.
+     * @return RedirectResponse Redirects back with a `success` flash message for the new status.
+     */
     public function update(Request $request, Classroom $classroom, User $student): RedirectResponse
     {
         $this->authorize('confirmPayments', $classroom);
 
         $course = $classroom->course;
-        abort_if($course === null, 404, 'This class is not attached to a course.');
-        abort_unless($course->requiresPayment(), 422, 'This course is free.');
+        abort_if($course === null, 404, 'This class does not belong to a course.');
+        abort_unless($course->requiresPayment(), 422, 'This course is free and does not require payment.');
 
         $enrollment = $course->enrollments()->firstOrCreate(
             ['student_id' => $student->getKey()],
@@ -59,10 +70,10 @@ class PaymentController extends Controller
         ])->save();
 
         $message = match ($status) {
-            PaymentStatus::Paid => 'Payment confirmed. '.$student->name.' can open the course and its live room now.',
-            PaymentStatus::Pending => 'Marked as awaiting payment confirmation.',
-            PaymentStatus::Unpaid => 'Payment removed. The course and live room are locked for '.$student->name.'.',
-            PaymentStatus::Free => 'Payment cleared.',
+            PaymentStatus::Paid => 'The payment was confirmed. '.$student->name.' can now open the course and join the live room.',
+            PaymentStatus::Pending => 'The payment is now marked as awaiting confirmation.',
+            PaymentStatus::Unpaid => 'The payment status was removed. The course and live room are now locked for '.$student->name.'.',
+            PaymentStatus::Free => 'The payment status was cleared.',
         };
 
         return back()->with('success', $message);

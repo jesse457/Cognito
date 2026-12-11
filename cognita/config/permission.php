@@ -9,38 +9,32 @@ return [
     'models' => [
 
         /*
-         * When using the "HasPermissions" trait from this package, we need to know which
-         * Eloquent model should be used to retrieve your permissions. Of course, it
-         * is often just the "Permission" model but you may use whatever you like.
-         *
-         * The model you want to use as a Permission model needs to implement the
-         * `Spatie\Permission\Contracts\Permission` contract.
+         * This setting names the Eloquent model used to retrieve permissions.
+         * The model should use the Spatie Permission model. A custom model
+         * must implement the Spatie Permission contract.
          */
 
         'permission' => Permission::class,
 
         /*
-         * When using the "HasRoles" trait from this package, we need to know which
-         * Eloquent model should be used to retrieve your roles. Of course, it
-         * is often just the "Role" model but you may use whatever you like.
-         *
-         * The model you want to use as a Role model needs to implement the
-         * `Spatie\Permission\Contracts\Role` contract.
+         * This setting names the Eloquent model used to retrieve roles.
+         * The model should use the Spatie Role model. A custom model must
+         * implement the Spatie Role contract.
          */
 
         'role' => Role::class,
 
         /*
-         * When using the "Teams" feature from this package, we need to know which
-         * Eloquent model should be used to retrieve your teams. Of course, it
-         * is often just the "Team" model but you may use whatever you like.
+         * This setting names the Eloquent model used to retrieve teams.
+         * The default value is null. A custom model can be set when the
+         * teams feature is used.
          */
         'team' => null,
 
         /*
-         * When using the "HasAssignedModels" trait and passing raw IDs to
-         * assignToModels, removeFromModels, or syncModels, this model class
-         * will be used to resolve those IDs. If null, defaults to the guard's model.
+         * This setting names the model used to resolve raw model IDs.
+         * It is used by assignToModels, removeFromModels, and syncModels.
+         * When this value is null, the guard model is used.
          */
         'default_model' => null,
     ],
@@ -48,41 +42,33 @@ return [
     'table_names' => [
 
         /*
-         * When using the "HasRoles" trait from this package, we need to know which
-         * table should be used to retrieve your roles. We have chosen a basic
-         * default value but you may easily change it to any table you like.
+         * This setting names the table that stores roles.
          */
 
         'roles' => 'roles',
 
         /*
-         * When using the "HasPermissions" trait from this package, we need to know which
-         * table should be used to retrieve your permissions. We have chosen a basic
-         * default value but you may easily change it to any table you like.
+         * This setting names the table that stores permissions.
          */
 
         'permissions' => 'permissions',
 
         /*
-         * When using the "HasPermissions" trait from this package, we need to know which
-         * table should be used to retrieve your models permissions. We have chosen a
-         * basic default value but you may easily change it to any table you like.
+         * This setting names the table that stores permissions assigned to
+         * models.
          */
 
         'model_has_permissions' => 'model_has_permissions',
 
         /*
-         * When using the "HasRoles" trait from this package, we need to know which
-         * table should be used to retrieve your models roles. We have chosen a
-         * basic default value but you may easily change it to any table you like.
+         * This setting names the table that stores roles assigned to models.
          */
 
         'model_has_roles' => 'model_has_roles',
 
         /*
-         * When using the "HasRoles" trait from this package, we need to know which
-         * table should be used to retrieve your roles permissions. We have chosen a
-         * basic default value but you may easily change it to any table you like.
+         * This setting names the table that stores permissions assigned to
+         * roles.
          */
 
         'role_has_permissions' => 'role_has_permissions',
@@ -90,137 +76,137 @@ return [
 
     'column_names' => [
         /*
-         * Change this if you want to name the related pivots other than defaults
+         * These settings name the pivot key columns. Set a value here to use
+         * a column name other than the default.
          */
         'role_pivot_key' => null, // default 'role_id',
         'permission_pivot_key' => null, // default 'permission_id',
 
         /*
-         * Change this if you want to name the related model primary key other than
-         * `model_id`.
-         *
-         * For example, this would be nice if your primary keys are all UUIDs. In
-         * that case, name this `model_uuid`.
+         * This setting names the related model primary key column.
+         * The default column name is model_id. Set this value to model_uuid
+         * when primary keys are UUID values.
          */
 
         'model_morph_key' => 'model_id',
 
         /*
-         * Change this if you want to use the teams feature and your related model's
-         * foreign key is other than `team_id`.
+         * This setting names the team foreign key column.
+         * The default column name is team_id. Change this value when the
+         * teams feature uses a different column name.
          */
 
         'team_foreign_key' => 'team_id',
     ],
 
     /*
-     * When set to true, the method for checking permissions will be registered on the gate.
-     * Set this to false if you want to implement custom logic for checking permissions.
+     * When this value is true, the permission check method is registered on
+     * the gate. Set this value to false to use custom permission check logic.
      */
 
     'register_permission_check_method' => true,
 
     /*
-     * When set to true, Laravel\Octane\Events\OperationTerminated event listener will be registered
-     * this will refresh permissions on every TickTerminated, TaskTerminated and RequestTerminated
-     * NOTE: This should not be needed in most cases, but an Octane/Vapor combination benefited from it.
+     * When this value is true, an Octane operation terminated listener is
+     * registered. The listener refreshes permissions after each tick, task,
+     * and request. Most applications do not need this listener.
      */
     'register_octane_reset_listener' => false,
 
     /*
-     * Events will fire when a role or permission is assigned/unassigned:
+     * When this value is true, events fire when a role or permission is
+     * assigned or removed:
      * \Spatie\Permission\Events\RoleAttachedEvent
      * \Spatie\Permission\Events\RoleDetachedEvent
      * \Spatie\Permission\Events\PermissionAttachedEvent
      * \Spatie\Permission\Events\PermissionDetachedEvent
      *
-     * To enable, set to true, and then create listeners to watch these events.
+     * Set this value to true and create listeners to use these events.
      */
     'events_enabled' => false,
 
     /*
-     * Teams Feature.
-     * When set to true the package implements teams using the 'team_foreign_key'.
-     * If you want the migrations to register the 'team_foreign_key', you must
-     * set this to true before doing the migration.
-     * If you already did the migration then you must make a new migration to also
-     * add 'team_foreign_key' to 'roles', 'model_has_roles', and 'model_has_permissions'
-     * (view the latest version of this package's migration file)
+     * When this value is true, the package uses the team foreign key for
+     * teams. Set this value to true before running the migration if the
+     * migration should create the team foreign key. If the migration already
+     * ran, create a new migration to add the team foreign key to the roles,
+     * model_has_roles, and model_has_permissions tables.
      */
 
     'teams' => false,
 
     /*
-     * The class to use to resolve the permissions team id
+     * This setting names the class used to resolve the current team ID for
+     * permissions.
      */
     'team_resolver' => DefaultTeamResolver::class,
 
     /*
-     * Passport Client Credentials Grant
-     * When set to true the package will use Passports Client to check permissions
+     * When this value is true, the package uses Passport client credentials
+     * to check permissions.
      */
 
     'use_passport_client_credentials' => false,
 
     /*
-     * When set to true, the required permission names are added to exception messages.
-     * This could be considered an information leak in some contexts, so the default
-     * setting is false here for optimum safety.
+     * When this value is true, exception messages include the required
+     * permission name. The default value is false because this information
+     * can leak application details.
      */
 
     'display_permission_in_exception' => false,
 
     /*
-     * When set to true, the required role names are added to exception messages.
-     * This could be considered an information leak in some contexts, so the default
-     * setting is false here for optimum safety.
+     * When this value is true, exception messages include the required role
+     * name. The default value is false because this information can leak
+     * application details.
      */
 
     'display_role_in_exception' => false,
 
     /*
-     * By default wildcard permission lookups are disabled.
-     * See documentation to understand supported syntax.
+     * Wildcard permission lookups are disabled by default. See the package
+     * documentation for the supported syntax.
      */
 
     'enable_wildcard_permission' => false,
 
     /*
-     * The class to use for interpreting wildcard permissions.
-     * If you need to modify delimiters, override the class and specify its name here.
+     * This setting names the class used to interpret wildcard permissions.
+     * Uncomment the setting and set a custom class name to change the
+     * delimiters.
      */
     // 'wildcard_permission' => Spatie\Permission\WildcardPermission::class,
 
-    /* Cache-specific settings */
+    /* Cache settings for roles and permissions. */
 
     'cache' => [
 
         /*
-         * By default all permissions are cached for 24 hours to speed up performance.
-         * When permissions or roles are updated the cache is flushed automatically.
+         * Permissions are cached for 24 hours by default. The cache is
+         * cleared automatically when permissions or roles change.
          */
 
         'expiration_time' => DateInterval::createFromDateString('24 hours'),
 
         /*
-         * The cache key used to store all permissions.
+         * This setting names the cache key used to store all permissions.
          */
 
         'key' => 'spatie.permission.cache',
 
         /*
-         * You may optionally indicate a specific cache driver to use for permission and
-         * role caching using any of the `store` drivers listed in the cache.php config
-         * file. Using 'default' here means to use the `default` set in cache.php.
+         * This setting names the cache store used for permission and role
+         * caching. The value default uses the default store from the cache
+         * configuration file.
          */
 
         'store' => 'default',
 
         /*
-         * Columns of the permissions and roles tables that are left out of the
-         * cache, to keep it small. Models loaded from the cache will not have
-         * these attributes. Never exclude the primary key, `name`, `guard_name`
-         * or the team foreign key.
+         * These columns are excluded from the permission cache. Models
+         * loaded from the cache do not have these attributes. Never exclude
+         * the primary key, name, guard_name, or the team foreign key.
          */
 
         // 'column_names_except' => ['created_at', 'updated_at', 'deleted_at'],

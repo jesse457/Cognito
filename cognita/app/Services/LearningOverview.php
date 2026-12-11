@@ -14,14 +14,19 @@ use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\User;
 
-/** One place that turns a person's courses and sessions into a progress view. */
+/** Builds course, task and session overview data for a user. */
 class LearningOverview
 {
+    /** Creates the service with the course access service. */
     public function __construct(
         private CourseAccess $access,
     ) {}
 
-    /** @return array{courses: list<array<string, mixed>>, tasks: list<array<string, mixed>>, stats: array<string, int>} */
+    /**
+     * Returns courses, tasks and statistics for the student dashboard. Reads enrollments, assignments and sessions from the database.
+     *
+     * @return array{courses: list<array<string, mixed>>, tasks: list<array<string, mixed>>, stats: array<string, int>}
+     */
     public function forStudent(User $student): array
     {
         $enrollments = Enrollment::query()
@@ -64,10 +69,7 @@ class LearningOverview
                 'payment_status' => $enrollment->payment_status->value,
                 'payment_label' => $enrollment->payment_status->label(),
                 'enrollment_status' => $enrollment->status->value,
-                'href' => route('student.courses.show', ['course' => $course->getKey()]),
-                'next_href' => $next === null
-                    ? null
-                    : route('student.lessons.show', ['lesson' => $next->getKey()]),
+                'next_lesson_id' => $next === null ? null : (int) $next->getKey(),
             ];
 
             if (! $canAccess) {
@@ -76,17 +78,18 @@ class LearningOverview
                     'kind' => 'payment',
                     'label' => 'Unlock '.$course->title,
                     'context' => $enrollment->payment_status === PaymentStatus::Pending
-                        ? 'Waiting for payment confirmation'
-                        : 'Payment required',
-                    'href' => route('student.payment.show', ['course' => $course->getKey()]),
+                        ? 'Your payment confirmation is still pending.'
+                        : 'Payment is required before you can access this course.',
+                    'course_id' => (int) $course->getKey(),
                 ];
             } elseif ($next !== null) {
                 $tasks[] = [
                     'id' => -(int) $course->getKey(),
                     'kind' => 'course',
                     'label' => 'Continue '.$course->title,
-                    'context' => $progress['percent'].'% complete',
-                    'href' => route('student.lessons.show', ['lesson' => $next->getKey()]),
+                    'context' => 'You have completed '.$progress['percent'].'% of this course.',
+                    'lesson_id' => (int) $next->getKey(),
+                    'course_id' => (int) $course->getKey(),
                 ];
             }
         }
@@ -115,7 +118,11 @@ class LearningOverview
         ];
     }
 
-    /** @return array{courses: list<array<string, mixed>>, tasks: list<array<string, mixed>>, stats: array<string, int>} */
+    /**
+     * Returns courses, tasks and statistics for the instructor dashboard. Reads the instructor's courses and upcoming sessions from the database.
+     *
+     * @return array{courses: list<array<string, mixed>>, tasks: list<array<string, mixed>>, stats: array<string, int>}
+     */
     public function forInstructor(User $instructor): array
     {
         $courses = $instructor->courses()
@@ -144,8 +151,7 @@ class LearningOverview
                 'total' => $lessons->count(),
                 'percent' => $lessons->count() > 0 ? (int) round($ready / $lessons->count() * 100) : 0,
                 'students' => (int) $course->enrollments_count,
-                'href' => route('instructor.courses.show', ['course' => $course->getKey()]),
-                'next_href' => null,
+
             ];
         }
 
@@ -170,7 +176,11 @@ class LearningOverview
         ];
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * Returns unsubmitted assignments visible to the student as dashboard tasks. This method reads from the database.
+     *
+     * @return list<array<string, mixed>>
+     */
     private function assignmentTasks(User $student): array
     {
         return Assignment::query()
@@ -186,12 +196,14 @@ class LearningOverview
                 'kind' => 'assignment',
                 'label' => $assignment->title,
                 'context' => $assignment->audienceLabel(),
-                'href' => route('student.assignments.show', ['assignment' => $assignment->getKey()]),
+                'assignment_id' => (int) $assignment->getKey(),
             ])
             ->all();
     }
 
     /**
+     * Returns upcoming and live sessions for the given courses as dashboard tasks. This method reads from the database.
+     *
      * @param  list<int>  $courseIds
      * @return list<array<string, mixed>>
      */
@@ -216,8 +228,8 @@ class LearningOverview
                 'id' => (int) $session->getKey() + 1000000,
                 'kind' => 'call',
                 'label' => $session->title ?? 'Live class',
-                'context' => $session->classroom?->name ?? 'Class call',
-                'href' => route('call.show', ['classroom' => $session->classroom_id]),
+                'context' => $session->classroom?->name ?? 'This session is a classroom call.',
+                'classroom_id' => (int) $session->classroom_id,
             ])
             ->all();
     }

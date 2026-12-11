@@ -9,19 +9,29 @@ import { routes } from '@/lib/routes';
 import { useState } from 'react';
 import type { AssignmentDetailView, AssignmentSubmissionView } from '@/types';
 
+/**
+ * Props for the instructor assignment detail page.
+ *
+ * @property assignment - The assignment being reviewed and edited.
+ * @property submissions - Student submissions for the assignment.
+ */
 interface AssignmentProps {
     assignment: AssignmentDetailView;
     submissions: AssignmentSubmissionView[];
-    update_url: string;
 }
 
+/**
+ * Shows one student submission with grade and feedback fields.
+ *
+ * @param props.assignment - The assignment the submission belongs to.
+ * @param props.submission - The student submission.
+ * @returns The submission card.
+ */
 function SubmissionCard({ assignment, submission }: { assignment: AssignmentDetailView; submission: AssignmentSubmissionView }) {
     const form = useForm({ grade: submission.grade?.toString() ?? '', feedback: submission.feedback ?? '' });
 
     function grade(): void {
-        if (submission.grade_url) {
-            form.patch(submission.grade_url, { preserveScroll: true });
-        }
+        form.patch(routes.instructor.assignmentGrade(assignment.id, submission.id), { preserveScroll: true });
     }
 
     return (
@@ -51,8 +61,8 @@ function SubmissionCard({ assignment, submission }: { assignment: AssignmentDeta
                         </p>
                     </div>
                 ) : null}
-                {submission.file_url ? (
-                    <a href={submission.file_url} className="btn btn-outline btn-sm w-fit">
+                {submission.has_file ? (
+                    <a href={routes.instructor.assignmentFile(assignment.id, submission.id)} className="btn btn-outline btn-sm w-fit">
                         <DownloadSimple size={14} aria-hidden="true" />
                         {submission.file_name ?? 'Download file'}
                     </a>
@@ -83,7 +93,7 @@ function SubmissionCard({ assignment, submission }: { assignment: AssignmentDeta
                                 rows={2}
                                 value={form.data.feedback}
                                 onChange={(event) => form.setData('feedback', event.target.value)}
-                                placeholder="What went well, and what to improve…"
+                                placeholder="Write what went well and what the student should improve…"
                             />
                         )}
                     </Field>
@@ -96,7 +106,18 @@ function SubmissionCard({ assignment, submission }: { assignment: AssignmentDeta
     );
 }
 
-export default function InstructorAssignment({ assignment, submissions, update_url: updateUrl }: AssignmentProps) {
+/**
+ * The instructor assignment detail page.
+ *
+ * This page lists student submissions, lets the instructor record a
+ * grade and feedback for each submission, and contains a form to edit
+ * the assignment.
+ *
+ * @param props.assignment - The assignment being reviewed and edited.
+ * @param props.submissions - Student submissions for the assignment.
+ * @returns The assignment detail page.
+ */
+export default function InstructorAssignment({ assignment, submissions }: AssignmentProps) {
     const form = useForm<{
         title: string;
         description: string;
@@ -115,7 +136,7 @@ export default function InstructorAssignment({ assignment, submissions, update_u
     const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
 
     function update(): void {
-        form.patch(updateUrl, { forceFormData: true, preserveScroll: true });
+        form.patch(routes.instructor.assignmentUpdate(assignment.id), { forceFormData: true, preserveScroll: true });
     }
 
     return (
@@ -138,8 +159,8 @@ export default function InstructorAssignment({ assignment, submissions, update_u
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <span className="chip chip-brand">{submissions.length} submissions</span>
-                    {assignment.file_url ? (
-                        <a href={assignment.file_url} className="btn btn-outline btn-sm">
+                    {assignment.has_file ? (
+                        <a href={routes.instructor.assignmentBrief(assignment.id)} className="btn btn-outline btn-sm">
                             <DownloadSimple size={14} aria-hidden="true" />
                             {assignment.file_name ?? 'Brief'}
                         </a>

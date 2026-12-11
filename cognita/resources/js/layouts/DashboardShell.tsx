@@ -9,6 +9,11 @@ import ErrorBanner from '@/components/ui/ErrorBanner';
 import Flash from '@/components/ui/Flash';
 import type { SharedProps } from '@/types';
 
+/**
+ * Shows a dimmed backdrop behind the mobile sidebar when the sidebar is open.
+ *
+ * @returns The backdrop button, or null when the mobile sidebar is closed.
+ */
 function Backdrop(): ReactNode {
     const { isMobileOpen, toggleMobileSidebar } = useSidebar();
 
@@ -26,6 +31,14 @@ function Backdrop(): ReactNode {
     );
 }
 
+/**
+ * Renders the dashboard layout when a user is signed in.
+ *
+ * When no user is signed in, only the page content is shown.
+ *
+ * @param props.children - The page content shown inside this layout.
+ * @returns The dashboard layout, or only the page content when no user is signed in.
+ */
 function DashboardFrame({ children }: { children: ReactNode }): ReactNode {
     const page = usePage<SharedProps>();
     const { appName, auth } = page.props;
@@ -103,8 +116,8 @@ function DashboardFrame({ children }: { children: ReactNode }): ReactNode {
                     appName={appName}
                     right={
                         user.role === 'instructor'
-                            ? 'One room. One board. Every class.'
-                            : 'One key. Every class.'
+                            ? 'Each class has one live room and one shared board.'
+                            : 'Students join each class with its key.'
                     }
                 />
             </div>
@@ -112,6 +125,14 @@ function DashboardFrame({ children }: { children: ReactNode }): ReactNode {
     );
 }
 
+/**
+ * Layout for dashboard pages.
+ *
+ * This shell provides the sidebar context and renders the dashboard frame.
+ *
+ * @param props.children - The page content shown inside this layout.
+ * @returns The dashboard layout.
+ */
 export default function DashboardShell({ children }: { children: ReactNode }): ReactNode {
     return (
         <SidebarProvider>

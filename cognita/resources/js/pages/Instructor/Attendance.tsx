@@ -7,6 +7,19 @@ import { Field, TextInput } from '@/components/ui/Field';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
 
+/**
+ * One student's attendance record for a day.
+ *
+ * @property id - The student ID.
+ * @property name - The student's name.
+ * @property email - The student's email address.
+ * @property status - The student's attendance status for the day.
+ * @property first_joined - The time the student first joined a call that day.
+ * @property last_seen - The time the student last left a call that day.
+ * @property sessions - The number of sessions the student joined that day.
+ * @property duration_seconds - Total time in class that day, in seconds.
+ * @property duration - Total time in class that day, formatted for display.
+ */
 interface AttendanceRow {
     id: number;
     name: string;
@@ -19,14 +32,19 @@ interface AttendanceRow {
     duration: string;
 }
 
+/**
+ * Props for the instructor attendance page for one class.
+ *
+ * @property classroom - The class shown on the page.
+ * @property report - Attendance counts and rows for the selected day.
+ * @property today - Today's date in YYYY-MM-DD format.
+ */
 interface AttendancePageProps {
     classroom: {
         id: number;
         name: string;
         join_code: string;
         course: string | null;
-        classUrl: string;
-        callUrl: string;
     };
     report: {
         date: string;
@@ -35,18 +53,22 @@ interface AttendancePageProps {
         absent: number;
         total: number;
         rows: AttendanceRow[];
-        exports: { xlsx: string; pdf: string };
     };
     today: string;
 }
 
 /**
- * The register: one row per enrolled student for one day.
+ * The attendance register for one class and one day.
  *
- * Attendance is automatic — it starts when a student's call token is issued and
- * ends when they leave — so this page has nothing to save. Its whole job is to
- * show the day, let you look at another one, and hand out the two files an
- * office will ask for.
+ * Attendance is recorded automatically. A record starts when a student's
+ * call token is issued and ends when the student leaves the call. This
+ * page shows the selected day, lets the instructor select another day,
+ * and provides Excel and PDF downloads of the register.
+ *
+ * @param props.classroom - The class shown on the page.
+ * @param props.report - Attendance counts and rows for the selected day.
+ * @param props.today - Today's date in YYYY-MM-DD format.
+ * @returns The attendance register page.
  */
 export default function InstructorAttendance({ classroom, report, today }: AttendancePageProps) {
     function showDate(date: string): void {
@@ -66,7 +88,7 @@ export default function InstructorAttendance({ classroom, report, today }: Atten
             <Head title={`Attendance · ${classroom.name}`} />
 
             <nav className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-                <Link href={classroom.classUrl} className="btn btn-quiet btn-sm">
+                <Link href={routes.instructor.classroom(classroom.id)} className="btn btn-quiet btn-sm">
                     <ArrowLeft size={14} aria-hidden="true" />
                     {classroom.name}
                 </Link>
@@ -94,15 +116,15 @@ export default function InstructorAttendance({ classroom, report, today }: Atten
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                    <a href={report.exports.xlsx} className="btn btn-outline">
+                    <a href={routes.instructor.attendanceExport(classroom.id, 'xlsx', report.date)} className="btn btn-outline">
                         <DownloadSimple size={16} aria-hidden="true" />
                         Excel
                     </a>
-                    <a href={report.exports.pdf} className="btn btn-outline">
+                    <a href={routes.instructor.attendanceExport(classroom.id, 'pdf', report.date)} className="btn btn-outline">
                         <FilePdf size={16} aria-hidden="true" />
                         PDF
                     </a>
-                    <Link href={classroom.callUrl} className="btn btn-primary">
+                    <Link href={routes.call(classroom.id)} className="btn btn-primary">
                         <Microphone size={16} weight="duotone" aria-hidden="true" />
                         Open the call
                     </Link>
@@ -141,8 +163,8 @@ export default function InstructorAttendance({ classroom, report, today }: Atten
                     </div>
 
                     <p className="hint">
-                        A student counts as present once they have been in the call that day. Nobody is marked by
-                        hand, and nothing here can be edited — the report follows the call.
+                        A student counts as present once they have been in the call that day. Attendance is not
+                        entered manually, and nothing here can be edited. The report follows the call.
                     </p>
                 </div>
 
@@ -170,7 +192,7 @@ export default function InstructorAttendance({ classroom, report, today }: Atten
                             title="Nobody is enrolled yet"
                             body="Students appear here as soon as they join the class with its key."
                             action={
-                                <Link href={classroom.classUrl} className="btn btn-outline">
+                                <Link href={routes.instructor.classroom(classroom.id)} className="btn btn-outline">
                                     Back to the class
                                 </Link>
                             }

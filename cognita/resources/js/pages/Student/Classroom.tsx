@@ -20,6 +20,22 @@ import { routes } from '@/lib/routes';
 import { cn, formatBytes, formatMoment, formatUntil, pluralize } from '@/lib/utils';
 import type { ClassSession, PaymentState, SessionState } from '@/types';
 
+/**
+ * An assignment shown on the student classroom page.
+ *
+ * @property id - The assignment ID.
+ * @property title - The assignment title.
+ * @property description - The assignment description, or null if there is none.
+ * @property classroom - The class name, or null for course-wide work.
+ * @property course - The course name, or null.
+ * @property due_at - The due date, or null if there is no due date.
+ * @property file_name - The attached brief file name, or null.
+ * @property status - The submission status, or null if not submitted.
+ * @property grade - The grade awarded, or null if not graded.
+ * @property overdue - Whether the due date has passed without a graded submission.
+ * @property max_points - The maximum mark for the assignment.
+ * @property url - The URL of the assignment page.
+ */
 interface AssignmentRow {
     id: number;
     title: string;
@@ -35,6 +51,18 @@ interface AssignmentRow {
     url: string;
 }
 
+/**
+ * Props for the student classroom page.
+ *
+ * @property assignments - Assignments set for this class.
+ * @property classroom - The class shown on the page.
+ * @property summary - The student's attendance totals for this class.
+ * @property recent - Recent calls the student joined in this class.
+ * @property materials - PDF files attached to this class.
+ * @property session_state - The state of the current session for this class.
+ * @property sessions - Sessions scheduled for this class.
+ * @property payment - Whether the live room is unlocked for this student.
+ */
 interface ClassDetailProps {
     assignments: AssignmentRow[];
     classroom: {
@@ -45,7 +73,6 @@ interface ClassDetailProps {
         instructor: string | null;
         members: number;
         live: boolean;
-        call_url: string;
         class_days: number;
     };
     summary: {
@@ -57,7 +84,7 @@ interface ClassDetailProps {
         last_attended: string;
     };
     recent: Array<{ id: number; when: string; duration: string; live: boolean }>;
-    materials: Array<{ id: number; name: string; pages: number; size: number; added: string; url: string }>;
+    materials: Array<{ id: number; name: string; pages: number; size: number; added: string }>;
     /** The state of the session this class is in: live, waiting, passed or none. */
     session_state: SessionState;
     sessions: ClassSession[];
@@ -65,18 +92,31 @@ interface ClassDetailProps {
     payment: PaymentState;
 }
 
+/** Text shown for each session state. */
 const SESSION_COPY: Record<SessionState, string> = {
     live: 'The room is open right now.',
-    waiting: 'A session is scheduled — you can enter when it starts.',
+    waiting: 'A session is scheduled. You can enter when it starts.',
     passed: 'The last session has ended. A finished session cannot be rejoined.',
     none: 'Your instructor has not announced a session for this class yet.',
 };
 
+/**
+ * Returns the date and time label for a session.
+ *
+ * @param session - The session to label.
+ * @returns The formatted session time.
+ */
 const sessionLabel = (session: ClassSession): string =>
     [formatMoment(session.starts_at) ?? session.when, session.state === 'waiting' ? formatUntil(session.starts_at) : null]
         .filter(Boolean)
         .join(' · ');
 
+/**
+ * Returns the chip class and label for an assignment status.
+ *
+ * @param assignment - The assignment to label.
+ * @returns The chip class and status label.
+ */
 const assignmentStatus = (assignment: AssignmentRow): { chip: string; label: string } => {
     if (assignment.status === 'graded') {
         return { chip: 'chip-live', label: `Graded · ${assignment.grade}/${assignment.max_points}` };
@@ -93,6 +133,23 @@ const assignmentStatus = (assignment: AssignmentRow): { chip: string; label: str
     return { chip: 'chip-neutral', label: 'To do' };
 };
 
+/**
+ * The student classroom page for one class.
+ *
+ * This page shows sessions, assignments, class materials, class
+ * information, and the student's attendance in this class. It also shows
+ * whether the live room is open and whether payment is required.
+ *
+ * @param props.classroom - The class shown on the page.
+ * @param props.summary - The student's attendance totals for this class.
+ * @param props.recent - Recent calls the student joined in this class.
+ * @param props.materials - PDF files attached to this class.
+ * @param props.session_state - The state of the current session for this class.
+ * @param props.sessions - Sessions scheduled for this class.
+ * @param props.assignments - Assignments set for this class.
+ * @param props.payment - Whether the live room is unlocked for this student.
+ * @returns The classroom page.
+ */
 export default function StudentClassroom({
     classroom,
     summary,
@@ -163,7 +220,7 @@ export default function StudentClassroom({
                         All classes
                     </Link>
                     <Link
-                        href={locked ? (payment.payment_page_url ?? classroom.call_url) : classroom.call_url}
+                        href={locked && payment.course_id !== null ? routes.student.coursePayment(payment.course_id) : routes.call(classroom.id)}
                         className={cn('btn', canJoin ? 'btn-primary' : 'btn-outline')}
                     >
                         <Microphone size={16} aria-hidden="true" />
@@ -199,10 +256,10 @@ export default function StudentClassroom({
                             ) : null}
 
                             <div className="mt-3 flex flex-wrap gap-2">
-                                {payment.checkout_url ? (
+                                {payment.can_checkout && payment.course_id !== null ? (
                                     <Button
                                         size="sm"
-                                        onClick={() => router.post(payment.checkout_url!, {}, { preserveScroll: true })}
+                                        onClick={() => router.post(routes.student.courseCheckout(payment.course_id!), {}, { preserveScroll: true })}
                                     >
                                         Pay {payment.price_label} by card
                                         <ArrowRight size={14} weight="bold" aria-hidden="true" />
@@ -219,11 +276,11 @@ export default function StudentClassroom({
                                         <ArrowRight size={14} weight="bold" aria-hidden="true" />
                                     </a>
                                 ) : null}
-                                {payment.submit_url && payment.status !== 'pending' ? (
+                                {payment.course_id !== null && payment.status !== 'pending' ? (
                                     <Button
                                         variant="outline"
                                         size="sm"
-                                        onClick={() => router.post(payment.submit_url!, {}, { preserveScroll: true })}
+                                        onClick={() => router.post(routes.student.coursePaymentSubmit(payment.course_id!), {}, { preserveScroll: true })}
                                     >
                                         I have paid
                                     </Button>
@@ -234,11 +291,11 @@ export default function StudentClassroom({
                 </section>
             ) : null}
 
-            <section aria-label="Your attendance at a glance" className="kpi-row grid-cols-2 xl:grid-cols-4">
-                <Stat label="Sessions" value={summary.sessions} hint="calls you joined" icon={Microphone} />
-                <Stat label="Time in class" value={summary.time_in_class} hint="across all calls" icon={Clock} />
-                <Stat label="Days attended" value={summary.days} hint="days with a call" icon={CalendarCheck} />
-                <Stat label="Classmates" value={classroom.members} hint="students in this class" icon={Users} />
+            <section aria-label="Your attendance summary" className="kpi-row grid-cols-2 xl:grid-cols-4">
+                <Stat label="Sessions" value={summary.sessions} hint="Calls you joined." icon={Microphone} />
+                <Stat label="Time in class" value={summary.time_in_class} hint="Across all calls." icon={Clock} />
+                <Stat label="Days attended" value={summary.days} hint="Days with a call." icon={CalendarCheck} />
+                <Stat label="Classmates" value={classroom.members} hint="Students in this class." icon={Users} />
             </section>
 
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -289,7 +346,7 @@ export default function StudentClassroom({
                                                     {session.materials.map((material) => (
                                                         <li key={material.id}>
                                                             <a
-                                                                href={material.url}
+                                                                href={routes.boardDocumentShow(material.classroom_id, material.id)}
                                                                 className="chip chip-neutral transition hover:border-brand hover:text-brand"
                                                                 title={`Download ${material.name} (${formatBytes(material.size)})`}
                                                             >
@@ -311,7 +368,7 @@ export default function StudentClassroom({
                                         )}
 
                                         {session.state === 'live' || session.state === 'waiting' ? (
-                                            <Link href={classroom.call_url} className="btn btn-primary btn-sm">
+                                            <Link href={routes.call(classroom.id)} className="btn btn-primary btn-sm">
                                                 {session.state === 'live' ? 'Join' : 'Enter'}
                                             </Link>
                                         ) : null}
@@ -327,7 +384,7 @@ export default function StudentClassroom({
                                 <h2 id="assignments-heading" className="section-title">
                                     Assignments
                                 </h2>
-                                <p className="meta mt-0.5">Work set for this class.</p>
+                                <p className="meta mt-0.5">This lists work set for this class.</p>
                             </div>
                             <Link href={routes.student.assignments} className="btn btn-quiet btn-sm">
                                 All assignments
@@ -389,7 +446,7 @@ export default function StudentClassroom({
                                 <h2 id="materials-heading" className="section-title">
                                     Class materials
                                 </h2>
-                                <p className="meta mt-0.5">PDFs your instructor attached to this class.</p>
+                                <p className="meta mt-0.5">These PDFs were attached to this class by your instructor.</p>
                             </div>
                             <span className="chip chip-neutral">{pluralize(materials.length, 'file')}</span>
                         </div>
@@ -397,7 +454,7 @@ export default function StudentClassroom({
                         {materials.length === 0 ? (
                             <EmptyState
                                 title="No materials yet"
-                                body="When your instructor presents a PDF in class, it stays in this library for later."
+                                body="When your instructor presents a PDF in class, it is kept in this library so you can open it later."
                             />
                         ) : (
                             <ul className="divide-y divide-line">
@@ -408,7 +465,7 @@ export default function StudentClassroom({
                                         </span>
                                         <div className="min-w-0 flex-1">
                                             <a
-                                                href={material.url}
+                                                href={routes.boardDocumentShow(classroom.id, material.id)}
                                                 target="_blank"
                                                 rel="noreferrer"
                                                 className="block truncate text-sm font-medium text-ink hover:text-brand"
@@ -421,7 +478,7 @@ export default function StudentClassroom({
                                             </p>
                                         </div>
                                         <a
-                                            href={material.url}
+                                            href={routes.boardDocumentShow(classroom.id, material.id)}
                                             target="_blank"
                                             rel="noreferrer"
                                             className="btn btn-quiet btn-sm shrink-0"
@@ -481,9 +538,9 @@ export default function StudentClassroom({
                         {recent.length === 0 ? (
                             <div className="px-4 py-4">
                                 <p className="text-[12.5px] leading-relaxed text-ink-muted">
-                                    Your attendance starts by itself when you join this class&rsquo;s call.
+                                    Your attendance is recorded automatically when you join this class call.
                                 </p>
-                                <Link href={classroom.call_url} className="btn btn-primary btn-sm mt-3">
+                                <Link href={routes.call(classroom.id)} className="btn btn-primary btn-sm mt-3">
                                     Open the call
                                 </Link>
                             </div>

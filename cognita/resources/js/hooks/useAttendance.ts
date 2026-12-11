@@ -5,16 +5,24 @@ import type { AttendanceSession } from '@/realtime';
 const PING_MS = 60_000;
 
 /**
- * The automatic attendance record a student's call creates.
+ * Attendance reporting for a student call.
  *
- * A ping every minute keeps it open, `pagehide` closes it, and a browser that
- * dies without saying goodbye is closed by the export's own cut-off.
+ * A ping is sent every minute while the session is active. A pagehide event
+ * ends the attendance session.
+ *
+ * @property start - Starts reporting for an attendance session.
+ * @property stop - Stops reporting and ends the current attendance session.
  */
 export interface AttendanceApi {
     start: (session: AttendanceSession) => void;
     stop: () => void;
 }
 
+/**
+ * Returns functions to start and stop attendance reporting.
+ *
+ * @returns Functions to start and stop attendance reporting for this component.
+ */
 export function useAttendance(): AttendanceApi {
     const session = useRef<AttendanceSession | null>(null);
     const timer = useRef<number | null>(null);
@@ -35,8 +43,8 @@ export function useAttendance(): AttendanceApi {
 
     const start = useCallback(
         (next: AttendanceSession) => {
-            // The room heartbeat can hand us the same row every few seconds.
-            // Keep its timer and the browser's leave state untouched.
+            // Ignore repeated calls with the same attendance session. The
+            // room heartbeat can send the same session more than once.
             if (session.current?.id === next.id) {
                 return;
             }

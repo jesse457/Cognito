@@ -6,9 +6,16 @@ import type { CallParticipant } from '@/realtime';
 export type { CallParticipant } from '@/realtime';
 
 /**
- * One person in the call. Local participants animate their own tile in, and a
- * speaking tile pulses gently, so a group call reads at a glance instead of
- * needing the names.
+ * Shows one participant in the call.
+ *
+ * A participant who is speaking is highlighted. Raised hands, screen
+ * sharing, and muted microphones are shown with icons.
+ *
+ * @param props - Participant and display options.
+ * @param props.participant - The participant to show.
+ * @param props.handRaised - Whether the participant has a raised hand.
+ * @param props.layout - Whether to show the tile in a grid or in a strip. Defaults to grid.
+ * @returns The participant tile element.
  */
 export default function ParticipantTile({
     participant,

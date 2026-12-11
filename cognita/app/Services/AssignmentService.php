@@ -14,14 +14,11 @@ use App\Support\MediaDisk;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 
-/** Creates class or course assignments and stores student submissions. */
+/** Creates and updates assignments and stores student submissions. This service writes assignments and submissions to the database. It also stores uploaded files on the media disk. */
 class AssignmentService
 {
     /**
-     * Create an assignment for a class, a course, or both.
-     *
-     * A class always carries its course, so a class assignment keeps the
-     * course for grouping while the null class means "everyone enrolled".
+     * Creates an assignment for a classroom, a course, or both. A classroom assignment also records the course of the classroom for grouping. If no classroom is given, the assignment applies to students enrolled in the course. This method writes the assignment to the database and stores an uploaded handout file if one is given.
      *
      * @param  array<string, mixed>  $data
      */
@@ -51,7 +48,11 @@ class AssignmentService
         return $assignment->refresh();
     }
 
-    /** @param array<string, mixed> $data */
+    /**
+     * Updates an assignment. Writes the changes to the database and stores a replacement handout file if one is given.
+     *
+     * @param  array<string, mixed>  $data
+     */
     public function update(Assignment $assignment, array $data, ?UploadedFile $file = null): Assignment
     {
         $assignment->update([
@@ -70,6 +71,7 @@ class AssignmentService
         return $assignment->refresh();
     }
 
+    /** Deletes the handout file for an assignment from the media disk, if one exists. Clears the file fields on the assignment in the database. */
     public function deleteHandout(Assignment $assignment): void
     {
         if ($assignment->file_path !== null) {
@@ -83,7 +85,11 @@ class AssignmentService
         }
     }
 
-    /** @param array<string, mixed> $data */
+    /**
+     * Stores a student submission for an assignment, or replaces the student's existing submission. Writes the submission to the database and stores an uploaded file on the media disk if one is given. Any previous submitted file is deleted from the disk.
+     *
+     * @param  array<string, mixed>  $data
+     */
     public function submit(User $student, Assignment $assignment, array $data, ?UploadedFile $file = null): AssignmentSubmission
     {
         $submission = $assignment->submissions()
@@ -132,7 +138,11 @@ class AssignmentService
         return $submission->refresh();
     }
 
-    /** @param array{grade: int, feedback?: string|null} $data */
+    /**
+     * Grades a submission and saves the grade, feedback, grading instructor and grading time to the database.
+     *
+     * @param  array{grade: int, feedback?: string|null}  $data
+     */
     public function grade(User $instructor, AssignmentSubmission $submission, array $data): AssignmentSubmission
     {
         $submission->forceFill([
@@ -146,6 +156,7 @@ class AssignmentService
         return $submission->refresh();
     }
 
+    /** Deletes the submitted file for a submission from the media disk, if one exists. This method does not delete the submission record. */
     public function deleteFile(AssignmentSubmission $submission): void
     {
         if ($submission->file_path !== null) {
@@ -153,6 +164,7 @@ class AssignmentService
         }
     }
 
+    /** Stores a handout file for an assignment on the media disk and saves the file details to the database. Deletes any previous handout file from the disk. */
     private function storeHandout(Assignment $assignment, UploadedFile $file): void
     {
         if ($assignment->file_path !== null) {
@@ -174,7 +186,7 @@ class AssignmentService
         ])->save();
     }
 
-    /** Files live under the class they belong to, or the course for course work. */
+    /** Returns the storage folder for files belonging to the assignment. Files for a classroom assignment are stored under the classroom. Other files are stored under the course. */
     private function folder(Assignment $assignment): string
     {
         $scope = $assignment->classroom_id !== null

@@ -23,12 +23,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
-/**
- * Every lesson ends in an assessment.
- *
- * Passing it completes the lesson and unlocks the next one; every answer also
- * updates the weakness rows the tutor uses when the student asks for help.
- */
+/** Tests cover lesson assessments, lesson completion, student weaknesses, and the tutor. */
 class LessonAssessmentTest extends TestCase
 {
     use RefreshDatabase;
@@ -91,7 +86,7 @@ class LessonAssessmentTest extends TestCase
         $this->assertDatabaseHas('lesson_assessments', [
             'lesson_id' => $lesson->getKey(),
             'course_id' => $course->getKey(),
-            'title' => 'Momentum check',
+            'title' => 'Momentum assessment',
             'source' => 'ai',
             'pass_percent' => 70,
         ]);

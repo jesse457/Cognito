@@ -18,6 +18,10 @@ use Maatwebsite\Excel\Excel as ExcelWriter;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\Response;
 
+/**
+ * Downloads the attendance report for one classroom as a PDF or
+ * spreadsheet file.
+ */
 class AttendanceExportController extends Controller
 {
     public function __construct(
@@ -25,6 +29,18 @@ class AttendanceExportController extends Controller
         private readonly AttendanceTracker $attendance,
     ) {}
 
+    /**
+     * Downloads the attendance report for one classroom as a PDF or
+     * spreadsheet file.
+     *
+     * No database records are written. A `pdf` format returns a PDF response.
+     * Any other format returns an Excel download.
+     *
+     * @param  Request  $request  Request with an optional `date` query value.
+     * @param  Classroom  $classroom  Classroom to report on.
+     * @param  string  $format  Requested export format. Use `pdf` for a PDF file.
+     * @return Response|JsonResponse PDF or spreadsheet download response for the attendance report.
+     */
     public function __invoke(Request $request, Classroom $classroom, string $format): Response|JsonResponse
     {
         /** @var User $instructor */

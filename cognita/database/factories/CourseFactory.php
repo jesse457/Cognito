@@ -36,7 +36,7 @@ class CourseFactory extends Factory
         ];
     }
 
-    /** A course whose live rooms require a confirmed payment. */
+    /** This state marks the course as paid and sets its price and payment instructions. */
     public function paid(int $priceCents = 4900): static
     {
         return $this->state(fn (array $attributes): array => [

@@ -10,9 +10,9 @@ use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
- * The three roles Cognita supports. Stored as a string column so a new role is
- * a code change only; policies and the shared Inertia props read it through
- * this enum.
+ * Defines the three user roles supported by the application.
+ *
+ * The role is stored as a string column. Policies and shared Inertia props read the role through this enum. Adding a role requires a code change.
  */
 enum UserRole: string
 {
@@ -20,6 +20,7 @@ enum UserRole: string
     case Instructor = 'instructor';
     case Admin = 'admin';
 
+    /** Returns the display label for this role. */
     public function label(): string
     {
         return ucfirst($this->value);
@@ -56,24 +57,22 @@ enum UserRole: string
         };
     }
 
+    /** Returns whether this role grants the given permission before ownership checks are applied. */
     public function allows(Permission $permission): bool
     {
         return in_array($permission, $this->permissions(), true);
     }
 
-    /** Roles an administrator may assign from the users screen. */
+    /** Returns the roles that an administrator may assign from the users screen. */
     public static function assignable(): array
     {
         return array_map(static fn (self $role): string => $role->value, self::cases());
     }
 
     /**
-     * The Spatie role for this enum case, provisioned with exactly the
-     * permissions {@see self::permissions()} grants.
+     * Returns the Spatie role for this case, with exactly the permissions returned by {@see self::permissions()}.
      *
-     * Idempotent and cheap on the hot path: when the role already exists
-     * with the right permission count it is returned untouched, so the
-     * per-save sync in {@see User} costs one count query.
+     * If the role already exists with the expected number of permissions, it is returned unchanged. The per-save sync in {@see User} then performs one count query. Otherwise this method creates or updates the role. It writes to the database and clears the Spatie permission cache in that case.
      */
     public function provision(): Role
     {
@@ -110,7 +109,7 @@ enum UserRole: string
         return $role;
     }
 
-    /** Provision every role and permission pair the enums declare. */
+    /** Provisions every role and permission declared by the enums. This method writes to the database through provision(). */
     public static function provisionAll(): void
     {
         foreach (self::cases() as $role) {

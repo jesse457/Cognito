@@ -12,15 +12,13 @@ use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The single authorization and scoping boundary for classes.
+ * Resolves classroom access for the current user.
  *
- * Every controller, service and call-token request resolves a class through
- * this class, so "may this user touch that class?" is answered in exactly one
- * place. Missing rows are 404 and forbidden ones 403, so a probe can never
- * distinguish "does not exist" from "not yours".
+ * Controllers, services and call token requests resolve a classroom through this service. The service is the single place that decides whether a user may access a classroom. A classroom that does not exist returns HTTP 404. A classroom that the user may not access returns HTTP 403.
  */
 class ClassroomAccess
 {
+    /** Creates the service with the course enrollment service. */
     public function __construct(
         private CourseEnrollmentService $enrollments,
     ) {}
@@ -29,7 +27,7 @@ class ClassroomAccess
 
     public const ROLE_PARTICIPANT = 'participant';
 
-    /** Classes the instructor owns, newest first, with roster counts. */
+    /** Returns the classrooms owned by the instructor, newest first, with membership counts. This method reads from the database. */
     public function forInstructor(User $instructor): Collection
     {
         return Classroom::query()
@@ -40,7 +38,7 @@ class ClassroomAccess
             ->get();
     }
 
-    /** Classes a student has joined with a key, newest first. */
+    /** Returns the classrooms that the student has joined, newest first. If a key is given, the classroom with that join code is also included. This method reads from the database. */
     public function forStudent(User $student, string $key = ''): Collection
     {
         $key = trim($key);
@@ -49,8 +47,7 @@ class ClassroomAccess
             ->with([
                 'course:id,title,is_paid,price_cents,currency,payment_url,payment_instructions',
                 'instructor:id,name',
-                // The caller's own membership and course payment state, so
-                // neither becomes one query per card.
+                // Only the current student's membership and enrollments are loaded, to avoid one query per classroom card.
                 'memberships' => fn ($query) => $query->where('student_id', $student->getKey()),
                 'course.enrollments' => fn ($query) => $query->where('student_id', $student->getKey()),
             ])
@@ -67,12 +64,7 @@ class ClassroomAccess
     }
 
     /**
-     * Accept a class key for a student.
-     *
-     * Joining is idempotent: entering the key again returns the same class
-     * instead of creating a duplicate membership.
-     *
-     * @throws ValidationException when the key does not match a class
+     * Returns the classroom for a join code entered by a student, or null if no classroom matches. The code is normalized before lookup. This method reads from the database.
      */
     public function lookupByJoinCode(string $rawKey): ?Classroom
     {
@@ -85,6 +77,11 @@ class ClassroomAccess
         return Classroom::query()->where('join_code', $key)->first();
     }
 
+    /**
+     * Joins a student to a classroom using a join code. Joining is idempotent. Entering the code again returns the same classroom and does not create a duplicate membership. Creates a membership record in the database and enrolls the student in the classroom course if the classroom has a course.
+     *
+     * @throws ValidationException when the join code does not match a classroom
+     */
     public function join(User $student, string $rawKey): Classroom
     {
         $classroom = $this->lookupByJoinCode($rawKey);
@@ -110,7 +107,7 @@ class ClassroomAccess
         return $classroom;
     }
 
-    /** Admins read every class; the admin console never writes classes. */
+    /** Returns all classrooms for the admin console, newest first, with membership counts. This method reads from the database. It does not create or modify classrooms. */
     public function forAdmin(): Collection
     {
         return Classroom::query()
@@ -120,7 +117,7 @@ class ClassroomAccess
             ->get();
     }
 
-    /** Instructors and students are routed to their surface after sign-in. */
+    /** Returns the dashboard route for the user role after sign-in. */
     public function dashboardFor(User $user): string
     {
         return match ($user->role) {

@@ -8,12 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * One student's attendance inside one instructor call session.
+ * Stores one student's attendance in one instructor call session.
  *
- * A student who leaves and rejoins the same class session keeps this row: the
- * completed stretches are added to present_seconds and the first join time stays
- * put. A deliberate End class starts a new call session, so the next join gets a
- * new row.
+ * If a student leaves and rejoins the same session, the existing row is reused. Completed attendance is added to present_seconds and the first join time is kept. A new session creates a new row.
  */
 class AttendanceRecord extends Model
 {
@@ -30,6 +27,8 @@ class AttendanceRecord extends Model
     ];
 
     /**
+     * Returns the attribute casts for this model.
+     *
      * @return array<string, string>
      */
     protected function casts(): array
@@ -43,28 +42,28 @@ class AttendanceRecord extends Model
         ];
     }
 
-    /** @return BelongsTo<Classroom, $this> */
+    /** Returns the classroom relation for this attendance record. @return BelongsTo<Classroom, $this> */
     public function classroom(): BelongsTo
     {
         return $this->belongsTo(Classroom::class);
     }
 
-    /** @return BelongsTo<CallSession, $this> */
+    /** Returns the call session relation for this attendance record. @return BelongsTo<CallSession, $this> */
     public function callSession(): BelongsTo
     {
         return $this->belongsTo(CallSession::class);
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the student relation for this attendance record. @return BelongsTo<User, $this> */
     public function student(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    /** Returns the total attendance duration for this record in seconds. For records without a call session, the duration is calculated from the join and last seen or leave times. */
     public function seconds(): int
     {
-        // Rows created before call-session tracking have no session id and no
-        // accumulated total; keep reading them the old way.
+        // Records created before call session tracking have no session id and no accumulated total. Their duration is calculated from the join and leave times.
         if ($this->call_session_id === null) {
             $end = $this->left_at ?? $this->last_seen_at;
 

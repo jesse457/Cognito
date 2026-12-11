@@ -7,20 +7,28 @@ namespace App\Http\Requests\Assistant;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * One assistant question, optionally with the conversation so far.
- *
- * Both role spellings are accepted (user/assistant from the workspace
- * assistants, student/tutor from the lesson tutor) and normalised to
- * user/assistant for the services.
+ * Validates one assistant question and its optional conversation history.
+ * History roles student and tutor are accepted and converted to user and
+ * assistant.
  */
 class AskAssistantRequest extends FormRequest
 {
+    /**
+     * Returns whether a user is signed in with the current request.
+     *
+     * @return bool True when a user is signed in.
+     */
     public function authorize(): bool
     {
         return $this->user() !== null;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Returns the validation rules for the question and conversation history.
+     * History roles may be user, assistant, student, or tutor.
+     *
+     * @return array<string, mixed> Validation rules keyed by field name.
+     */
     public function rules(): array
     {
         return [
@@ -31,7 +39,12 @@ class AskAssistantRequest extends FormRequest
         ];
     }
 
-    /** @return list<array{role: string, text: string}> */
+    /**
+     * Returns the validated conversation history with roles converted to user
+     * and assistant.
+     *
+     * @return list<array{role: string, text: string}>
+     */
     public function history(): array
     {
         $rows = $this->validated('history', []);

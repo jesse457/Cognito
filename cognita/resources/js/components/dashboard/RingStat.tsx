@@ -8,7 +8,6 @@ type StatTone = 'brand' | 'info' | 'pink' | 'orange' | 'violet' | 'live';
 interface RingStatProps {
     icon: Icon;
     label: string;
-    /** The number or short label that sits inside the ring. */
     value: ReactNode;
     hint?: string;
     progress?: number;
@@ -24,7 +23,21 @@ const ICON_TONES: Record<StatTone, string> = {
     live: 'bg-live-soft text-live',
 };
 
-/** One line of a dashboard stat card: a soft icon, a label, and a ring value. */
+/**
+ * One statistic row on a dashboard card.
+ *
+ * The row shows an icon, a label, an optional hint, and a progress ring
+ * with a value in the middle.
+ *
+ * @param props - Row icon, label, value, and ring settings.
+ * @param props.icon - The icon shown at the start of the row.
+ * @param props.label - The label shown beside the icon.
+ * @param props.value - The number or short label shown in the middle of the ring.
+ * @param props.hint - Optional text shown under the label.
+ * @param props.progress - How much of the ring is filled, from 0 to 100. Defaults to a full ring.
+ * @param props.tone - The color used for the icon background and the ring. Defaults to brand.
+ * @returns The statistic row element.
+ */
 export default function RingStat({ icon: Glyph, label, value, hint, progress, tone = 'brand' }: RingStatProps) {
     return (
         <div className="flex items-center gap-3.5">

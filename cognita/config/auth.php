@@ -9,9 +9,9 @@ return [
     | Authentication Defaults
     |--------------------------------------------------------------------------
     |
-    | This option defines the default authentication "guard" and password
-    | reset "broker" for your application. You may change these values
-    | as required, but they're a perfect start for most applications.
+    | These values set the default authentication guard and password reset
+    | broker. The guard value controls how users are authenticated. The
+    | passwords value controls which password broker is used.
     |
     */
 
@@ -25,13 +25,9 @@ return [
     | Authentication Guards
     |--------------------------------------------------------------------------
     |
-    | Next, you may define every authentication guard for your application.
-    | Of course, a great default configuration has been defined for you
-    | which utilizes session storage plus the Eloquent user provider.
-    |
-    | All authentication guards have a user provider, which defines how the
-    | users are actually retrieved out of your database or other storage
-    | system used by the application. Typically, Eloquent is utilized.
+    | This array defines the authentication guards for the application.
+    | Each guard uses a user provider to retrieve users. The web guard uses
+    | session storage and the users provider.
     |
     | Supported: "session"
     |
@@ -49,13 +45,9 @@ return [
     | User Providers
     |--------------------------------------------------------------------------
     |
-    | All authentication guards have a user provider, which defines how the
-    | users are actually retrieved out of your database or other storage
-    | system used by the application. Typically, Eloquent is utilized.
-    |
-    | If you have multiple user tables or models you may configure multiple
-    | providers to represent the model / table. These providers may then
-    | be assigned to any extra authentication guards you have defined.
+    | This array defines the user providers for the authentication guards.
+    | Each provider defines how users are retrieved from storage. The users
+    | provider uses the Eloquent driver and the configured user model.
     |
     | Supported: "database", "eloquent"
     |
@@ -78,17 +70,12 @@ return [
     | Resetting Passwords
     |--------------------------------------------------------------------------
     |
-    | These configuration options specify the behavior of Laravel's password
-    | reset functionality, including the table utilized for token storage
-    | and the user provider that is invoked to actually retrieve users.
-    |
-    | The expiry time is the number of minutes that each reset token will be
-    | considered valid. This security feature keeps tokens short-lived so
-    | they have less time to be guessed. You may change this as needed.
-    |
-    | The throttle setting is the number of seconds a user must wait before
-    | generating more password reset tokens. This prevents the user from
-    | quickly generating a very large amount of password reset tokens.
+    | These values control password reset behavior.
+    | The table value sets the table that stores reset tokens. The provider
+    | value sets the user provider that retrieves users. The expire value
+    | sets how many minutes each reset token stays valid. The throttle
+    | value sets how many seconds a user must wait before requesting
+    | another reset token.
     |
     */
 
@@ -106,9 +93,9 @@ return [
     | Password Confirmation Timeout
     |--------------------------------------------------------------------------
     |
-    | Here you may define the number of seconds before a password confirmation
-    | window expires and users are asked to re-enter their password via the
-    | confirmation screen. By default, the timeout lasts for three hours.
+    | This value sets how many seconds pass before a password confirmation
+    | expires. After the timeout, the user must enter the password again.
+    | The default timeout is three hours.
     |
     */
 

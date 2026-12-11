@@ -15,16 +15,16 @@ use Throwable;
 /**
  * Drafts assessment questions for a whole section.
  *
- * The editor's AI exists for exactly this: generate questions from the
- * section's lessons, let the instructor review and edit them, and only
- * persist what they approve. Everything returned here is an unsaved
- * draft; saving lives in the section-question controller.
+ * Questions are generated from the lessons in the section. The instructor reviews and edits the drafts before saving them. This service returns unsaved drafts only. Saving is handled by the section question controller. This service may call the AI provider over HTTP.
  */
 class SectionQuestionGenerator
 {
+    /** Creates the generator with the learning AI service. */
     public function __construct(private LearningAi $ai) {}
 
     /**
+     * Returns draft assessment questions for the section. Uses the AI provider if it is enabled and returns usable questions. Otherwise, returns local fallback drafts. Aborts with HTTP 422 if the section has no lesson. Reads lesson data from the database.
+     *
      * @return list<array{type: string, prompt: string, options: list<string>, correct_index: int|null, concept: string, explanation: string|null, model_answer: string|null, key_points: list<string>|null}>
      */
     public function drafts(Section $section, int $count = 5): array
@@ -62,7 +62,11 @@ class SectionQuestionGenerator
         return $this->fallback($section, $count);
     }
 
-    /** @return array{section: string, lessons: list<array{title: string, summary: string, keywords: list<string>}>} */
+    /**
+     * Returns an outline of the section and its lessons for use as AI context.
+     *
+     * @return array{section: string, lessons: list<array{title: string, summary: string, keywords: list<string>}>}
+     */
     private function combinedOutline(Section $section, string $courseTitle): array
     {
         return [
@@ -77,6 +81,8 @@ class SectionQuestionGenerator
     }
 
     /**
+     * Keeps only usable questions from AI output. Multiple choice questions require four options.
+     *
      * @return list<array{type: string, prompt: string, options: list<string>, correct_index: int|null, concept: string, explanation: string|null, model_answer: string|null, key_points: list<string>|null}>
      */
     private function normalise(mixed $raw): array
@@ -126,8 +132,7 @@ class SectionQuestionGenerator
     }
 
     /**
-     * Deterministic offline drafts from the lessons' own sentences, so the
-     * review panel is useful (and testable) with no AI provider configured.
+     * Returns deterministic local draft questions built from sentences in the section lessons. Used when no AI provider is configured or when AI output is unusable.
      *
      * @return list<array{type: string, prompt: string, options: list<string>, correct_index: int|null, concept: string, explanation: string|null, model_answer: string|null, key_points: list<string>|null}>
      */
@@ -165,7 +170,7 @@ class SectionQuestionGenerator
                 'options' => $options,
                 'correct_index' => 0,
                 'concept' => Str::limit($sentence['lesson'], 40),
-                'explanation' => 'Draft — review before saving.',
+                'explanation' => 'This is a draft. Review it before you save it.',
                 'model_answer' => null,
                 'key_points' => null,
             ];

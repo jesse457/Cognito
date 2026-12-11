@@ -98,7 +98,8 @@ class StripePaymentTest extends TestCase
                 ->where('course.id', $course->getKey())
                 ->where('course.title', $course->title)
                 ->where('payment.status', 'unpaid')
-                ->where('payment.checkout_url', route('student.payment.checkout', ['course' => $course->getKey()]))
+                ->where('payment.can_checkout', true)
+                ->where('payment.course_id', $course->getKey())
                 ->where('checkout_result', null)
             );
 
@@ -121,7 +122,7 @@ class StripePaymentTest extends TestCase
                 ->where('can_access', false)
                 ->where('payment.enrolled', false)
                 ->where('payment.status', 'unpaid')
-                ->where('enroll_url', route('student.courses.enroll', ['course' => $course->getKey()]))
+                ->where('can_enroll', true)
             );
 
         $this->actingAs($student)
@@ -211,7 +212,8 @@ class StripePaymentTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('payment.required', true)
-                ->where('payment.checkout_url', route('student.payment.checkout', ['course' => $course->getKey()]))
+                ->where('payment.can_checkout', true)
+                ->where('payment.course_id', $course->getKey())
             );
 
         $this->actingAs($student)

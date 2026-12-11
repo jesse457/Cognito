@@ -62,8 +62,8 @@ class LiveEditingTest extends TestCase
 
         $room = $this->liveRoom($classroom);
 
-        // The room token is how the browser knows it may draw at all; the ink
-        // arrives over the realtime channel, never from the server.
+        // The board session token is sent to the student. No strokes are included
+        // in the initial board state.
         $this->actingAs($student)
             ->get("/classes/{$classroom->id}/call")
             ->assertOk()

@@ -12,20 +12,19 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 
 /**
- * The PDF library every class keeps.
+ * Stores PDF documents uploaded to a classroom.
  *
- * Uploads are de-duplicated by checksum and stored on the media disk, whether
- * the instructor is putting the file on the board or attaching it to a session
- * for students to download ahead of time.
+ * Uploads are deduplicated by checksum and stored on the media disk. The same service is used when the instructor shows a file on the board and when the instructor attaches a file to a session for students to download.
  */
 final class ClassMaterials
 {
-    /** Re-use stored bytes when the same file was uploaded to this class. */
+    /** Returns the existing document if the same file was already uploaded to this classroom. Otherwise, stores the file and returns the new document. */
     public function storeIfNew(UploadedFile $file, Classroom $classroom, ?User $uploader): ?ClassDocument
     {
         return $this->findByChecksum($file, $classroom) ?? $this->store($file, $classroom, $uploader);
     }
 
+    /** Stores an uploaded PDF on the media disk and creates a document record in the database. Returns null if storing the file fails. */
     public function store(UploadedFile $file, Classroom $classroom, ?User $uploader): ?ClassDocument
     {
         $path = $file->storeAs(
@@ -53,6 +52,7 @@ final class ClassMaterials
         ]);
     }
 
+    /** Deletes a classroom document file from the media disk and deletes the document record from the database. */
     public function delete(ClassDocument $document): void
     {
         MediaDisk::of($document->disk)->delete($document->path);
@@ -60,7 +60,7 @@ final class ClassMaterials
         $document->delete();
     }
 
-    /** Find an identical file already stored for this class, if it still exists. */
+    /** Returns an identical document already stored for this classroom if its file still exists on disk. Otherwise, returns null. */
     public function findByChecksum(UploadedFile $file, Classroom $classroom): ?ClassDocument
     {
         $checksum = $this->fileChecksum($file);
@@ -78,6 +78,7 @@ final class ClassMaterials
         return $document;
     }
 
+    /** Returns the SHA-256 checksum of an uploaded file, or null if the checksum cannot be read. */
     private function fileChecksum(UploadedFile $file): ?string
     {
         $path = $file->getRealPath();
@@ -91,6 +92,7 @@ final class ClassMaterials
         return is_string($checksum) ? $checksum : null;
     }
 
+    /** Returns the display name for an uploaded document, limited to 240 characters. */
     private function documentName(UploadedFile $file): string
     {
         $name = basename($file->getClientOriginalName());

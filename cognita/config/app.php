@@ -7,9 +7,9 @@ return [
     | Application Name
     |--------------------------------------------------------------------------
     |
-    | This value is the name of your application, which will be used when the
-    | framework needs to place the application's name in a notification or
-    | other UI elements where an application name needs to be displayed.
+    | This value sets the application name.
+    | The name is used in notifications and in user interface elements where
+    | the application name is shown.
     |
     */
 
@@ -20,9 +20,9 @@ return [
     | Application Environment
     |--------------------------------------------------------------------------
     |
-    | This value determines the "environment" your application is currently
-    | running in. This may determine how you prefer to configure various
-    | services the application utilizes. Set this in your ".env" file.
+    | This value sets the application environment.
+    | Set the environment in the .env file. Services can use this value to
+    | change their behavior.
     |
     */
 
@@ -33,9 +33,9 @@ return [
     | Application Debug Mode
     |--------------------------------------------------------------------------
     |
-    | When your application is in debug mode, detailed error messages with
-    | stack traces will be shown on every error that occurs within your
-    | application. If disabled, a simple generic error page is shown.
+    | When this value is true, detailed error messages and stack traces are
+    | shown for errors. When this value is false, a generic error page is
+    | shown.
     |
     */
 
@@ -46,9 +46,9 @@ return [
     | Application URL
     |--------------------------------------------------------------------------
     |
-    | This URL is used by the console to properly generate URLs when using
-    | the Artisan command line tool. You should set this to the root of
-    | the application so that it's available within Artisan commands.
+    | This value sets the base URL of the application.
+    | Artisan commands use this URL to generate links. Set this value to the
+    | application root URL in the .env file.
     |
     */
 
@@ -59,9 +59,9 @@ return [
     | Application Timezone
     |--------------------------------------------------------------------------
     |
-    | Here you may specify the default timezone for your application, which
-    | will be used by the PHP date and date-time functions. The timezone
-    | is set to "UTC" by default as it is suitable for most use cases.
+    | This value sets the default timezone for the application.
+    | PHP date and date-time functions use this timezone. The default
+    | timezone is UTC.
     |
     */
 
@@ -72,9 +72,9 @@ return [
     | Application Locale Configuration
     |--------------------------------------------------------------------------
     |
-    | The application locale determines the default locale that will be used
-    | by Laravel's translation / localization methods. This option can be
-    | set to any locale for which you plan to have translation strings.
+    | This value sets the default application locale.
+    | Translation and localization methods use this locale. Set this value
+    | to a locale with translation files.
     |
     */
 
@@ -89,9 +89,9 @@ return [
     | Encryption Key
     |--------------------------------------------------------------------------
     |
-    | This key is utilized by Laravel's encryption services and should be set
-    | to a random, 32 character string to ensure that all encrypted values
-    | are secure. You should do this prior to deploying the application.
+    | This key is used by the encryption services.
+    | Set the key to a random 32 character string before deployment.
+    | Encrypted values are secured with this key.
     |
     */
 
@@ -110,9 +110,8 @@ return [
     | Maintenance Mode Driver
     |--------------------------------------------------------------------------
     |
-    | These configuration options determine the driver used to determine and
-    | manage Laravel's "maintenance mode" status. The "cache" driver will
-    | allow maintenance mode to be controlled across multiple machines.
+    | These values set the driver that stores maintenance mode status.
+    | The cache driver shares maintenance mode across multiple machines.
     |
     | Supported drivers: "file", "cache", "array"
     |

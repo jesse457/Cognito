@@ -15,11 +15,9 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Support\Number;
 
 /**
- * A course is a lightweight container: a title, a short description and the
- * instructor who owns it. Classes (and their live group calls) hang off it.
+ * Stores one course owned by an instructor.
  *
- * A course is free unless its instructor makes it paid. Students enrol in the
- * course directly; a paid course stays locked until the payment is confirmed.
+ * A course contains sections and lessons. Classrooms may be attached to a course for live classes. A course is free unless the instructor marks it as paid. Students enroll in the course, and paid courses remain locked until payment is confirmed.
  */
 class Course extends Model
 {
@@ -41,6 +39,8 @@ class Course extends Model
     ];
 
     /**
+     * Returns the attribute casts for this model.
+     *
      * @return array<string, string>
      */
     protected function casts(): array
@@ -54,55 +54,55 @@ class Course extends Model
         ];
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the instructor relation for this course. @return BelongsTo<User, $this> */
     public function instructor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'instructor_id');
     }
 
-    /** @return HasMany<Classroom, $this> */
+    /** Returns the classrooms relation for this course. @return HasMany<Classroom, $this> */
     public function classrooms(): HasMany
     {
         return $this->hasMany(Classroom::class);
     }
 
-    /** The ordered modules of this course. @return HasMany<Section, $this> */
+    /** Returns the sections of this course in order. @return HasMany<Section, $this> */
     public function sections(): HasMany
     {
         return $this->hasMany(Section::class)->orderBy('position')->orderBy('id');
     }
 
-    /** Every lesson in the course, in curriculum order. @return HasManyThrough<Lesson, Section, $this> */
+    /** Returns every lesson in this course in curriculum order. @return HasManyThrough<Lesson, Section, $this> */
     public function lessons(): HasManyThrough
     {
         return $this->hasManyThrough(Lesson::class, Section::class)->orderBy('lessons.position');
     }
 
-    /** Files attached to the course or its lessons. @return HasMany<CourseMaterial, $this> */
+    /** Returns the files attached to this course or its lessons. @return HasMany<CourseMaterial, $this> */
     public function materials(): HasMany
     {
         return $this->hasMany(CourseMaterial::class);
     }
 
-    /** Students with a place in this course. @return HasMany<Enrollment, $this> */
+    /** Returns the enrollments for this course. @return HasMany<Enrollment, $this> */
     public function enrollments(): HasMany
     {
         return $this->hasMany(Enrollment::class);
     }
 
-    /** The assessment attached to each lesson. @return HasMany<LessonAssessment, $this> */
+    /** Returns the lesson assessments for this course. @return HasMany<LessonAssessment, $this> */
     public function lessonAssessments(): HasMany
     {
         return $this->hasMany(LessonAssessment::class);
     }
 
-    /** Work set for classes that follow this course. @return HasMany<Assignment, $this> */
+    /** Returns the assignments for this course. @return HasMany<Assignment, $this> */
     public function assignments(): HasMany
     {
         return $this->hasMany(Assignment::class);
     }
 
-    /** The student's enrolment row, if they have one. */
+    /** Returns the enrollment record for the given student, or null if the student is not enrolled in this course. */
     public function enrollmentFor(User $student): ?Enrollment
     {
         if ($this->relationLoaded('enrollments')) {
@@ -116,29 +116,31 @@ class Course extends Model
         return $this->enrollments()->where('student_id', $student->getKey())->first();
     }
 
+    /** Returns whether the given student is enrolled in this course with access. */
     public function isEnrolledBy(User $student): bool
     {
         return $this->enrollmentFor($student)?->grantsAccess() ?? false;
     }
 
+    /** Returns whether this course has the Published status. */
     public function isPublished(): bool
     {
         return $this->status === CourseStatus::Published;
     }
 
-    /** Whether this course gates its lessons behind a payment. */
+    /** Returns whether payment is required to access lessons in this course. */
     public function requiresPayment(): bool
     {
         return $this->is_paid;
     }
 
-    /** The price in the course's own currency, already formatted for display. */
+    /** Returns the course price formatted for display in the course currency. */
     public function priceLabel(): string
     {
         return Number::currency($this->price_cents / 100, $this->currency?->value ?? Currency::USD->value);
     }
 
-    /** What a student must pay before the live room opens. */
+    /** Returns the price that a student must pay for this course, in the course currency. */
     public function price(): float
     {
         return $this->price_cents / 100;

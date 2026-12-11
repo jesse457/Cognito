@@ -8,7 +8,7 @@ use App\Enums\AssignmentSubmissionStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** One student's answer to a class assignment. */
+/** Stores one student's submission for an assignment. */
 class AssignmentSubmission extends Model
 {
     /** @var list<string> */
@@ -28,6 +28,11 @@ class AssignmentSubmission extends Model
         'graded_by',
     ];
 
+    /**
+     * Returns the attribute casts for this model.
+     *
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
@@ -39,24 +44,25 @@ class AssignmentSubmission extends Model
         ];
     }
 
-    /** @return BelongsTo<Assignment, $this> */
+    /** Returns the assignment relation for this assignment submission. @return BelongsTo<Assignment, $this> */
     public function assignment(): BelongsTo
     {
         return $this->belongsTo(Assignment::class);
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the student relation for this assignment submission. @return BelongsTo<User, $this> */
     public function student(): BelongsTo
     {
         return $this->belongsTo(User::class, 'student_id');
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the grader relation for this assignment submission. @return BelongsTo<User, $this> */
     public function grader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'graded_by');
     }
 
+    /** Returns whether this submission has been graded. */
     public function isGraded(): bool
     {
         return $this->status->isGraded();

@@ -7,12 +7,22 @@ import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import Pagination from '@/components/ui/Pagination';
 import RoleChip from '@/components/ui/RoleChip';
+import FilterBar from '@/components/ui/FilterBar';
 import SearchInput from '@/components/ui/SearchInput';
 import Select from '@/components/ui/Select';
 import { routes } from '@/lib/routes';
 import { cn } from '@/lib/utils';
 import type { Paginated } from '@/types';
 
+/**
+ * A user account shown in the admin users table.
+ *
+ * @property id - The user ID.
+ * @property name - The user's name.
+ * @property email - The user's email address.
+ * @property role - The user's role.
+ * @property created_at - The date the account was created, or null if unavailable.
+ */
 interface AdminUser {
     id: number;
     name: string;
@@ -21,11 +31,27 @@ interface AdminUser {
     created_at: string | null;
 }
 
+/**
+ * Props for the admin users page.
+ *
+ * @property users - The paginated list of user accounts.
+ * @property filters - The current search text and role filter.
+ */
 interface UsersProps {
     users: Paginated<AdminUser>;
     filters: { search: string; role: string };
 }
 
+/**
+ * The admin users page.
+ *
+ * This page lists user accounts. An administrator can search accounts,
+ * filter by role, change a user's role, or delete an account.
+ *
+ * @param props.users - The paginated list of user accounts.
+ * @param props.filters - The current search text and role filter.
+ * @returns The users table page.
+ */
 export default function AdminUsers({ users, filters }: UsersProps) {
     const [search, setSearch] = useState(filters.search);
     const [confirming, setConfirming] = useState<number | null>(null);
@@ -46,8 +72,8 @@ export default function AdminUsers({ users, filters }: UsersProps) {
             <header>
                 <h1 className="page-title">People</h1>
                 <p className="page-sub">
-                    Change a role to open a surface, or remove an account. Administrators cannot edit another person's
-                    courses or classes.
+                    Change a user's role to give that user access to the matching dashboard, or remove an account.
+                    Administrators cannot edit another person's courses or classes.
                 </p>
             </header>
 
@@ -66,29 +92,31 @@ export default function AdminUsers({ users, filters }: UsersProps) {
                         </Button>
                     </form>
 
-                    <div className="flex items-center gap-1 rounded-full bg-surface-sunken p-1" role="group" aria-label="Filter by role">
-                        {[
-                            { value: '', label: 'All' },
-                            { value: 'admin', label: 'Admins' },
-                            { value: 'instructor', label: 'Instructors' },
-                            { value: 'student', label: 'Students' },
-                        ].map((option) => (
-                            <button
-                                key={option.value}
-                                type="button"
-                                onClick={() => setRole(option.value)}
-                                className={cn(
-                                    'rounded-full px-3 py-2 text-xs font-medium transition',
-                                    filters.role === option.value
-                                        ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(25,28,32,0.08)]'
-                                        : 'text-ink-muted hover:text-ink',
-                                )}
-                                aria-pressed={filters.role === option.value}
-                            >
-                                {option.label}
-                            </button>
-                        ))}
-                    </div>
+                    <FilterBar active={filters.role !== ''}>
+                        <div className="flex items-center gap-1 rounded-full bg-surface-sunken p-1" role="group" aria-label="Filter by role">
+                            {[
+                                { value: '', label: 'All' },
+                                { value: 'admin', label: 'Admins' },
+                                { value: 'instructor', label: 'Instructors' },
+                                { value: 'student', label: 'Students' },
+                            ].map((option) => (
+                                <button
+                                    key={option.value}
+                                    type="button"
+                                    onClick={() => setRole(option.value)}
+                                    className={cn(
+                                        'rounded-full px-3 py-2 text-xs font-medium transition',
+                                        filters.role === option.value
+                                            ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(25,28,32,0.08)]'
+                                            : 'text-ink-muted hover:text-ink',
+                                    )}
+                                    aria-pressed={filters.role === option.value}
+                                >
+                                    {option.label}
+                                </button>
+                            ))}
+                        </div>
+                    </FilterBar>
                 </div>
 
                 {users.data.length === 0 ? (

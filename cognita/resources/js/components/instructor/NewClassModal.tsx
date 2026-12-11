@@ -6,14 +6,28 @@ import Modal from '@/components/ui/Modal';
 import Select from '@/components/ui/Select';
 import { routes } from '@/lib/routes';
 
+/**
+ * One course that a new class can be attached to.
+ *
+ * @property id - Unique identifier for the course.
+ * @property title - The course title shown in the course selector.
+ */
 export interface CourseOption {
     id: number;
     title: string;
 }
 
 /**
- * The one create-class form, shared by the overview and the classes index so a
- * new class can be started from wherever the instructor happens to be.
+ * A dialog for creating a new class.
+ *
+ * The same form is used on the instructor overview page and on the classes
+ * index page, so a class can be created from either page.
+ *
+ * @param props - Dialog state, courses, and the close callback.
+ * @param props.open - Whether the dialog is visible.
+ * @param props.courses - The courses that the new class can be attached to.
+ * @param props.onClose - Called when the dialog closes.
+ * @returns The modal dialog, or nothing when closed.
  */
 export default function NewClassModal({
     open,
@@ -41,7 +55,7 @@ export default function NewClassModal({
         <Modal
             open={open}
             title="New class"
-            description="A class stands on its own — key, call, board and materials work with no course attached."
+            description="A class can stand on its own. The class key, call, board, and materials work without a course."
             onClose={onClose}
         >
             <form onSubmit={submit} className="flex flex-col gap-4">
@@ -57,7 +71,7 @@ export default function NewClassModal({
                     )}
                 </Field>
 
-                <Field label="Course (optional)" hint="Attach a course later any time from the class settings." error={form.errors.course_id}>
+                <Field label="Course (optional)" hint="You can attach a course later from the class settings." error={form.errors.course_id}>
                     {(id) => (
                         <Select
                             id={id}

@@ -12,28 +12,21 @@ use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
 /**
- * Automatic call attendance, tied to the instructor's class session.
+ * Tracks automatic attendance for classroom calls.
  *
- * One instructor session holds one attendance row per student. Leaving closes
- * the row; rejoining the same session reopens it and keeps adding time. The row
- * is finally closed when the instructor deliberately ends the class.
+ * One instructor call session has one attendance record per student. Leaving the call closes the record. Rejoining the same session reopens the record and adds further attendance time. Records are closed when the instructor ends the class.
  */
 class AttendanceTracker
 {
     /**
-     * How long a record still counts as "in the call" after its last heartbeat.
+     * The period after the last heartbeat during which a record still counts as present in the call, in seconds.
      *
-     * The browser pings once a minute, so three quiet minutes is a tab that has
-     * gone away — long enough to survive a slow request or a closing laptop,
-     * short enough that a dashboard never calls an empty room full.
+     * The browser sends a heartbeat once per minute. Three minutes without a heartbeat is treated as the browser having closed or disconnected.
      */
     public const PRESENT_WINDOW_SECONDS = 180;
 
     /**
-     * Create or resume this student's row for one instructor session.
-     *
-     * A rejoin keeps the original first-join time and accumulated seconds; the
-     * gap while they were away is not counted.
+     * Creates or resumes the attendance record for a student in one instructor call session. If the student rejoins, the first join time and accumulated seconds are kept, and the time away from the call is not counted. This method writes to the database.
      */
     public function start(Classroom $classroom, User $student, CallSession $session): AttendanceRecord
     {
@@ -69,11 +62,7 @@ class AttendanceTracker
     }
 
     /**
-     * Attach a student to a session without changing their timer.
-     *
-     * The room heartbeat calls this every few seconds. It is what gives a
-     * student who was already waiting in the call a row when the instructor
-     * opens the class, and it stays harmless when the row already exists.
+     * Creates an attendance record for a student in a session if one does not already exist, without changing accumulated attendance time. The call heartbeat calls this method every few seconds. This method writes to the database only when it creates a new record.
      */
     public function attach(Classroom $classroom, User $student, CallSession $session): AttendanceRecord
     {
@@ -94,6 +83,7 @@ class AttendanceTracker
         );
     }
 
+    /** Records a heartbeat for an attendance record. Accumulates attendance time and updates the last seen time in the database. If the call has ended, the record is returned unchanged. */
     public function ping(AttendanceRecord $record): AttendanceRecord
     {
         if ($record->callSession?->ended_at !== null) {
@@ -106,8 +96,7 @@ class AttendanceTracker
             $this->accumulate($record, $now);
         }
 
-        // A ping from another tab reopens a row that a closing tab had marked
-        // as left; the gap itself is not counted.
+        // A heartbeat from another browser tab reopens a record that a closing tab marked as left. The time between the two events is not counted.
         $record->forceFill([
             'last_seen_at' => $now,
             'left_at' => null,
@@ -116,6 +105,7 @@ class AttendanceTracker
         return $record;
     }
 
+    /** Marks an attendance record as left. Accumulates attendance time and saves the last seen and left times to the database. Does nothing if the record is already marked as left. */
     public function leave(AttendanceRecord $record): void
     {
         if ($record->left_at !== null) {
@@ -133,7 +123,7 @@ class AttendanceTracker
     }
 
     /**
-     * Close every open row when the instructor ends the class.
+     * Closes every open attendance record for the classroom. Called when the instructor ends the class. This method writes to the database.
      */
     public function closeOpenForClassroom(Classroom $classroom): void
     {
@@ -144,32 +134,25 @@ class AttendanceTracker
             ->each(fn (AttendanceRecord $record) => $this->leave($record));
     }
 
-    /** @return array{id: int, ping_url: string, leave_url: string} */
+    /**
+     * Returns the attendance record id and classroom id. The client builds
+     * the ping and leave paths from these ids.
+     *
+     * @return array{id: int, classroom_id: int}
+     */
     public function payload(AttendanceRecord $record): array
     {
         return [
             'id' => (int) $record->getKey(),
-            'ping_url' => route('call.attendance.ping', [
-                'classroom' => $record->classroom_id,
-                'attendance' => $record->getKey(),
-            ], absolute: false),
-            'leave_url' => route('call.attendance.leave', [
-                'classroom' => $record->classroom_id,
-                'attendance' => $record->getKey(),
-            ], absolute: false),
+            'classroom_id' => (int) $record->classroom_id,
         ];
     }
 
     /**
-     * How many students are in a call right now, per class.
-     *
-     * "Right now" is a heartbeat question rather than a session question: a
-     * record is in the call while it is open and was touched inside
-     * {@see self::PRESENT_WINDOW_SECONDS}. One student may hold several rows for
-     * a day, so the count is of people, not of rows.
+     * Returns how many students are currently in a call for each given classroom. A record counts as present while it is open and its last heartbeat is within {@see self::PRESENT_WINDOW_SECONDS}. A student may have several records in one day, so the result counts students and not records. This method reads from the database.
      *
      * @param  iterable<int>  $classroomIds
-     * @return array<int, int> classroom id => students in the call
+     * @return array<int, int> classroom id, then the number of students in the call
      */
     public function presentNowByClassroom(iterable $classroomIds): array
     {
@@ -192,6 +175,8 @@ class AttendanceTracker
     }
 
     /**
+     * Returns the attendance report for a classroom on the given date. The report includes present and absent counts and one row per student. This method reads from the database.
+     *
      * @return array{
      *     classroom: string,
      *     date: string,
@@ -235,8 +220,8 @@ class AttendanceTracker
                 'name' => (string) $student->name,
                 'email' => (string) $student->email,
                 'status' => $sessions->isNotEmpty() ? 'Present' : 'Absent',
-                'first_joined' => $first?->joined_at->format('H:i') ?? '—',
-                'last_seen' => $last?->last_seen_at->format('H:i') ?? '—',
+                'first_joined' => $first?->joined_at->format('H:i') ?? '-',
+                'last_seen' => $last?->last_seen_at->format('H:i') ?? '-',
                 'sessions' => $sessions->count(),
                 'duration_seconds' => $seconds,
                 'duration' => $this->duration($seconds),
@@ -255,6 +240,7 @@ class AttendanceTracker
         ];
     }
 
+    /** Returns the given date if it is a valid date in Y-m-d format. Otherwise, returns today's date. */
     public function date(?string $value): string
     {
         if (
@@ -269,10 +255,7 @@ class AttendanceTracker
     }
 
     /**
-     * Add the time since the last known activity to the finished total.
-     *
-     * Capped at the presence window: a laptop that vanished for an hour should
-     * not come back with an hour of attendance.
+     * Adds the time since the last known activity to the accumulated attendance total. The added time is capped at the presence window, so a long disconnect does not add a full hour of attendance.
      */
     private function accumulate(AttendanceRecord $record, Carbon $now): void
     {
@@ -288,6 +271,7 @@ class AttendanceTracker
         ]);
     }
 
+    /** Formats a duration in seconds for an attendance report. */
     private function duration(int $seconds): string
     {
         if ($seconds < 60) {

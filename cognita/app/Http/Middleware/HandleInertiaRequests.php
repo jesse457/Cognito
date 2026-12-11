@@ -9,21 +9,34 @@ use Illuminate\Http\Request;
 use Inertia\Middleware;
 
 /**
- * Shares the small, stable slice of server state every page needs: the signed-in
- * actor, one-shot flash messages and the app name.
+ * Shares data that every Inertia page needs, including the signed-in user,
+ * flash messages, and the application name.
  */
 class HandleInertiaRequests extends Middleware
 {
     /** @var string */
     protected $rootView = 'app';
 
+    /**
+     * Returns the current asset version from the parent Inertia middleware.
+     *
+     * @param  Request  $request  Current request.
+     * @return ?string Asset version, or null when none is set.
+     */
     public function version(Request $request): ?string
     {
         return parent::version($request);
     }
 
     /**
-     * @return array<string, mixed>
+     * Returns the shared Inertia data for every page: the application name,
+     * the signed-in user, and flash messages.
+     *
+     * Loads the user roles relation when a user is signed in. No database
+     * records are written.
+     *
+     * @param  Request  $request  Current request.
+     * @return array<string, mixed> Shared data with `appName`, `auth`, and `flash` keys, plus the parent shared data.
      */
     public function share(Request $request): array
     {

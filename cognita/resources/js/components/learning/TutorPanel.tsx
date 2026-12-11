@@ -16,7 +16,7 @@ import type { FormEvent, KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { streamJson } from "@/lib/http";
 import { cn, focusableWithin } from "@/lib/utils";
-import { reportError, useToast } from "@/components/ui/Toast";
+import { notifyError } from '@/lib/alerts';
 import Markdown from "@/components/learning/Markdown";
 import type { TutorAnswerView, TutorStreamEvent } from "@/types";
 
@@ -26,6 +26,15 @@ interface TutorPanelProps {
     className?: string;
 }
 
+/**
+ * One message in the tutor conversation.
+ *
+ * @property id - Unique identifier for the message within the conversation.
+ * @property role - The sender of the message, either the student or the tutor.
+ * @property text - The message text.
+ * @property source - How a tutor answer was produced. Set only on tutor messages.
+ * @property context - The lesson context used for a tutor answer, including counts and resources. Set only on tutor messages.
+ */
 interface Message {
     id: number;
     role: "student" | "tutor";
@@ -34,6 +43,15 @@ interface Message {
     context?: TutorAnswerView["context"];
 }
 
+/**
+ * One suggested question shown before the first student message.
+ *
+ * @property label - The button label shown to the student.
+ * @property prompt - The question sent to the tutor when the button is clicked.
+ * @property hint - The short description shown under the label.
+ * @property icon - The icon shown on the button.
+ * @property featured - Whether the suggestion is highlighted. Optional.
+ */
 interface StarterPrompt {
     label: string;
     prompt: string;
@@ -45,40 +63,53 @@ interface StarterPrompt {
 const STARTERS: StarterPrompt[] = [
     {
         label: "Explain this lesson",
-        prompt: "Explain this lesson simply",
-        hint: "A plain-language walkthrough",
+        prompt: "Explain this lesson in simple terms.",
+        hint: "Shows a plain-language walkthrough of this lesson.",
         icon: BookOpenText,
     },
     {
         label: "Show a live demo",
         prompt: "Show me a working demo",
-        hint: "An interactive example to play with",
+        hint: "Shows an interactive example that you can use.",
         icon: MonitorPlay,
         featured: true,
     },
     {
         label: "Give an example",
         prompt: "Give me a concrete example",
-        hint: "A worked example from real life",
+        hint: "Gives a worked example from real life.",
         icon: Lightbulb,
     },
     {
         label: "Quiz me",
         prompt: "Quiz me on this lesson",
-        hint: "A quick check of what you know",
+        hint: "Checks what you know about this lesson quickly.",
         icon: ChatsCircle,
     },
 ];
 
 const FOLLOW_UPS = [
     "What should I review first?",
-    "Another example",
-    "Explain it simpler",
+    "Give me another example.",
+    "Explain it in simpler terms.",
     "Show me a demo",
 ];
 
+/**
+ * The AI tutor panel for a lesson.
+ *
+ * The tutor answers questions using the lesson material and the student's
+ * assessment history. Answers are streamed from the given URL. Suggested
+ * questions are shown at the start of the conversation, and the panel can
+ * be expanded to full screen.
+ *
+ * @param props - Tutor endpoint, lesson, and panel classes.
+ * @param props.url - The endpoint that receives the question and streams the answer.
+ * @param props.lessonTitle - The title of the current lesson, used in the welcome message.
+ * @param props.className - Optional extra classes for the panel when it is not expanded.
+ * @returns The tutor panel, shown in a portal when expanded.
+ */
 export default function TutorPanel({ url, lessonTitle, className }: TutorPanelProps) {
-    const toast = useToast();
     const [messages, setMessages] = useState<Message[]>([
         {
             id: 0,
@@ -195,7 +226,7 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
                 }
             });
         } catch (error) {
-            reportError(toast.push, error);
+            notifyError(error);
 
             notice =
                 answer === ""
@@ -273,17 +304,17 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
                                 AI study tutor
                             </p>
                             <h2 id="tutor-heading" className="section-title mt-0.5 text-[15px]">
-                                Work through it with me
+                                Work through this lesson with the tutor.
                             </h2>
                             <p className="mt-1 text-[12px] leading-snug text-ink-muted">
-                                Grounded in this lesson and your past attempts
+                                Answers are based on this lesson and your past attempts.
                             </p>
                         </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                         <span className="chip chip-brand hidden sm:inline-flex">
                             <Robot size={12} aria-hidden="true" />
-                            Weakness-aware
+                            Uses your assessment history.
                         </span>
                         <button
                             ref={toggleRef}
@@ -420,7 +451,7 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
                                     className="text-brand"
                                     aria-hidden="true"
                                 />
-                                Course AI is writing
+                                Course AI is writing its answer.
                                 <span className="flex items-center gap-1" aria-hidden="true">
                                     {[0, 150, 300].map((delay) => (
                                         <span
@@ -489,7 +520,7 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
                             />
                         </span>
                         <div className="flex items-center gap-2 rounded-2xl rounded-tl-md border border-line bg-surface-sunken/70 px-4 py-3 text-[12.5px] text-ink-muted">
-                            Thinking through the lesson
+                            The tutor is thinking about this lesson.
                             <span className="flex items-center gap-1" aria-hidden="true">
                                 {[0, 150, 300].map((delay) => (
                                     <span
@@ -540,7 +571,7 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
                     />
                     <div className="flex items-center justify-between gap-2 px-1">
                         <span className="hidden text-[11px] text-ink-soft sm:block">
-                            Enter to send · Shift+Enter for a new line
+                            Press Enter to send. Press Shift+Enter for a new line.
                         </span>
                         <button
                             type="submit"

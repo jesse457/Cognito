@@ -15,11 +15,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Every PDF kept in the classes a student has joined.
- *
- * The library is the same one the live board presents from: a deck uploaded in
- * a call stays attached to the class, and this page makes it readable between
- * calls without joining a room.
+ * Lists PDF files stored in the classrooms a student has joined.
  */
 class MaterialController extends Controller
 {
@@ -27,6 +23,15 @@ class MaterialController extends Controller
         private readonly ClassroomAccess $access,
     ) {}
 
+    /**
+     * Lists PDF files stored in the classrooms the student has joined, with an
+     * optional search by file name.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Request with an optional `q` search value.
+     * @return Response Inertia response rendering `Student/Materials` with payload keys `filters`, `stats`, and `documents`. `stats` contains documents, classes, pages, and size.
+     */
     public function index(Request $request): Response
     {
         /** @var User $student */
@@ -63,11 +68,6 @@ class MaterialController extends Controller
                     'classroom_id' => (int) $document->classroom_id,
                     'course' => $document->classroom?->course?->title,
                     'added' => HumanTime::ago($document->created_at),
-                    'url' => route('board.documents.show', [
-                        'classroom' => $document->classroom_id,
-                        'document' => $document->getKey(),
-                    ]),
-                    'class_url' => route('student.classes.show', ['classroom' => $document->classroom_id]),
                 ])
                 ->values()
                 ->all(),

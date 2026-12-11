@@ -18,11 +18,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Every student across the instructor's classes, in one roster.
- *
- * The class page answers "who is in this room?"; this page answers "who am I
- * teaching, and how are they doing?" — classes shared, calls joined in the last
- * month, time in class, and whether they are in a call right now.
+ * Lists students across all classrooms owned by an instructor, with recent
+ * attendance information for each student.
  */
 class StudentController extends Controller
 {
@@ -32,6 +29,15 @@ class StudentController extends Controller
         private readonly ClassroomAccess $access,
     ) {}
 
+    /**
+     * Lists students across the instructor classrooms with their classes and
+     * recent attendance.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Request with optional `q` search and `classroom` filter values.
+     * @return Response Inertia response rendering `Instructor/Students` with payload keys `filters`, `stats`, `classrooms`, and `students`. `stats` contains students, seats, in_call, and active_week.
+     */
     public function index(Request $request): Response
     {
         /** @var User $instructor */
@@ -127,9 +133,6 @@ class StudentController extends Controller
                             ->map(static fn ($membership): array => [
                                 'id' => (int) $membership->classroom_id,
                                 'name' => (string) $membership->classroom?->name,
-                                'url' => route('instructor.classes.show', [
-                                    'classroom' => $membership->classroom_id,
-                                ]),
                             ])
                             ->values()
                             ->all(),

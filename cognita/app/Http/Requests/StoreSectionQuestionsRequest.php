@@ -8,14 +8,26 @@ use App\Enums\AssessmentQuestionType;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
+/**
+ * Validates the reviewed questions saved for a section check.
+ */
 class StoreSectionQuestionsRequest extends FormRequest
 {
+    /**
+     * Returns whether a user is signed in with the current request.
+     *
+     * @return bool True when a user is signed in.
+     */
     public function authorize(): bool
     {
         return $this->user() !== null;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Returns the validation rules for the reviewed section questions.
+     *
+     * @return array<string, mixed> Validation rules keyed by field name.
+     */
     public function rules(): array
     {
         return [

@@ -13,13 +13,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
-/**
- * The PDFs an instructor attaches to an announced session.
- *
- * A material lives in the class library, but the student only sees the ones
- * their instructor ticked when scheduling, so they can download them before
- * the room opens.
- */
+/** Tests cover PDFs uploaded to a class and attached to a scheduled session. */
 class SessionMaterialsTest extends TestCase
 {
     use RefreshDatabase;
@@ -57,7 +51,7 @@ class SessionMaterialsTest extends TestCase
         $this->assertSame($instructor->id, $document->uploaded_by);
         Storage::disk(MediaDisk::name())->assertExists($document->path);
 
-        // Uploading a material must not put it on the board by itself.
+        // Uploading a document does not set it as the board document.
         $this->assertNull($classroom->board()->first()?->document_id);
 
         $this->actingAs($instructor)
@@ -135,7 +129,7 @@ class SessionMaterialsTest extends TestCase
             'class_document_id' => $notes->id,
         ]);
 
-        // A document from another class cannot be smuggled into this lesson.
+        // A document from another class is rejected for this session.
         $this->actingAs($instructor)
             ->postJson("/classes/{$classroom->id}/call/session/schedule", [
                 'starts_at' => now()->addHours(3)->toIso8601String(),
@@ -172,10 +166,7 @@ class SessionMaterialsTest extends TestCase
                 ->component('Student/Classroom')
                 ->where('sessions.0.state', 'waiting')
                 ->where('sessions.0.materials.0.name', 'notes.pdf')
-                ->where('sessions.0.materials.0.url', route('board.documents.show', [
-                    'classroom' => $classroom->id,
-                    'document' => $notes->id,
-                ]))
+                ->where('sessions.0.materials.0.classroom_id', $classroom->id)
             );
 
         $this->actingAs($student)

@@ -1,7 +1,16 @@
 import type { DoctorReport } from '@/realtime';
 import { cn } from '@/lib/utils';
 
-/** The four connection layers, each with the reason it failed when it did. */
+/**
+ * Shows the result of a connection check.
+ *
+ * Each check in the report shows whether it passed and the detail for that
+ * check.
+ *
+ * @param props - The connection check report.
+ * @param props.report - The report to show, with the checked URL and the list of checks.
+ * @returns The connection check panel.
+ */
 export default function DoctorReportView({ report }: { report: DoctorReport }) {
     return (
         <div className="rounded-xl border border-stage-ink/15 bg-stage-ink/5 px-3 py-2">

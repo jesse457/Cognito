@@ -8,10 +8,18 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Public landing page. Signed-in visitors are sent straight to their surface.
+ * Shows the public welcome page. Signed-in visitors are redirected by the
+ * frontend to their role home page.
  */
 class WelcomeController extends Controller
 {
+    /**
+     * Shows the public welcome page.
+     *
+     * No database records are written.
+     *
+     * @return Response Inertia response rendering `Welcome` with no payload keys.
+     */
     public function __invoke(): Response
     {
         return Inertia::render('Welcome');

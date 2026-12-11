@@ -6,10 +6,6 @@ import { cn } from '@/lib/utils';
 interface MarkdownProps {
     source: string;
     className?: string;
-    /**
-     * `lesson` renders authored course content at reading size with
-     * textbook hierarchy; the default `tutor` size is for chat answers.
-     */
     variant?: 'tutor' | 'lesson';
 }
 
@@ -30,7 +26,14 @@ const FENCE_LINE = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
 const RAW_DEMO_WRAPPER =
     /(?:<!doctype\s+html\s*>|<(?:html|head|body|main|section|article|figure|div)\b[^<>]*>)\s*$/i;
 
-/** Include a wrapper such as `<div class="demo">` that opens just before the canvas. */
+/**
+ * Returns a start offset extended to include a wrapper element that opens
+ * immediately before the match, such as a div element.
+ *
+ * @param source - The full text to search.
+ * @param start - The offset where the match starts.
+ * @returns The offset where the wrapper element starts, or the original start when there is no wrapper.
+ */
 function expandRawStart(source: string, start: number): number {
     let current = start;
 
@@ -53,18 +56,38 @@ function expandRawStart(source: string, start: number): number {
     return current;
 }
 
+/**
+ * The source range of one fenced code block.
+ *
+ * @property start - The offset where the fenced block starts.
+ * @property end - The offset just after the fenced block ends.
+ */
 interface FenceRange {
     start: number;
     end: number;
 }
 
+/**
+ * The parts of a source text split around a raw HTML demo.
+ *
+ * @property before - The text before the demo.
+ * @property html - The raw HTML demo markup.
+ * @property after - The text after the demo.
+ */
 interface RawDemo {
     before: string;
     html: string;
     after: string;
 }
 
-/** Source offsets of fenced blocks, so raw demo markup inside them is ignored. */
+/**
+ * Returns the source ranges of fenced code blocks.
+ *
+ * Raw demo markup inside fenced blocks can then be ignored.
+ *
+ * @param source - The Markdown source text.
+ * @returns The start and end offsets of each fenced code block.
+ */
 function findFenceRanges(source: string): FenceRange[] {
     const ranges: FenceRange[] = [];
     let offset = 0;
@@ -99,9 +122,15 @@ function findFenceRanges(source: string): FenceRange[] {
 }
 
 /**
- * Some models forget the fence and paste the demo as raw HTML. Markdown would
- * show that as plain text (and eat the `*` multiplication signs), so pull the
- * uninterrupted HTML run out first and hand it to the sandbox as a code block.
+ * Extracts an unfenced HTML demo from a model answer.
+ *
+ * When a model returns a demo as raw HTML without a code fence, Markdown
+ * would show the markup as plain text. The HTML is therefore returned
+ * separately, with the text before and after it, so it can be rendered as a
+ * code block.
+ *
+ * @param source - The Markdown source text.
+ * @returns The text before the demo, the demo HTML, and the text after it, or null when there is no raw demo.
  */
 function extractRawDemo(source: string): RawDemo | null {
     const fences = findFenceRanges(source);
@@ -149,7 +178,13 @@ function extractRawDemo(source: string): RawDemo | null {
     return null;
 }
 
-/** True when the raw fragment is just a copy of a fenced HTML demo. */
+/**
+ * Returns true when a raw HTML fragment duplicates a fenced HTML code block.
+ *
+ * @param html - The raw HTML fragment to check.
+ * @param blocks - The parsed Markdown blocks to check against.
+ * @returns True when the fragment is a copy of a fenced HTML demo in the blocks.
+ */
 function isDuplicateFragment(html: string, blocks: MarkdownBlock[]): boolean {
     const fenced = blocks.find(
         (block): block is CodeBlock =>
@@ -189,9 +224,14 @@ function parseAnswer(source: string): MarkdownBlock[] {
 }
 
 /**
- * Models often answer a demo with three back-to-back fences: HTML, CSS and
- * JavaScript. Rendering those separately leaves the script with no DOM, so
- * consecutive runnable blocks are folded into one document before rendering.
+ * Combines consecutive runnable code blocks into one HTML document.
+ *
+ * A demo is often returned as separate HTML, CSS, and JavaScript fences.
+ * Rendering those fences separately would leave the JavaScript without a
+ * document to run in, so the fences are combined before rendering.
+ *
+ * @param blocks - The parsed Markdown blocks.
+ * @returns The Markdown blocks with consecutive runnable code blocks combined.
  */
 function combineCodeBlocks(blocks: MarkdownBlock[]): MarkdownBlock[] {
     const combined: MarkdownBlock[] = [];
@@ -281,7 +321,18 @@ function mergeDemo(group: CodeBlock[]): CodeBlock | null {
     return { type: 'code', language: 'html', code: document };
 }
 
-/** Renders an AI answer as Markdown: headings, lists, quotes and code blocks. */
+/**
+ * Renders Markdown source as formatted content.
+ *
+ * Headings, lists, quotes, tables, and code blocks are supported. Runnable
+ * code blocks are shown with the code sandbox.
+ *
+ * @param props - Markdown source and display variant.
+ * @param props.source - The Markdown source text to render.
+ * @param props.className - Optional extra classes for the wrapper.
+ * @param props.variant - The display size. The lesson variant is for authored course content at reading size. The tutor variant, which is the default, is for chat answers.
+ * @returns The rendered Markdown element.
+ */
 export default function Markdown({ source, className, variant = 'tutor' }: MarkdownProps) {
     const blocks = combineCodeBlocks(parseAnswer(source));
     const lesson = variant === 'lesson';
@@ -431,7 +482,13 @@ function Block({ block, lesson = false }: { block: MarkdownBlock; lesson?: boole
     }
 }
 
-/** Render the inline pieces of one line. */
+/**
+ * Returns the React nodes for the inline Markdown in one line of text.
+ *
+ * @param text - The line of text to render.
+ * @param lesson - Whether the text is lesson content. Images are sized differently for lesson content.
+ * @returns The inline Markdown nodes for the line.
+ */
 function inline(text: string, lesson = false): ReactNode {
     return parseInline(text).map((token: InlineToken, index: number) => {
         switch (token.type) {

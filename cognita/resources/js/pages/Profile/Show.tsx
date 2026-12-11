@@ -6,6 +6,12 @@ import Stat from '@/components/ui/Stat';
 import { signOut } from '@/lib/alerts';
 import { routes } from '@/lib/routes';
 
+/**
+ * Props for the profile page.
+ *
+ * @property user - The signed-in user's account details.
+ * @property totals - Counts shown on the page. Includes courses teaching, courses studying, and classes.
+ */
 interface ProfileProps {
     user: {
         id: number;
@@ -24,6 +30,16 @@ interface ProfileProps {
     };
 }
 
+/**
+ * The profile page for the signed-in user.
+ *
+ * This page shows the user's details, totals, and links to the dashboard
+ * and courses pages.
+ *
+ * @param props.user - The signed-in user's account details.
+ * @param props.totals - Counts of courses teaching, courses studying, and classes.
+ * @returns The profile page.
+ */
 export default function Profile({ user, totals }: ProfileProps) {
     const links = [
         {

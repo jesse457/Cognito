@@ -27,6 +27,19 @@ import { routes } from '@/lib/routes';
 import { cn, initialsOf, pluralize } from '@/lib/utils';
 import type { EnrolledCourse, LearningView, StudentClassroom, StudySession, StudyStats } from '@/types';
 
+/**
+ * Account details shown in the student dashboard overview.
+ *
+ * @property name - The student's name.
+ * @property email - The student's email address.
+ * @property initials - The student's initials.
+ * @property role_label - The student's role shown to the user.
+ * @property status_label - The student's account status shown to the user.
+ * @property member_since - The date the account was created, formatted for display.
+ * @property lessons_completed - Total lessons completed.
+ * @property sessions_all_time - Total sessions attended.
+ * @property total_members_platform - Total members on the platform.
+ */
 interface AccountOverview {
     name: string;
     email: string;
@@ -39,6 +52,16 @@ interface AccountOverview {
     total_members_platform: number;
 }
 
+/**
+ * Props for the student home page.
+ *
+ * @property learning - Courses, tasks, and learning stats for the student.
+ * @property overview - Account details for the student.
+ * @property stats - Study totals for the student.
+ * @property courses - Courses the student is enrolled in.
+ * @property classrooms - Classes the student has joined.
+ * @property recent - Recent sessions the student attended.
+ */
 interface StudentHomeProps {
     learning: {
         courses: Array<{
@@ -47,15 +70,17 @@ interface StudentHomeProps {
             completed: number;
             total: number;
             percent: number;
-            href: string;
-            next_href: string | null;
+            next_lesson_id: number | null;
         }>;
         tasks: Array<{
             id: number;
             kind: 'lesson' | 'course' | 'call' | 'payment' | 'assignment';
             label: string;
             context: string;
-            href: string;
+            course_id?: number;
+            lesson_id?: number;
+            assignment_id?: number;
+            classroom_id?: number;
         }>;
         stats: { courses: number; completed: number; lessons: number; percent: number };
     };
@@ -66,6 +91,7 @@ interface StudentHomeProps {
     recent: StudySession[];
 }
 
+/** Background and text classes cycled for class tiles. */
 const TILE_TONES = [
     'bg-orange-50 text-orange-500 dark:bg-orange-500/10 dark:text-orange-400',
     'bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400',
@@ -73,11 +99,13 @@ const TILE_TONES = [
     'bg-violet-50 text-violet-500 dark:bg-violet-500/10 dark:text-violet-400',
 ] as const;
 
+/** Background and text classes cycled for course chips. */
 const CHIP_TONES = [
     'bg-orange-50 text-orange-600 dark:bg-orange-500/10 dark:text-orange-400',
     'bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400',
 ] as const;
 
+/** Icons shown for each task kind. */
 const TASK_ICONS = {
     lesson: PlayCircle,
     course: Books,
@@ -87,9 +115,19 @@ const TASK_ICONS = {
 } as const;
 
 /**
- * The student dashboard: what is live, what is next, and how far each course
- * has come. The class key form stays on the page because joining is the one
- * thing a student arrives here to do.
+ * The student home page.
+ *
+ * This page shows live classes, upcoming classes, course progress,
+ * recent sessions, and next tasks. It also contains a form to join a
+ * class with a class key.
+ *
+ * @param props.learning - Courses, tasks, and learning stats for the student.
+ * @param props.overview - Account details for the student.
+ * @param props.stats - Study totals for the student.
+ * @param props.courses - Courses the student is enrolled in.
+ * @param props.classrooms - Classes the student has joined.
+ * @param props.recent - Recent sessions the student attended.
+ * @returns The student home page.
  */
 export default function StudentHome({ learning, overview, stats, classrooms, recent }: StudentHomeProps) {
     const form = useForm({ key: '' });
@@ -129,17 +167,17 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
 
             <DashboardNotice>
                 {live.length > 0
-                    ? `${pluralize(live.length, 'class')} live right now, ${firstName} — your room is open.`
+                    ? `${firstName}, ${pluralize(live.length, 'class')} ${live.length === 1 ? 'is' : 'are'} live right now. Your room is open.`
                     : classrooms.length === 0
-                      ? `Welcome, ${firstName}. Ask your instructor for a class key to join your first room.`
-                      : `Great effort so far, ${firstName}! Keep up the hard work — you're ${learning.stats.percent}% through your lessons.`}
+                      ? `Hello, ${firstName}. Ask your instructor for a class key to join your first class.`
+                      : `${firstName}, you have completed ${learning.stats.percent}% of your lessons.`}
             </DashboardNotice>
 
             <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Key metrics">
                 <PerformanceCard
                     className="md:col-span-2 lg:col-span-1"
                     title="Overall performance"
-                    subtitle="Course completion rate"
+                    subtitle="This is the course completion rate."
                     percent={learning.stats.percent}
                     caption={performanceCaption}
                 />
@@ -150,14 +188,14 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                         tone="brand"
                         label="Total enrolled courses"
                         value={learning.stats.courses}
-                        hint={`Across ${pluralize(stats.classes, 'class')}`}
+                        hint={`Your courses are across ${pluralize(stats.classes, 'class')}.`}
                     />
                     <RingStat
                         icon={CheckCircle}
                         tone="info"
                         label="Courses completed"
                         value={learning.stats.courses > 0 ? `${completedCourses}/${learning.stats.courses}` : '0'}
-                        hint="Finished end to end"
+                        hint="Courses completed from start to finish."
                         progress={learning.stats.courses > 0 ? (completedCourses / learning.stats.courses) * 100 : 0}
                     />
                     <RingStat
@@ -165,7 +203,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                         tone="pink"
                         label="Time in class"
                         value={timeInClass}
-                        hint="Over the last 7 days"
+                        hint="This covers the last 7 days."
                     />
                 </div>
 
@@ -175,21 +213,21 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                         tone="orange"
                         label="Sessions attended"
                         value={stats.sessions}
-                        hint="Over the last 30 days"
+                        hint="This covers the last 30 days."
                     />
                     <RingStat
                         icon={ChalkboardTeacher}
                         tone="violet"
                         label="Classes joined"
                         value={classrooms.length}
-                        hint="Each one has its own room"
+                        hint="Each class has its own room."
                     />
                     <RingStat
                         icon={Microphone}
                         tone="brand"
                         label="Live right now"
                         value={live.length}
-                        hint={live.length > 0 ? 'Join before it ends' : 'Nothing live right now'}
+                        hint={live.length > 0 ? 'Join before the call ends.' : 'No class is live right now.'}
                         progress={classrooms.length > 0 ? (live.length / classrooms.length) * 100 : 0}
                     />
                 </div>
@@ -199,7 +237,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                 <div className="flex flex-col gap-6">
                     <SectionCard
                         title="Upcoming classes"
-                        subtitle="Rooms you can enter, live classes first."
+                        subtitle="This lists rooms you can enter. Live classes are listed first."
                         action={
                             <Link
                                 href={routes.student.classrooms}
@@ -214,7 +252,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                         {upcoming.length === 0 ? (
                             <EmptyState
                                 title="No classes yet"
-                                body="Type the key from your instructor in Join a class and the room appears here."
+                                body="Type the key from your instructor in Join a class. The class appears here."
                             />
                         ) : (
                             <ul className="divide-y divide-line border-t border-line">
@@ -285,7 +323,11 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                                             </div>
 
                                             <Link
-                                                href={locked ? (classroom.payment.payment_page_url ?? classroom.call_url) : classroom.call_url}
+                                                href={
+                                                    locked && classroom.payment.course_id !== null
+                                                        ? routes.student.coursePayment(classroom.payment.course_id)
+                                                        : routes.call(classroom.id)
+                                                }
                                                 className={cn(
                                                     'btn btn-sm shrink-0',
                                                     locked
@@ -311,7 +353,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
 
                     <SectionCard
                         title={`Total courses (${learning.stats.courses})`}
-                        subtitle="Every course you are enrolled in, and how far it has come."
+                        subtitle="This lists every course you are enrolled in, with your progress in each one."
                         action={
                             <Link
                                 href={routes.student.courses}
@@ -330,9 +372,9 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                                 title: course.title,
                                 percent: course.percent,
                                 detail: `${course.completed}/${course.total}`,
-                                href: course.next_href ?? course.href,
+                                href: course.next_lesson_id !== null ? routes.student.lesson(course.next_lesson_id) : routes.student.course(course.id),
                             }))}
-                            empty="No courses yet. The community course library is the place to start."
+                            empty="No courses yet. Start in the community course library."
                         />
                     </SectionCard>
                 </div>
@@ -378,7 +420,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
 
                     <SectionCard
                         title="Next up"
-                        subtitle="The next lesson or call in your courses."
+                        subtitle="This shows the next lesson or call in your courses."
                         action={
                             <Link
                                 href={routes.student.courses}
@@ -407,7 +449,20 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                                                 <p className="truncate text-[13px] font-medium text-ink">{task.label}</p>
                                                 <p className="truncate text-[11.5px] text-ink-soft">{task.context}</p>
                                             </div>
-                                            <Link href={task.href} className="btn btn-outline-brand btn-sm shrink-0">
+                                            <Link
+                                                href={
+                                                    task.kind === 'payment' && task.course_id !== undefined
+                                                        ? routes.student.coursePayment(task.course_id)
+                                                        : task.kind === 'assignment' && task.assignment_id !== undefined
+                                                          ? routes.student.assignment(task.assignment_id)
+                                                          : task.kind === 'call' && task.classroom_id !== undefined
+                                                            ? routes.call(task.classroom_id)
+                                                            : task.lesson_id !== undefined
+                                                              ? routes.student.lesson(task.lesson_id)
+                                                              : routes.student.courses
+                                                }
+                                                className="btn btn-outline-brand btn-sm shrink-0"
+                                            >
                                                 Start
                                             </Link>
                                         </li>
@@ -424,7 +479,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                     >
                         {recent.length === 0 ? (
                             <p className="border-t border-line px-5 py-4 text-[13px] leading-relaxed text-ink-muted">
-                                No sessions yet. Your first call creates the first row here.
+                                No sessions yet. After your first call, a row appears here.
                             </p>
                         ) : (
                             <ul className="divide-y divide-line border-t border-line">
@@ -446,7 +501,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                                                 {session.duration}
                                             </span>
                                         )}
-                                        <Link href={session.href} className="btn btn-outline-brand btn-sm shrink-0">
+                                        <Link href={routes.call(session.classroom_id)} className="btn btn-outline-brand btn-sm shrink-0">
                                             Rejoin
                                         </Link>
                                     </li>

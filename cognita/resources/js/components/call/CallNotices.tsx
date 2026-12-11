@@ -1,6 +1,17 @@
 import { Info, Warning, WarningCircle } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
 
+/**
+ * One notice shown under the call stage.
+ *
+ * @property id - Unique identifier for the notice.
+ * @property tone - The severity of the notice. It selects the color and icon.
+ * @property title - The notice text shown to the user.
+ * @property description - Optional additional text shown after the title.
+ * @property action - Optional button shown with the notice.
+ * @property action.label - The button label.
+ * @property action.onClick - Called when the button is clicked.
+ */
 export interface Notice {
     id: string;
     tone: 'info' | 'warn' | 'error';
@@ -25,9 +36,15 @@ const TONE = {
 } as const;
 
 /**
- * The quiet strip under the stage: things that are true right now (a blocked
- * microphone, a fallback driver, a lost connection). Anything that happened once
- * is a toast instead.
+ * Shows the call notices that apply at the moment.
+ *
+ * Notices describe conditions that are currently true, such as a blocked
+ * microphone or a lost connection. Messages about a single past event are
+ * shown as toasts instead.
+ *
+ * @param props - The notices to show.
+ * @param props.notices - The current notices. An empty list shows nothing.
+ * @returns The list of notices, or null when there are no notices.
  */
 export default function CallNotices({ notices }: { notices: Notice[] }) {
     if (notices.length === 0) {

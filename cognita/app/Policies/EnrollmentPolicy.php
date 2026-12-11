@@ -8,9 +8,10 @@ use App\Enums\Permission;
 use App\Models\Enrollment;
 use App\Models\User;
 
-/** A student's own course enrollment and the payment that unlocks it. */
+/** Defines authorization for viewing an enrollment and for reporting or confirming payment for it. */
 class EnrollmentPolicy
 {
+    /** Determines whether the user may view the enrollment. */
     public function view(User $actor, Enrollment $enrollment): bool
     {
         return $actor->is($enrollment->student)
@@ -18,6 +19,7 @@ class EnrollmentPolicy
             || $actor->isAdmin();
     }
 
+    /** Determines whether the user may report payment for the enrollment. */
     public function reportPayment(User $actor, Enrollment $enrollment): bool
     {
         return $actor->is($enrollment->student)
@@ -25,6 +27,7 @@ class EnrollmentPolicy
             && $enrollment->course?->requiresPayment() === true;
     }
 
+    /** Determines whether the user may confirm payment for the enrollment. */
     public function confirmPayment(User $actor, Enrollment $enrollment): bool
     {
         return $actor->hasPermission(Permission::ConfirmPayments)

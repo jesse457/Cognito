@@ -4,6 +4,7 @@ import {
     Books,
     CalendarCheck,
     ChalkboardTeacher,
+    Microphone,
     Student,
     UserPlus,
     UsersThree,
@@ -19,6 +20,12 @@ import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
 import type { SharedProps } from '@/types';
 
+/**
+ * Props for the admin dashboard page.
+ *
+ * @property counts - Platform totals for accounts, courses, classes, enrollments, and sessions.
+ * @property recentUsers - The most recently created accounts.
+ */
 interface AdminDashboardProps {
     counts: {
         users: number;
@@ -26,8 +33,13 @@ interface AdminDashboardProps {
         students: number;
         admins: number;
         courses: number;
+        published_courses: number;
         classrooms: number;
+        lessons: number;
+        enrollments: number;
         sessions: number;
+        sessions_this_week: number;
+        live_now: number;
         new_users: number;
     };
     recentUsers: Array<{
@@ -39,6 +51,14 @@ interface AdminDashboardProps {
     }>;
 }
 
+/**
+ * A link shown in the admin dashboard shortcuts list.
+ *
+ * @property label - The link text.
+ * @property detail - Supporting text shown below the label.
+ * @property href - The destination of the link.
+ * @property icon - The icon shown next to the label.
+ */
 interface Shortcut {
     label: string;
     detail: string;
@@ -46,6 +66,16 @@ interface Shortcut {
     icon: Icon;
 }
 
+/**
+ * The admin dashboard page.
+ *
+ * This page shows platform totals, the most recently created accounts,
+ * and links to the admin pages for people, courses, and classes.
+ *
+ * @param props.counts - Platform totals shown on the page.
+ * @param props.recentUsers - The most recently created accounts.
+ * @returns The admin dashboard.
+ */
 export default function AdminDashboard({ counts, recentUsers }: AdminDashboardProps) {
     const user = usePage<SharedProps>().props.auth.user;
     const firstName = user?.name.split(' ')[0] ?? 'there';
@@ -61,7 +91,9 @@ export default function AdminDashboard({ counts, recentUsers }: AdminDashboardPr
         { label: 'Courses', value: counts.courses, icon: Books, tone: 'brand' },
         { label: 'Classes', value: counts.classrooms, icon: ChalkboardTeacher, tone: 'info' },
         { label: 'Classes held', value: counts.sessions, icon: CalendarCheck, tone: 'orange' },
+        { label: 'Live now', value: counts.live_now, icon: Microphone, tone: 'brand' },
         { label: 'New this week', value: counts.new_users, icon: UserPlus, tone: 'brand' },
+        { label: 'Enrollments', value: counts.enrollments, icon: Student, tone: 'info' },
     ] as const;
 
     const studentShare = counts.users > 0 ? (counts.students / counts.users) * 100 : 0;
@@ -71,14 +103,14 @@ export default function AdminDashboard({ counts, recentUsers }: AdminDashboardPr
             <Head title="Overview" />
 
             <DashboardNotice>
-                {`All clear, ${firstName}. ${pluralize(counts.new_users, 'new account')} joined this week.`}
+                {`Hello, ${firstName}. ${pluralize(counts.new_users, 'new account')} joined this week.`}
             </DashboardNotice>
 
             <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Key metrics">
                 <PerformanceCard
                     className="md:col-span-2 lg:col-span-1"
                     title="Student share"
-                    subtitle="Students across all accounts"
+                    subtitle="This is the share of students among all accounts."
                     percent={studentShare}
                     caption="Community"
                 />
@@ -97,7 +129,7 @@ export default function AdminDashboard({ counts, recentUsers }: AdminDashboardPr
                         tone="info"
                         label="Instructors"
                         value={counts.instructors}
-                        hint="Can teach courses"
+                        hint="Instructors can teach courses."
                         progress={counts.users > 0 ? (counts.instructors / counts.users) * 100 : 0}
                     />
                     <RingStat
@@ -105,7 +137,7 @@ export default function AdminDashboard({ counts, recentUsers }: AdminDashboardPr
                         tone="pink"
                         label="Students"
                         value={counts.students}
-                        hint="Join with a class key"
+                        hint="Students join with a class key."
                         progress={studentShare}
                     />
                 </div>
@@ -116,14 +148,21 @@ export default function AdminDashboard({ counts, recentUsers }: AdminDashboardPr
                         tone="orange"
                         label="Courses"
                         value={counts.courses}
-                        hint={`${pluralize(counts.classrooms, 'class')} inside them`}
+                        hint={`${counts.published_courses} published. ${pluralize(counts.classrooms, 'class')} use these courses.`}
                     />
                     <RingStat
                         icon={CalendarCheck}
                         tone="violet"
                         label="Classes held"
                         value={counts.sessions}
-                        hint="All-time call sessions"
+                        hint={`${counts.sessions_this_week} sessions in the last 7 days`}
+                    />
+                    <RingStat
+                        icon={Microphone}
+                        tone="pink"
+                        label="Lessons"
+                        value={counts.lessons}
+                        hint={`${counts.live_now} classes live right now`}
                     />
                     <RingStat
                         icon={UserPlus}
@@ -139,7 +178,7 @@ export default function AdminDashboard({ counts, recentUsers }: AdminDashboardPr
                 <div className="flex flex-col gap-6">
                     <SectionCard
                         title="Newest accounts"
-                        subtitle="The latest people to join the platform."
+                        subtitle="These are the most recently created accounts."
                         action={
                             <Link
                                 href={routes.admin.users}
@@ -179,7 +218,7 @@ export default function AdminDashboard({ counts, recentUsers }: AdminDashboardPr
                 <aside className="flex flex-col gap-6" aria-label="Platform totals and shortcuts">
                     <SectionCard
                         title="Platform totals"
-                        subtitle="All time unless stated otherwise."
+                        subtitle="Counts cover all time unless a shorter period is stated."
                         headerClassName="pb-3"
                     >
                         <ul className="grid grid-cols-2 gap-x-3 gap-y-4 border-t border-line px-5 py-4">
@@ -204,7 +243,7 @@ export default function AdminDashboard({ counts, recentUsers }: AdminDashboardPr
                         </ul>
                     </SectionCard>
 
-                    <SectionCard title="Jump to" headerClassName="pb-3">
+                    <SectionCard title="Admin pages" headerClassName="pb-3">
                         <ul className="divide-y divide-line border-t border-line">
                             {shortcuts.map(({ label, detail, href, icon: Glyph }) => (
                                 <li key={label}>
@@ -232,10 +271,10 @@ export default function AdminDashboard({ counts, recentUsers }: AdminDashboardPr
                     </SectionCard>
 
                     <div className="rounded-2xl bg-brand-soft p-5">
-                        <p className="text-[13.5px] font-semibold text-brand-strong dark:text-brand">How access works</p>
+                        <p className="text-[13.5px] font-semibold text-brand-strong dark:text-brand">How access is controlled</p>
                         <p className="mt-1.5 text-[12px] leading-relaxed text-brand-strong/80 dark:text-brand/80">
-                            Every page is gated by role. Students see only their own classes, instructors only their own
-                            teaching, and administrators never edit teaching content.
+                            Access depends on the user's role. Students see only their own classes. Instructors see only
+                            their own teaching. Administrators do not edit teaching content.
                         </p>
                     </div>
                 </aside>

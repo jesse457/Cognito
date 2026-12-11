@@ -5,7 +5,15 @@ import Button from '@/components/ui/Button';
 import { routes } from '@/lib/routes';
 import type { SharedProps } from '@/types';
 
-/** "Dr. Lena Fischer" is addressed as Lena, not as Dr. */
+/**
+ * Returns the first name to use when greeting a user.
+ *
+ * Honorifics such as Dr., Prof., Mr., Ms., Mrs., and Mx. are removed
+ * before the first name is returned.
+ *
+ * @param name - The user's full name.
+ * @returns The first name without an honorific.
+ */
 function firstName(name: string): string {
     const parts = name.trim().split(/\s+/);
     const titled = parts.filter((part) => !/^(dr|prof|mr|ms|mrs|mx)\.?$/i.test(part));
@@ -14,11 +22,13 @@ function firstName(name: string): string {
 }
 
 /**
- * The door.
+ * The welcome and class join page.
  *
- * A student arrives with one thing — the key their instructor read out — so
- * the key is the first control on the page and the only thing styled as the
- * primary action. Everything else is a way in for staff.
+ * A student enters a class key to join a class. The class key field is
+ * the first control on the page and uses the primary button style. The
+ * page also contains links for instructors and administrators to sign in.
+ *
+ * @returns The welcome page content.
  */
 export default function Welcome() {
     const { auth } = usePage<SharedProps>().props;
@@ -44,7 +54,7 @@ export default function Welcome() {
                             <h2 className="text-[16px] font-semibold tracking-[-0.01em]">
                                 Welcome back, {firstName(user.name)}
                             </h2>
-                            <p className="page-sub">Your classes are one step away.</p>
+                            <p className="page-sub">Your dashboard lists your classes.</p>
                         </div>
                         <Link href={routes.dashboard} className="btn btn-primary w-full">
                             Continue to {user.role === 'student' ? 'my classes' : `${user.role} console`}
@@ -82,7 +92,7 @@ export default function Welcome() {
                                 </p>
                             ) : (
                                 <p className="hint" id="class-key-hint">
-                                    No account yet? Signing in first is fine. The key is kept for you.
+                                    If you do not have an account yet, you can create one first. The class key you entered is kept.
                                 </p>
                             )}
                             <Button

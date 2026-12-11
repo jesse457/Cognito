@@ -20,7 +20,6 @@ interface BoardStageProps {
     zoom: number;
     presence: PresenceFrame[];
     now: number;
-    /** Fullscreen view: the sheet gets the whole screen and the padding goes. */
     immersive?: boolean;
     newStrokeId: () => number;
     onStroke: (stroke: BoardStroke) => void;
@@ -28,6 +27,13 @@ interface BoardStageProps {
     onCursor: (point: [number, number] | null) => void;
 }
 
+/**
+ * A text draft that has not been committed to the board yet.
+ *
+ * @property x - Horizontal position of the text, from 0 to 1 across the sheet.
+ * @property y - Vertical position of the text, from 0 to 1 down the sheet.
+ * @property value - The text typed so far.
+ */
 interface TextDraft {
     x: number;
     y: number;
@@ -37,11 +43,32 @@ interface TextDraft {
 const CURSOR_INTERVAL_MS = 40;
 
 /**
- * The sheet everyone draws on.
+ * The shared board canvas.
  *
- * Two canvases: one paints the page (ruled paper, dot grid, or the PDF page),
- * the other holds the ink. Pointer events only ever touch the ink layer, which
- * is why erasing can use a composite operation instead of repainting the page.
+ * Two canvases are stacked. The lower canvas paints the page background or
+ * the PDF page. The upper canvas paints the strokes and receives pointer
+ * events. Because pointer events are handled only on the ink canvas, the
+ * eraser tool can erase ink without repainting the page canvas.
+ *
+ * @param props - Board state, the current tool, and callbacks.
+ * @param props.surface - The current surface, either the blank canvas or a PDF document.
+ * @param props.documentUrl - The URL of the PDF document, or null when no document is open.
+ * @param props.page - The current page number.
+ * @param props.strokes - The strokes on the board, for all surfaces and pages.
+ * @param props.canDraw - Whether the current user can draw on the board.
+ * @param props.tool - The current drawing tool.
+ * @param props.color - The current ink color.
+ * @param props.width - The current stroke width, as a fraction of the sheet width.
+ * @param props.eraserWidth - The current eraser width, as a fraction of the sheet width.
+ * @param props.zoom - The current zoom level. A value of 1 shows the sheet at fit size.
+ * @param props.presence - Presence frames from other participants, used for cursors and the spotlight.
+ * @param props.now - The current time, used to check whether presence frames are stale.
+ * @param props.immersive - When true, the board is in fullscreen view and uses reduced padding so the sheet fills the screen.
+ * @param props.newStrokeId - Returns a new unique identifier for a stroke.
+ * @param props.onStroke - Called with a completed stroke.
+ * @param props.onPageCount - Called with the total number of pages when a PDF document loads.
+ * @param props.onCursor - Called with the local cursor position, or null when the cursor leaves the board.
+ * @returns The board stage element.
  */
 export default function BoardStage({
     surface,
@@ -81,7 +108,7 @@ export default function BoardStage({
     const zoomed = zoom > 1.001;
     const spotlightRadius = Math.max(110, Math.min(240, box.width * 0.2));
 
-    // A spotlight is shared, so it follows the pointer of whoever selected it.
+    // The spotlight follows the pointer of the participant who selected the spotlight tool.
     const remoteSpotlight =
         presence.find(
             (frame) =>
@@ -93,8 +120,7 @@ export default function BoardStage({
                 now - frame.ts < PRESENCE_STALE_MS,
         ) ?? null;
 
-    // Laser strokes fade in real time, so a fresh one keeps the ink repainting
-    // until the trail expires.
+    // Laser strokes fade over time. Repaint the ink canvas while a laser stroke is still visible.
     useEffect(() => {
         const fresh = strokes.some(
             (stroke) =>
@@ -113,15 +139,14 @@ export default function BoardStage({
         return () => window.clearInterval(timer);
     }, [strokes, surface, page]);
 
-    // Changing tools, sheets or pages puts the lights back on until the
-    // pointer moves again.
+    // Hide the local spotlight when the tool, surface, or page changes.
     useEffect(() => {
         if (spotlightRef.current !== null) {
             spotlightRef.current.style.opacity = '0';
         }
     }, [tool, surface, page]);
 
-    // --- Fit the sheet inside the stage without distorting the page --------
+    // Size the sheet to fit the stage without changing its aspect ratio.
     useEffect(() => {
         const node = wrapRef.current;
 
@@ -136,9 +161,8 @@ export default function BoardStage({
                 return;
             }
 
-            // A phone has no room to spare, and fullscreen has already given it
-            // everything it has: keep the margin tiny so the sheet is as big as
-            // the display allows.
+            // Use a smaller margin on narrow screens and in fullscreen view so
+            // that the sheet fills the available space.
             const pad = immersive ? 4 : entry.contentRect.width < 640 ? 6 : 14;
             const availableWidth = Math.max(160, entry.contentRect.width - pad * 2);
             const availableHeight = Math.max(200, entry.contentRect.height - pad * 2);
@@ -159,7 +183,7 @@ export default function BoardStage({
         return () => observer.disconnect();
     }, [ratio, zoom, immersive]);
 
-    // A page or surface change gets a short, quiet transition.
+    // Clear the text draft and show a short transition when the page or surface changes.
     useEffect(() => {
         setTextDraft(null);
         setFlipping(true);
@@ -168,7 +192,7 @@ export default function BoardStage({
         return () => window.clearTimeout(timer);
     }, [page, surface]);
 
-    // --- Paint the page underneath the ink -------------------------------
+    // Paint the page canvas below the ink canvas.
     useEffect(() => {
         const canvas = paperRef.current;
 
@@ -196,7 +220,7 @@ export default function BoardStage({
         drawPaper(context, canvas.width, canvas.height, pixelRatio);
     }, [box.width, box.height, isPdf, page, pdf.loading, pdf.paint, surface]);
 
-    // --- Repaint the ink on top ------------------------------------------
+    // Repaint the ink canvas on top of the page canvas.
     useEffect(() => {
         const canvas = inkRef.current;
 
@@ -214,7 +238,7 @@ export default function BoardStage({
         const pixelWidth = Math.round(box.width * pixelRatio);
         const pixelHeight = Math.round(box.height * pixelRatio);
 
-        // Resizing clears the bitmap, so only touch it when the size really changed.
+        // Setting the canvas width or height clears the bitmap. Set them only when the size changed.
         if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
             canvas.width = pixelWidth;
             canvas.height = pixelHeight;
@@ -232,8 +256,6 @@ export default function BoardStage({
             drawStroke(context, draftRef.current, canvas.width, canvas.height);
         }
     }, [box.width, box.height, page, surface, strokes, version]);
-
-    // --- Pointer handling -------------------------------------------------
 
     function pointFromClient(clientX: number, clientY: number): [number, number] | null {
         const canvas = inkRef.current;
@@ -337,12 +359,12 @@ export default function BoardStage({
         updateLocalCursor(point);
         sendCursor(point);
 
-        // The spotlight just follows the pointer; it does not make ink.
+        // The spotlight tool does not create a stroke.
         if (tool === 'spotlight') {
             return;
         }
 
-        // The text tool plants an anchor; it does not drag ink.
+        // The text tool creates a text draft at the pointer position. It does not create a stroke.
         if (tool === 'text') {
             if (textDraft !== null) {
                 commitText();
@@ -419,8 +441,7 @@ export default function BoardStage({
                 draft.points.push(next);
                 changed = true;
             } else {
-                // Shapes only need the start and the live endpoint, not every
-                // sample in between.
+                // For shape tools, store only the start point and the current endpoint.
                 draft.points[1] = next;
                 changed = true;
             }
@@ -445,7 +466,7 @@ export default function BoardStage({
             event.currentTarget.releasePointerCapture(event.pointerId);
         }
 
-        // A shape needs two distinct endpoints; a dot is the better answer.
+        // If a shape has two nearly identical endpoints, remove the second point so the shape is drawn as a dot.
         if (
             ['rect', 'ellipse', 'line', 'arrow'].includes(draft.tool) &&
             draft.points.length === 2 &&
@@ -468,7 +489,7 @@ export default function BoardStage({
         setVersion((current) => current + 1);
     }
 
-    // Same formula the canvas uses, so the draft box matches the committed text.
+    // Use the same text size formula as the canvas drawing code. This keeps the draft box the same size as the committed text.
     const textPx = Math.max(12, Math.min(160, width * box.width * 6));
     const showBrushCursor = canDraw && ['pen', 'marker', 'eraser'].includes(tool);
 
@@ -476,8 +497,7 @@ export default function BoardStage({
         <div
             ref={wrapRef}
             className={cn(
-                // Pinned to the stage box so the sheet sizes from real pixels,
-                // not from a flex chain that may collapse mid-layout.
+                // The stage box has an explicit pixel size, so the sheet is sized from measured pixels.
                 'absolute inset-0 flex items-center overflow-hidden',
                 zoomed ? 'justify-start overflow-x-auto overscroll-x-contain' : 'justify-center',
             )}
@@ -568,7 +588,7 @@ export default function BoardStage({
 
                             event.stopPropagation();
                         }}
-                        placeholder="Type, then press Enter"
+                        placeholder="Type the text, then press Enter to add it to the board."
                         rows={2}
                         className="absolute z-10 min-w-[16ch] resize rounded-lg border-2 border-brand bg-white/95 px-2 py-1 leading-snug text-ink shadow-[0_8px_26px_rgba(0,0,0,0.25)] focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-1"
                         style={{
@@ -582,7 +602,7 @@ export default function BoardStage({
 
                 {pdf.loading ? (
                     <div className="absolute inset-0 flex items-center justify-center bg-white/80">
-                        <p className="text-sm font-medium text-ink-muted">Rendering the PDF page…</p>
+                        <p className="text-sm font-medium text-ink-muted">The PDF page is being rendered.</p>
                     </div>
                 ) : null}
 
@@ -606,7 +626,13 @@ export default function BoardStage({
     );
 }
 
-/** Darken the sheet everywhere except a soft circle around the pointer. */
+/**
+ * Returns a gradient that darkens the board except for a circle around a point.
+ *
+ * @param point - The center of the clear circle, as fractions of the sheet width and height.
+ * @param radius - The radius of the clear circle, in pixels.
+ * @returns A CSS radial gradient string.
+ */
 function spotlightGradient(point: [number, number], radius: number): string {
     const x = point[0] * 100;
     const y = point[1] * 100;

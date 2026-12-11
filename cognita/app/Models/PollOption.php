@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/** Stores one answer option for a poll. */
 class PollOption extends Model
 {
     /** @var list<string> */
@@ -18,6 +19,8 @@ class PollOption extends Model
     ];
 
     /**
+     * Returns the attribute casts for this model.
+     *
      * @return array<string, string>
      */
     protected function casts(): array
@@ -27,13 +30,13 @@ class PollOption extends Model
         ];
     }
 
-    /** @return BelongsTo<Poll, $this> */
+    /** Returns the poll relation for this poll option. @return BelongsTo<Poll, $this> */
     public function poll(): BelongsTo
     {
         return $this->belongsTo(Poll::class);
     }
 
-    /** @return HasMany<PollResponse, $this> */
+    /** Returns the responses relation for this poll option. @return HasMany<PollResponse, $this> */
     public function responses(): HasMany
     {
         return $this->hasMany(PollResponse::class);

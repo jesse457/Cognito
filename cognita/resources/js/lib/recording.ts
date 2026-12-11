@@ -1,17 +1,25 @@
 /**
- * Local, on-device recording of a live class.
+ * Local recording of a live class on this device.
  *
- * The browser mixes the room's audio — this microphone, subscribed remote
- * voices and any screen-share audio — into one stream, paints whatever screen
- * is on the stage into a 720p canvas, and lets MediaRecorder encode the result.
- * When the recording stops the file is offered as a download. Nothing is
- * uploaded, no server egress is involved, and the backend never learns a
- * recording exists.
+ * The browser mixes the room audio tracks into one stream. It draws the
+ * shared screen, or a title slate when no screen is shared, into a 720p
+ * canvas. MediaRecorder encodes the result. The finished file is downloaded
+ * by the browser. The recording is not uploaded to a server.
  *
- * MediaRecorder and canvas.captureStream are not equally supported, so the
- * class degrades to audio-only where video cannot be encoded.
+ * When a supported video encoding or a canvas stream is unavailable, the
+ * recording contains audio only.
  */
 
+/**
+ * The result of a finished recording.
+ *
+ * @property blob - The recorded file data.
+ * @property mimeType - The media type of the recording.
+ * @property extension - The file extension for the recording, without a period.
+ * @property durationMs - The recording duration, in milliseconds.
+ * @property startedAt - The time at which recording started.
+ * @property fileName - The suggested file name for the recording.
+ */
 export interface RecordingResult {
     blob: Blob;
     mimeType: string;
@@ -21,12 +29,17 @@ export interface RecordingResult {
     fileName: string;
 }
 
+/**
+ * Media sources used by a local recording.
+ *
+ * @property title - The class title written in the recording and the file name.
+ * @property audio - Returns every live audio track in the room, including this device.
+ * @property share - Returns the screen share track currently shown, or null
+ *   when no screen is shared.
+ */
 export interface RecordingSource {
-    /** The class being recorded: written on the slate and in the file name. */
     title: string;
-    /** Every live audio track the room is carrying, this device included. */
     audio: () => MediaStreamTrack[];
-    /** Whichever screen is on the stage right now, if any. */
     share: () => MediaStreamTrack | null;
 }
 
@@ -64,7 +77,11 @@ function audioContextConstructor(): AudioContextConstructor | null {
     return scoped.AudioContext ?? scoped.webkitAudioContext ?? null;
 }
 
-/** Whether this browser can record at all. */
+/**
+ * Returns whether this browser can make a local recording.
+ *
+ * @returns True when MediaRecorder and an AudioContext constructor are available.
+ */
 export function recordingSupported(): boolean {
     return (
         typeof window !== 'undefined' &&
@@ -73,7 +90,13 @@ export function recordingSupported(): boolean {
     );
 }
 
-/** `01:23`, or `1:01:23` once a recording runs past the hour. */
+/**
+ * Formats a duration as a clock label.
+ *
+ * @param totalSeconds - The duration, in seconds.
+ * @returns A label in minutes and seconds, or in hours, minutes, and seconds
+ *   at one hour or longer. Negative values are treated as zero.
+ */
 export function formatClock(totalSeconds: number): string {
     const seconds = Math.max(0, Math.floor(totalSeconds));
     const hours = Math.floor(seconds / 3600);
@@ -84,7 +107,14 @@ export function formatClock(totalSeconds: number): string {
     return hours > 0 ? `${hours}:${pad(minutes)}:${pad(rest)}` : `${pad(minutes)}:${pad(rest)}`;
 }
 
-/** A file name a person can find later: class, then the moment it started. */
+/**
+ * Builds a file name for a recording.
+ *
+ * @param title - The class title. A slug is derived from this value.
+ * @param startedAt - The time at which recording started.
+ * @param extension - The file extension, without a period.
+ * @returns A file name that includes the title slug and the start time.
+ */
 export function recordingFileName(title: string, startedAt: Date, extension: string): string {
     const slug =
         title
@@ -128,7 +158,11 @@ function pickSupported(types: string[]): string | null {
     return types.find((type) => MediaRecorder.isTypeSupported(type)) ?? null;
 }
 
-/** Hand the finished file to the browser's download flow. */
+/**
+ * Starts a browser download of a finished recording.
+ *
+ * @param result - The finished recording to download.
+ */
 export function downloadRecording(result: RecordingResult): void {
     const url = URL.createObjectURL(result.blob);
     const anchor = document.createElement('a');
@@ -140,7 +174,8 @@ export function downloadRecording(result: RecordingResult): void {
     anchor.click();
     anchor.remove();
 
-    // Safari reads the blob lazily; give it a minute before reclaiming the URL.
+    // Keep the object URL for 60 seconds because some browsers read the
+    // downloaded blob after the click.
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
@@ -193,6 +228,9 @@ function wrapText(
     return lines;
 }
 
+/**
+ * Records room audio and the shared screen on this device.
+ */
 export class LocalRecording {
     private readonly source: RecordingSource;
     private recorder: MediaRecorder | null = null;
@@ -211,10 +249,23 @@ export class LocalRecording {
     private slateSecond = -1;
     private stopping: Promise<RecordingResult | null> | null = null;
 
+    /**
+     * Creates a LocalRecording for the given media sources.
+     *
+     * @param source - The recording title and media track providers.
+     */
     constructor(source: RecordingSource) {
         this.source = source;
     }
 
+    /**
+     * Starts recording.
+     *
+     * Does nothing when recording has already started. Falls back to audio
+     * only when video cannot be encoded.
+     *
+     * @throws {Error} When this browser cannot record audio.
+     */
     async start(): Promise<void> {
         if (this.recorder !== null) {
             return;
@@ -274,9 +325,8 @@ export class LocalRecording {
                     throw error;
                 }
 
-                // Some browsers advertise a video container but refuse to
-                // encode a canvas stream. Recording audio is better than
-                // refusing to record the lesson.
+                // Some browsers report a supported video type but cannot
+                // encode a canvas stream. Continue with audio only.
                 const videoTracks = this.canvasStream?.getVideoTracks() ?? [];
 
                 this.discardVideo();
@@ -307,7 +357,7 @@ export class LocalRecording {
                     try {
                         recorder.stop();
                     } catch {
-                        /* the stop path below still resolves the promise */
+                        /* The stop path still resolves the recording result. */
                     }
                 }
             };
@@ -320,6 +370,12 @@ export class LocalRecording {
         }
     }
 
+    /**
+     * Stops recording and returns the finished recording.
+     *
+     * @returns The finished recording, or null when recording was not started
+     *   or no data was recorded.
+     */
     async stop(): Promise<RecordingResult | null> {
         if (this.stopping !== null) {
             return this.stopping;
@@ -387,9 +443,10 @@ export class LocalRecording {
     }
 
     /**
-     * Keep the mix in step with the room. Tracks appear when someone unmutes,
-     * joins or starts sharing, and disappear when they leave, so the set is
-     * re-read every second rather than frozen at the moment Record was pressed.
+     * Updates the audio mix to match the live room tracks.
+     *
+     * Tracks can appear or end after recording starts. This method connects
+     * new live tracks and disconnects tracks that are no longer live.
      */
     private syncAudio(): void {
         const context = this.audioContext;
@@ -424,12 +481,16 @@ export class LocalRecording {
                 node.connect(destination);
                 this.sources.set(id, node);
             } catch {
-                /* the track ended between the readyState check and the connect */
+                /* The track ended after the readyState check. */
             }
         }
     }
 
-    /** A canvas stream carrying the stage, or null when video cannot be encoded. */
+    /**
+     * Sets up the canvas video stream.
+     *
+     * @returns The selected video media type, or null when video cannot be encoded.
+     */
     private setupVideo(): string | null {
         if (typeof document === 'undefined' || !('captureStream' in HTMLCanvasElement.prototype)) {
             return null;
@@ -520,8 +581,7 @@ export class LocalRecording {
         context.fillStyle = STAGE;
         context.fillRect(0, 0, canvas.width, canvas.height);
 
-        // The board's dot grid, at rest: this video is mostly here to carry the
-        // audio, but a wall of black is not something to open later.
+        // Draw a dot grid behind the slate text.
         context.fillStyle = 'rgba(255,255,255,0.045)';
 
         for (let y = 28; y < canvas.height; y += 32) {
@@ -547,7 +607,7 @@ export class LocalRecording {
         context.textAlign = 'right';
         context.fillStyle = 'rgba(255,255,255,0.32)';
         context.font = '500 13px "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif';
-        context.fillText('SAVED ON THIS DEVICE', canvas.width - 44, 44);
+        context.fillText('This recording stays on this device.', canvas.width - 44, 44);
 
         context.textAlign = 'center';
         context.fillStyle = '#f4f6fb';
@@ -564,7 +624,7 @@ export class LocalRecording {
         context.fillStyle = 'rgba(255,255,255,0.46)';
         context.font = '400 18px "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif';
         context.fillText(
-            'Audio recording · the file downloads when you stop',
+            'This is an audio recording. The file will download when you stop recording.',
             canvas.width / 2,
             canvas.height / 2 + 56,
         );
@@ -592,7 +652,9 @@ export class LocalRecording {
         }
     }
 
-    /** Tear down the canvas half only, leaving the audio mix running. */
+    /**
+     * Stops the canvas video and leaves the audio mix running.
+     */
     private discardVideo(): void {
         if (this.frameTimer !== null) {
             window.cancelAnimationFrame(this.frameTimer);

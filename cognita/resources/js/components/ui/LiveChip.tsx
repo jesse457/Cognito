@@ -1,7 +1,9 @@
 /**
- * The pill that says a room is open right now.
+ * A chip that shows that a room is open.
  *
- * Five pages showed it; they all wanted the same green dot.
+ * @param props - The chip label.
+ * @param props.label - The text shown in the chip. Defaults to "Live".
+ * @returns The live chip element.
  */
 export default function LiveChip({ label = 'Live' }: { label?: string }) {
     return (

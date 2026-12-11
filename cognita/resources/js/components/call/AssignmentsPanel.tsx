@@ -24,7 +24,20 @@ const EMPTY_FORM = {
     file: null as File | null,
 };
 
-/** Set work without leaving the call; students see it immediately. */
+/**
+ * A panel for setting assignments during a call.
+ *
+ * The instructor can create an assignment from this panel without leaving
+ * the call. Students see the new assignment in their dashboard.
+ *
+ * @param props - Panel state, assignments, and callbacks.
+ * @param props.open - Whether the panel is open.
+ * @param props.classroomId - The identifier of the class that the assignment is set for.
+ * @param props.assignments - The assignments already set for the class.
+ * @param props.onClose - Called when the panel closes.
+ * @param props.onCreated - Called with the new assignment after it is created.
+ * @returns The assignments panel, or null when closed.
+ */
 export default function AssignmentsPanel({
     open,
     classroomId,
@@ -90,7 +103,7 @@ export default function AssignmentsPanel({
                     <ClipboardText size={14} aria-hidden="true" />
                     Assignments
                     <span className="font-normal text-stage-ink/45">
-                        {assignments.length === 0 ? 'none yet' : pluralize(assignments.length, 'assignment')}
+                        {assignments.length === 0 ? 'No assignments yet.' : pluralize(assignments.length, 'assignment')}
                     </span>
                 </p>
                 <button
@@ -106,7 +119,7 @@ export default function AssignmentsPanel({
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
                 {assignments.length === 0 ? (
                     <p className="px-1 py-4 text-center text-[12px] leading-relaxed text-stage-ink/40">
-                        No work set yet. Create the first assignment below; students see it in their dashboard.
+                        No work has been set yet. Create the first assignment below. Students will see it in their dashboard.
                     </p>
                 ) : (
                     <ul className="flex flex-col gap-2">
@@ -139,13 +152,13 @@ export default function AssignmentsPanel({
                                     </span>
                                 </div>
                                 <div className="mt-2 flex flex-wrap gap-1.5">
-                                    {assignment.file_url ? (
-                                        <a href={assignment.file_url} className="call-control h-7 px-2 text-[10.5px]">
+                                    {assignment.has_file ? (
+                                        <a href={routes.instructor.assignmentBrief(assignment.id)} className="call-control h-7 px-2 text-[10.5px]">
                                             <DownloadSimple size={12} aria-hidden="true" />
                                             Brief
                                         </a>
                                     ) : null}
-                                    <a href={assignment.url} className="call-control h-7 px-2 text-[10.5px]">
+                                    <a href={routes.instructor.assignment(assignment.id)} className="call-control h-7 px-2 text-[10.5px]">
                                         Review
                                     </a>
                                 </div>
@@ -245,7 +258,7 @@ export default function AssignmentsPanel({
                                 className="call-control call-control-on h-8 flex-1 justify-center px-3 text-[11px]"
                             >
                                 <CheckCircle size={13} aria-hidden="true" />
-                                {busy ? 'Creating' : 'Create assignment'}
+                                {busy ? 'Creating…' : 'Create assignment'}
                             </button>
                             <button
                                 type="button"

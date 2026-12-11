@@ -6,18 +6,15 @@ namespace App\Models;
 
 use App\Enums\BoardSurface;
 use App\Services\DrawPermissions;
+use App\Services\LiveBoardStore;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * What the projector shows: the blank canvas or an uploaded PDF, and which page.
+ * Stores the board settings for one classroom, including the active surface, document and page.
  *
- * The board itself is durable — the deck an instructor put up is still there
- * next week. The drawings are not: they never reach this table, or any table.
- * Ink lives in the browser that drew it and in the realtime channel of the room
- * that is open right now, so the state below always reports an empty canvas and
- * lets the room fill it in.
+ * The selected document is stored with this model. Board drawings are stored in the cache by LiveBoardStore and are not stored in the database.
  */
 class ClassBoard extends Model
 {
@@ -33,6 +30,8 @@ class ClassBoard extends Model
     ];
 
     /**
+     * Returns the attribute casts for this model.
+     *
      * @return array<string, string>
      */
     protected function casts(): array
@@ -43,23 +42,25 @@ class ClassBoard extends Model
         ];
     }
 
-    /** @return BelongsTo<Classroom, $this> */
+    /** Returns the classroom that owns this board. @return BelongsTo<Classroom, $this> */
     public function classroom(): BelongsTo
     {
         return $this->belongsTo(Classroom::class);
     }
 
-    /** @return BelongsTo<ClassDocument, $this> */
+    /** Returns the document currently selected for this board, if any. @return BelongsTo<ClassDocument, $this> */
     public function document(): BelongsTo
     {
         return $this->belongsTo(ClassDocument::class);
     }
 
+    /** Returns whether this board has a selected document. */
     public function hasDocument(): bool
     {
         return $this->document_id !== null;
     }
 
+    /** Returns the number of pages available on the current surface. */
     public function pageCount(): int
     {
         return match ($this->surface) {
@@ -68,7 +69,7 @@ class ClassBoard extends Model
         };
     }
 
-    /** Put a stored class document on the board without uploading it again. */
+    /** Shows a stored classroom document on the board without uploading it again. This method saves the board settings to the database. */
     public function presentDocument(ClassDocument $document, bool $resetPage = true): void
     {
         $this->forceFill([
@@ -78,11 +79,11 @@ class ClassBoard extends Model
             ...($resetPage ? ['page' => 1] : []),
         ])->save();
 
-        // The board now points at another document; the loaded one is stale.
+        // The board now points to another document. The previously loaded document relation is cleared.
         $this->unsetRelation('document');
     }
 
-    /** Pages a fresh surface starts with: a single canvas, or a PDF's own count. */
+    /** Returns the number of pages that a new surface starts with. A canvas surface starts with one page. */
     public static function defaultPagesFor(BoardSurface $surface): int
     {
         return match ($surface) {
@@ -91,12 +92,7 @@ class ClassBoard extends Model
     }
 
     /**
-     * The payload the call page boots from.
-     *
-     * The room is passed in rather than looked up so the caller decides which
-     * session the caller is allowed to see. The room contributes its token and
-     * nothing else: `strokes` is present so the client has one shape to deal
-     * with, and is always empty because ink is never stored.
+     * Returns the board state used to initialize the call page. The caller passes the session that the reader is allowed to see. The session token is included in the result. The strokes stored for the session in the cache are also included.
      *
      * @return array{
      *     surface: string,
@@ -108,7 +104,7 @@ class ClassBoard extends Model
      *     pdfPage: int,
      *     allowedDrawerIds: list<int>,
      *     session: string|null,
-     *     strokes: list<mixed>
+     *     strokes: list<array<string, mixed>>
      * }
      */
     public function state(?CallSession $session = null): array
@@ -135,20 +131,19 @@ class ClassBoard extends Model
                 ->all(),
             'page' => max(1, min($this->page, $this->pageCount())),
             'pages' => $this->pageCount(),
-            // Remembered even while the canvas is up, so switching back to the
-            // PDF resumes where the class left off.
+            // The PDF page is kept while the canvas surface is shown. Switching back to the PDF therefore returns to the same page.
             'pdfPage' => max(1, min((int) $this->page, $pdfPages)),
             'allowedDrawerIds' => $this->allowedDrawerIds(),
             'session' => $session?->token,
-            'strokes' => [],
+            'strokes' => app(LiveBoardStore::class)->strokesFor(
+                (int) $this->classroom_id,
+                $session?->token,
+            ),
         ];
     }
 
     /**
-     * The students who may draw right now.
-     *
-     * The list lives in the cache for the length of the class session, so a
-     * board left over from last week grants nothing.
+     * Returns the ids of the students who may draw on the board at this time. The list is stored in the cache for the duration of the class session.
      *
      * @return list<int>
      */

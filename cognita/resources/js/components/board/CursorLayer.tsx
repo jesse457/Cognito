@@ -5,15 +5,34 @@ import type { BoardSurface } from '@/types';
 
 const DOT_COLORS = ['#0b57d0', '#1a7f3c', '#b3261e', '#9a6a00', '#7c3aed'];
 
+/**
+ * Props for the cursor layer.
+ *
+ * @property frames - Presence frames from all participants.
+ * @property now - The current time, used to check whether frames are stale.
+ * @property surface - The current surface. Cursors are shown only on the surface they are on.
+ * @property page - The current page. Cursors are shown only on the page they are on.
+ */
 interface CursorLayerProps {
     frames: PresenceFrame[];
     now: number;
-    /** Current sheet; cursors are only shown on the surface they are on. */
     surface: BoardSurface;
-    /** Current page; cursors are only shown on the page they are drawing on. */
     page: number;
 }
 
+/**
+ * Shows the cursors of participants who are on the current surface and page.
+ *
+ * Stale frames and frames from other surfaces or pages are not shown. Laser
+ * pointers are shown as dots without names.
+ *
+ * @param props - Presence frames and the current surface and page.
+ * @param props.frames - Presence frames from all participants.
+ * @param props.now - The current time, used to check whether frames are stale.
+ * @param props.surface - The current surface.
+ * @param props.page - The current page number.
+ * @returns The cursor layer element, or null when there are no visible cursors.
+ */
 export default function CursorLayer({ frames, now, surface, page }: CursorLayerProps) {
     const live = useMemo(
         () =>
@@ -35,7 +54,7 @@ export default function CursorLayer({ frames, now, surface, page }: CursorLayerP
             {live.map((frame, index) => {
                 const [x, y] = frame.cursor ?? [0, 0];
 
-                // A laser talks for itself: a glowing dot is clearer than a name.
+                // Laser pointers are shown as dots without names.
                 if (frame.tool === 'laser') {
                     return (
                         <span

@@ -20,13 +20,24 @@ use Inertia\Response;
 use Throwable;
 
 /**
- * An instructor's earnings and withdrawals.
- *
- * Students pay Cognita. The platform keeps its fee and holds the instructor's
- * share until they withdraw it to their connected Stripe account.
+ * Shows an instructor earnings and payout history and handles withdrawals
+ * to a connected Stripe account. Student payments are held by the
+ * platform. The instructor share is available for withdrawal.
  */
 class PayoutController extends Controller
 {
+    /**
+     * Shows the instructor earnings, available balance, payout history, and
+     * Stripe account status.
+     *
+     * When the request has `stripe` set to `returned`, the Stripe account
+     * details are synced before the page is shown. No other database records
+     * are written.
+     *
+     * @param  Request  $request  Current request, with an optional `stripe` return flag.
+     * @param  StripePayments  $stripe  Stripe service used to sync the connected account.
+     * @return Response Inertia response rendering `Instructor/Payouts` with payload keys `stripe`, `totals`, `transactions`, and `payouts`.
+     */
     public function index(Request $request, StripePayments $stripe): Response
     {
         $this->authorize('viewInstructorDashboard', User::class);
@@ -80,6 +91,19 @@ class PayoutController extends Controller
         ]);
     }
 
+    /**
+     * Withdraws the submitted amount to the instructor connected Stripe
+     * account and redirects to the payouts page with a success flash message.
+     *
+     * Creates a Stripe transfer, writes the withdrawal in the wallet records,
+     * and creates a payout record. Returns a validation error on `amount` when
+     * the amount exceeds the available balance. Returns an error flash message
+     * when the transfer fails.
+     *
+     * @param  Request  $request  Validated withdrawal amount.
+     * @param  StripePayments  $stripe  Stripe service used to send the transfer.
+     * @return RedirectResponse Redirects to the payouts route with a `success` flash message, or back with an `error` flash message.
+     */
     public function withdraw(Request $request, StripePayments $stripe): RedirectResponse
     {
         $this->authorize('viewInstructorDashboard', User::class);
@@ -102,7 +126,7 @@ class PayoutController extends Controller
         $available = (int) $instructor->balanceInt;
 
         if ($amountCents > $available) {
-            return back()->withErrors(['amount' => 'That is more than your available balance.'])->withInput();
+            return back()->withErrors(['amount' => 'The amount is more than your available balance.'])->withInput();
         }
 
         try {
@@ -123,7 +147,7 @@ class PayoutController extends Controller
         } catch (Throwable $exception) {
             report($exception);
 
-            return back()->with('error', $exception->getMessage());
+            return back()->with('error', 'Something went wrong while setting up the payout. Please try again. If the problem continues, please contact support.');
         }
 
         Payout::query()->create([
@@ -135,9 +159,21 @@ class PayoutController extends Controller
             'paid_at' => now(),
         ]);
 
-        return to_route('instructor.payouts')->with('success', 'Your withdrawal is on its way to your Stripe account.');
+        return to_route('instructor.payouts')->with('success', 'Your withdrawal has been sent to your Stripe account.');
     }
 
+    /**
+     * Redirects the instructor to Stripe to connect or update their payout
+     * account.
+     *
+     * Creates or resumes the Stripe onboarding session through the Stripe
+     * service. Returns an error flash message when the onboarding URL cannot
+     * be created.
+     *
+     * @param  Request  $request  Current request.
+     * @param  StripePayments  $stripe  Stripe service that creates the onboarding URL.
+     * @return RedirectResponse Redirects away to Stripe, or back with an `error` flash message.
+     */
     public function onboarding(Request $request, StripePayments $stripe): RedirectResponse
     {
         $this->authorize('viewInstructorDashboard', User::class);
@@ -150,7 +186,7 @@ class PayoutController extends Controller
         } catch (Throwable $exception) {
             report($exception);
 
-            return back()->with('error', $exception->getMessage());
+            return back()->with('error', 'Something went wrong while setting up the payout. Please try again. If the problem continues, please contact support.');
         }
     }
 }

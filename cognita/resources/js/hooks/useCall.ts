@@ -20,18 +20,31 @@ import {
 import type { BoardState } from '@/types';
 import { useAttendance } from './useAttendance';
 
-/** The room is kept warm by this heartbeat until the instructor ends the class. */
+/** Interval in milliseconds for room heartbeat requests. */
 const HEARTBEAT_MS = 20_000;
 const MEDIA_POLL_MS = 4_000;
 
+/**
+ * Options for useCall.
+ *
+ * @property realtime - The realtime configuration from the server.
+ * @property role - The role of the local participant.
+ * @property tabSession - A per-tab value appended to the participant identity.
+ * @property secureContext - Whether the page is in a secure context.
+ * @property fallbackName - Display name to use when the server provides none.
+ * @property initialSession - The live session identifier provided when the
+ *   page was rendered, or null when no session was live.
+ * @property onBoardFrame - Called when a board message is received.
+ * @property onPresenceFrame - Called when a presence frame is received.
+ * @property onComment - Called when a call comment is received.
+ * @property onBoardState - Called when a board state is received from the server.
+ */
 export interface UseCallOptions {
     realtime: RealtimeConfig;
     role: CallRole;
-    /** Per-tab suffix, so two tabs are two participants. */
     tabSession: string;
     secureContext: boolean;
     fallbackName: string;
-    /** The room the page was rendered with, when one was already live. */
     initialSession: string | null;
     onBoardFrame: (message: BoardMessage, sender: FrameSender) => void;
     onPresenceFrame: (frame: PresenceFrame) => void;
@@ -39,12 +52,62 @@ export interface UseCallOptions {
     onBoardState: (board: BoardState) => void;
 }
 
+/**
+ * Functions for sending call messages.
+ *
+ * @property board - Sends a board message.
+ * @property presence - Sends a presence frame.
+ * @property comment - Sends a call comment.
+ */
 export interface CallSenders {
     board: (message: BoardMessage, kind?: 'reliable' | 'lossy') => void;
     presence: (frame: PresenceFrame) => void;
     comment: (message: CallMessage) => void;
 }
 
+/**
+ * Call state and actions returned by useCall.
+ *
+ * @property status - The current connection status.
+ * @property inCall - Whether the local participant is in the call.
+ * @property joining - Whether a join is in progress.
+ * @property reconnecting - Whether the transport is reconnecting.
+ * @property phase - The current join phase, or null when not joining.
+ * @property error - The latest error message, or null.
+ * @property notice - The latest notice message, or null.
+ * @property participants - Participants currently in the call.
+ * @property micEnabled - Whether the local microphone is enabled.
+ * @property screenShareEnabled - Whether the local user is sharing a screen.
+ * @property audioBlocked - Whether audio playback is blocked by the browser.
+ * @property recording - Whether a local recording is running.
+ * @property recordingSeconds - Seconds elapsed in the current recording.
+ * @property lastRecording - The last finished recording after it is downloaded,
+ *   or null when no recording has finished.
+ * @property canRecord - Whether the local user, transport, and browser can record.
+ * @property startRecording - Starts a local recording with the given title.
+ * @property stopRecording - Stops the local recording and downloads the file.
+ * @property mediaPath - A diagnostic label for the current media path, or null.
+ * @property identity - The local participant identity, or null before joining.
+ * @property name - The local participant display name.
+ * @property session - The current live session identifier, or null.
+ * @property doctor - The latest call server check report, or null.
+ * @property doctorBusy - Whether a call server check is in progress.
+ * @property driver - The name of the transport currently in use.
+ * @property previewOnly - Whether the transport in use differs from the
+ *   configured driver.
+ * @property send - Functions for sending board, presence, and comment messages.
+ * @property join - Joins the call.
+ * @property leave - Leaves the call.
+ * @property toggleMicrophone - Enables or disables the local microphone.
+ * @property toggleScreenShare - Starts or stops local screen sharing.
+ * @property reportScreenShareSize - Reports the display size of a remote
+ *   screen share to the transport.
+ * @property enableAudio - Enables audio playback after a user gesture.
+ * @property runDoctor - Requests a call server check report.
+ * @property startFreshRoom - Starts a new room without ending the call.
+ * @property endClass - Ends the class session for all participants. For the
+ *   instructor only.
+ */
 export interface CallApi {
     status: ConnectionStatus;
     inCall: boolean;
@@ -57,23 +120,18 @@ export interface CallApi {
     micEnabled: boolean;
     screenShareEnabled: boolean;
     audioBlocked: boolean;
-    /** A local, on-device recording is running. */
     recording: boolean;
     recordingSeconds: number;
-    /** The file from the last finished recording, once it has been saved. */
     lastRecording: RecordingResult | null;
-    /** Whether this user and this browser may record. */
     canRecord: boolean;
     startRecording: (title: string) => Promise<void>;
     stopRecording: () => Promise<void>;
     mediaPath: string | null;
     identity: string | null;
     name: string;
-    /** The live room, or null when nobody has opened one. */
     session: string | null;
     doctor: DoctorReport | null;
     doctorBusy: boolean;
-    /** Which adapter actually runs, and whether it is a fallback. */
     driver: string;
     previewOnly: boolean;
     send: CallSenders;
@@ -81,22 +139,23 @@ export interface CallApi {
     leave: () => Promise<void>;
     toggleMicrophone: () => Promise<void>;
     toggleScreenShare: () => Promise<void>;
-    /** Report the drawn size of a remote share so only that much is downloaded. */
     reportScreenShareSize: (width: number, height: number) => void;
     enableAudio: () => Promise<void>;
     runDoctor: () => Promise<void>;
     startFreshRoom: () => Promise<void>;
-    /** Instructor only: close the class session for everyone. */
     endClass: () => Promise<void>;
 }
 
 /**
- * The call, from the page's point of view.
+ * Manages the call connection and call state for the page.
  *
- * It owns exactly three things: the connection (delegated to whichever transport
- * the server named), the room heartbeat that keeps drawings alive, and the
- * handful of UI states the page needs to show. Everything about boards lives in
- * useBoard and everything about cursors in usePresence.
+ * The hook delegates the connection to the transport named by the server. It
+ * sends room heartbeat requests while connected and exposes the state needed
+ * by the page. Board state is managed by useBoard and presence frames are
+ * managed by usePresence.
+ *
+ * @param options - The call options.
+ * @returns The call state and actions.
  */
 export function useCall(options: UseCallOptions): CallApi {
     const callbacks = useRef(options);
@@ -123,8 +182,8 @@ export function useCall(options: UseCallOptions): CallApi {
     const [recordingSeconds, setRecordingSeconds] = useState(0);
     const [lastRecording, setLastRecording] = useState<RecordingResult | null>(null);
 
-    // A recording is downloaded once, whichever path stops it: the Stop button,
-    // End class, a disconnected room, or the page being left.
+    // Each finished recording is downloaded once, regardless of which action
+    // stopped it.
     const savedRecording = useRef<RecordingResult | null>(null);
     const saveRecording = useCallback((result: RecordingResult | null): void => {
         if (result === null || savedRecording.current === result) {
@@ -137,10 +196,10 @@ export function useCall(options: UseCallOptions): CallApi {
     }, []);
 
     const heartbeat = useRef<number | null>(null);
-    // A double click must not race two joins with the same identity.
+    // Prevents concurrent join attempts with the same identity.
     const joining = useRef(false);
-    // The room heartbeat needs the last token to tell an ended class from one
-    // that was never opened, without rebuilding the interval on every render.
+    // Last known session identifier. The heartbeat uses it to detect a
+    // session that ended after this page joined.
     const sessionRef = useRef<string | null>(options.initialSession);
     const inCall = status === 'connected' || status === 'reconnecting';
 
@@ -153,14 +212,20 @@ export function useCall(options: UseCallOptions): CallApi {
 
     const runDoctor = useCallback(async (): Promise<void> => {
         setDoctorBusy(true);
-        setDoctor(await requestDoctor(options.realtime.doctorUrl));
+        setDoctor(await requestDoctor(options.realtime.classroomId));
         setDoctorBusy(false);
-    }, [options.realtime.doctorUrl]);
+    }, [options.realtime.classroomId]);
 
-    /** Join or keep the room warm, and pick up ink drawn while we were away. */
+    /**
+     * Sends a room heartbeat and applies the returned room state.
+     *
+     * Ends the local call when the server reports that a previously live
+     * session has ended, or when the server returns a conflict because the
+     * account joined from another browser.
+     */
     const touchRoomNow = useCallback(async (): Promise<void> => {
         try {
-            const room = await touchRoom(options.realtime.touchUrl);
+            const room = await touchRoom(options.realtime.classroomId);
             const previous = sessionRef.current;
 
             sessionRef.current = room.session;
@@ -174,9 +239,8 @@ export function useCall(options: UseCallOptions): CallApi {
                 callbacks.current.onBoardState(room.board);
             }
 
-            // The only way a live session disappears is the instructor ending
-            // the class. Drop this browser out instead of leaving it in a room
-            // whose board and attendance have already closed.
+            // The session ended. Leave the call because board and attendance
+            // state for the session are no longer available.
             if (previous !== null && room.session === null) {
                 stopHeartbeat();
                 attendance.stop();
@@ -207,16 +271,16 @@ export function useCall(options: UseCallOptions): CallApi {
                 await transport.leave();
             }
 
-            /* any other missed heartbeat is retried; the meeting is not time-limited */
+            /* Ignore other heartbeat failures. The next heartbeat tries again. */
         }
-    }, [attendance, options.realtime.touchUrl, stopHeartbeat, transport]);
+    }, [attendance, options.realtime.classroomId, stopHeartbeat, transport]);
 
     const startHeartbeat = useCallback(() => {
         stopHeartbeat();
         heartbeat.current = window.setInterval(() => void touchRoomNow(), HEARTBEAT_MS);
     }, [stopHeartbeat, touchRoomNow]);
 
-    // -- transport events --------------------------------------------------
+    // Handling of transport events.
 
     useEffect(() => {
         return transport.subscribe((event) => {
@@ -275,7 +339,7 @@ export function useCall(options: UseCallOptions): CallApi {
         });
     }, [transport, stopHeartbeat, attendance, saveRecording]);
 
-    // The REC chip and the Stop button both read one clock.
+    // Update recordingSeconds once per second while recording.
     useEffect(() => {
         if (!recording) {
             setRecordingSeconds(0);
@@ -291,7 +355,7 @@ export function useCall(options: UseCallOptions): CallApi {
         return () => window.clearInterval(timer);
     }, [recording]);
 
-    // Show the network path the browser actually chose, while it is connected.
+    // Poll the transport for the selected media path while connected.
     useEffect(() => {
         if (!inCall) {
             setMediaPath(null);
@@ -317,8 +381,8 @@ export function useCall(options: UseCallOptions): CallApi {
         };
     }, [inCall, transport]);
 
-    // A closed tab must not leave a ghost participant behind, and a recording
-    // in progress is finished and saved before the room is dropped.
+    // On unmount, stop any recording and leave the room so that the
+    // participant does not remain in the call.
     useEffect(() => {
         return () => {
             stopHeartbeat();
@@ -327,7 +391,7 @@ export function useCall(options: UseCallOptions): CallApi {
         };
     }, [transport, stopHeartbeat, saveRecording]);
 
-    // -- actions -----------------------------------------------------------
+    // Call actions.
 
     const join = useCallback(async (): Promise<void> => {
         if (joining.current || status === 'connecting' || inCall) {
@@ -359,8 +423,8 @@ export function useCall(options: UseCallOptions): CallApi {
             setStatus('connected');
             setPhase(null);
 
-            // A host's touch is what opens the room; a student joins the one
-            // that is already there.
+            // Send a heartbeat after joining. For the host, this opens the
+            // room on the server.
             await touchRoomNow();
             startHeartbeat();
             playCue('join');
@@ -382,7 +446,7 @@ export function useCall(options: UseCallOptions): CallApi {
         stopHeartbeat();
         attendance.stop();
         saveRecording(await transport.stopRecording().catch(() => null));
-        leaveRoom(options.realtime.leaveUrl);
+        leaveRoom(options.realtime.classroomId);
 
         await transport.leave();
 
@@ -396,7 +460,7 @@ export function useCall(options: UseCallOptions): CallApi {
         setAudioBlocked(false);
         setMediaPath(null);
         playCue('leave');
-    }, [attendance, options.realtime.leaveUrl, saveRecording, stopHeartbeat, transport]);
+    }, [attendance, options.realtime.classroomId, saveRecording, stopHeartbeat, transport]);
 
     const toggleMicrophone = useCallback(async (): Promise<void> => {
         await transport.setMicrophone(!micEnabled);
@@ -409,9 +473,13 @@ export function useCall(options: UseCallOptions): CallApi {
     }, [screenShareEnabled, transport]);
 
     /**
-     * The viewer tells us how big the share is drawn, and we pass that to the
-     * call server. Stable identity so a re-render does not re-observe the
-     * element, and free of state so it never causes one.
+     * Reports the display size of a remote screen share to the transport.
+     *
+     * The callback identity does not change between renders and it does not
+     * update state.
+     *
+     * @param width - The display width, in CSS pixels.
+     * @param height - The display height, in CSS pixels.
      */
     const reportScreenShareSize = useCallback(
         (width: number, height: number): void => {
@@ -424,7 +492,13 @@ export function useCall(options: UseCallOptions): CallApi {
         await transport.enableAudio();
     }, [transport]);
 
-    /** Local to this device: nothing about a recording reaches the server. */
+    /**
+     * Starts a recording on this device.
+     *
+     * No recording data is sent to the server.
+     *
+     * @param title - The class title used in the recording.
+     */
     const startRecording = useCallback(
         async (title: string): Promise<void> => {
             await transport.startRecording(title);
@@ -436,10 +510,12 @@ export function useCall(options: UseCallOptions): CallApi {
         saveRecording(await transport.stopRecording().catch(() => null));
     }, [saveRecording, transport]);
 
-    /** Clear the board into a new room without dropping anyone from the call. */
+    /**
+     * Starts a new room and applies its board state without ending the call.
+     */
     const startFreshRoom = useCallback(async (): Promise<void> => {
         try {
-            const room = await restartRoom(options.realtime.restartUrl);
+            const room = await restartRoom(options.realtime.classroomId);
 
             sessionRef.current = room.session;
             setSession(room.session);
@@ -450,14 +526,16 @@ export function useCall(options: UseCallOptions): CallApi {
 
             playCue('room');
         } catch {
-            setNotice('The new room could not be started. Try again.');
+            setNotice('The new room could not be started. Please try again.');
         }
-    }, [options.realtime.restartUrl]);
+    }, [options.realtime.classroomId]);
 
-    /** The instructor's deliberate end. Nothing else closes the class session. */
+    /**
+     * Ends the class session on the server and leaves the call.
+     */
     const endClass = useCallback(async (): Promise<void> => {
         saveRecording(await transport.stopRecording().catch(() => null));
-        await endClassRequest(options.realtime.endUrl);
+        await endClassRequest(options.realtime.classroomId);
 
         stopHeartbeat();
         attendance.stop();
@@ -474,7 +552,7 @@ export function useCall(options: UseCallOptions): CallApi {
         setNotice('The class ended for everyone.');
 
         await transport.leave();
-    }, [attendance, options.realtime.endUrl, saveRecording, stopHeartbeat, transport]);
+    }, [attendance, options.realtime.classroomId, saveRecording, stopHeartbeat, transport]);
 
     const send = useMemo<CallSenders>(
         () => ({
@@ -486,8 +564,8 @@ export function useCall(options: UseCallOptions): CallApi {
     );
 
     const previewOnly = transport.driver !== options.realtime.driver;
-    // Recording is the instructor's, on a real call server, in a browser that
-    // can encode the mix. Everyone else never sees the control.
+    // Recording is available only to the host, only with the configured
+    // transport, and only when the browser can record.
     const canRecord = options.role === 'host' && !previewOnly && recordingSupported();
 
     return {
@@ -529,7 +607,12 @@ export function useCall(options: UseCallOptions): CallApi {
     };
 }
 
-/** One transport per mounted call page, built from the server's driver name. */
+/**
+ * Returns one transport for the mounted call page.
+ *
+ * @param options - The call options used to build the transport.
+ * @returns The transport instance for this hook instance.
+ */
 function useTransport(options: UseCallOptions): CallTransport {
     const ref = useRef<CallTransport | null>(null);
 

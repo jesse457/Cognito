@@ -8,9 +8,7 @@ use App\Support\HumanTime;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
-/**
- * The dashboard's time phrasing, against a clock that never moves.
- */
+/** Tests cover HumanTime duration and date formatting with a fixed test clock. */
 class HumanTimeTest extends TestCase
 {
     protected function setUp(): void

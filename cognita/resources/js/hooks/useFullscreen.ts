@@ -1,22 +1,31 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { RefObject } from 'react';
 
+/**
+ * Fullscreen state for one element.
+ *
+ * @property active - Whether the element is shown fullscreen, either with
+ *   the native Fullscreen API or with the CSS fallback.
+ * @property native - Whether the browser supports element fullscreen.
+ * @property toggle - Enters or exits fullscreen.
+ * @property exit - Exits fullscreen.
+ */
 export interface FullscreenApi {
-    /** The element owns the screen, natively or by the CSS fallback. */
     active: boolean;
-    /** The browser has an element-level Fullscreen API. */
     native: boolean;
     toggle: () => void;
     exit: () => void;
 }
 
 /**
- * Fullscreen for one element, with a fallback that always works.
+ * Controls fullscreen display for one element.
  *
- * iOS Safari has no element fullscreen, and a rejected request (an iframe, a
- * policy) must not leave a dead button behind, so both cases fall back to a
- * fixed overlay drawn by CSS. From the board's point of view the two are the
- * same state.
+ * Uses the native Fullscreen API when available. When it is unavailable, or
+ * when the browser rejects a fullscreen request, uses a fixed CSS overlay
+ * instead. Callers use the same active state for both methods.
+ *
+ * @param target - A ref to the element to show fullscreen.
+ * @returns The fullscreen state and controls for the element.
  */
 export function useFullscreen(target: RefObject<HTMLElement | null>): FullscreenApi {
     const [nativeActive, setNativeActive] = useState(false);
@@ -34,7 +43,8 @@ export function useFullscreen(target: RefObject<HTMLElement | null>): Fullscreen
         return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
     }, []);
 
-    // Escape closes the fallback; the browser handles it natively otherwise.
+    // Close the CSS fallback when Escape is pressed. The browser handles
+    // Escape for native fullscreen.
     useEffect(() => {
         if (!fallback) {
             return;

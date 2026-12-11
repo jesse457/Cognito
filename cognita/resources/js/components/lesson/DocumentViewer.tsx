@@ -1,7 +1,20 @@
 import { DownloadSimple } from '@phosphor-icons/react';
 import Modal from '@/components/ui/Modal';
+import { routes } from '@/lib/routes';
 import type { CourseMaterialView } from '@/types';
 
+/**
+ * A dialog that previews a course material file.
+ *
+ * PDF and image files are previewed in the dialog. Other file types cannot
+ * be previewed in the browser, so the dialog states this and offers a
+ * download.
+ *
+ * @param props - The material to preview and the close callback.
+ * @param props.material - The course material to preview, or null when the dialog is closed.
+ * @param props.onClose - Called when the dialog closes.
+ * @returns The document preview modal.
+ */
 export default function DocumentViewer({
     material,
     onClose,
@@ -22,10 +35,10 @@ export default function DocumentViewer({
             {material === null ? null : canPreview ? (
                 <div className="overflow-hidden rounded-lg border border-line bg-surface-sunken">
                     {kind === 'image' ? (
-                        <img src={material.url} alt={material.title} className="max-h-[65vh] w-full object-contain" />
+                        <img src={routes.courseMaterial(material.id)} alt={material.title} className="max-h-[65vh] w-full object-contain" />
                     ) : (
                         <iframe
-                            src={material.url}
+                            src={routes.courseMaterial(material.id)}
                             title={material.title}
                             className="h-[65vh] w-full bg-white"
                         />
@@ -40,7 +53,7 @@ export default function DocumentViewer({
             )}
 
             <div className="mt-4 flex justify-end border-t border-line pt-3">
-                <a href={material?.download_url ?? '#'} className="btn btn-outline btn-sm">
+                <a href={material !== null ? routes.courseMaterialDownload(material.id) : '#'} className="btn btn-outline btn-sm">
                     <DownloadSimple size={14} aria-hidden="true" />
                     Download
                 </a>

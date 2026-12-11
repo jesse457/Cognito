@@ -7,6 +7,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/** Stores one user's response to a poll. */
 class PollResponse extends Model
 {
     /** @var list<string> */
@@ -18,6 +19,8 @@ class PollResponse extends Model
     ];
 
     /**
+     * Returns the attribute casts for this model.
+     *
      * @return array<string, string>
      */
     protected function casts(): array
@@ -27,19 +30,19 @@ class PollResponse extends Model
         ];
     }
 
-    /** @return BelongsTo<Poll, $this> */
+    /** Returns the poll relation for this poll response. @return BelongsTo<Poll, $this> */
     public function poll(): BelongsTo
     {
         return $this->belongsTo(Poll::class);
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the user relation for this poll response. @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    /** @return BelongsTo<PollOption, $this> */
+    /** Returns the option relation for this poll response. @return BelongsTo<PollOption, $this> */
     public function option(): BelongsTo
     {
         return $this->belongsTo(PollOption::class, 'poll_option_id');

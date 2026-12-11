@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace App\Enums;
 
 /**
- * The life of a live class session.
+ * Defines the status of a live class session.
  *
- * Scheduled sessions can be entered early into a waiting room. Live sessions
- * are open and record attendance. Completed sessions are behind the class and
- * can no longer be joined.
+ * A scheduled session can be entered by students before it starts. Students wait in the waiting room until the instructor starts the session. A live session is open and attendance is recorded. A completed session cannot be rejoined.
  */
 enum LiveSessionStatus: string
 {
@@ -17,6 +15,7 @@ enum LiveSessionStatus: string
     case Live = 'live';
     case Completed = 'completed';
 
+    /** Returns the display label for this case. */
     public function label(): string
     {
         return match ($this) {
@@ -26,16 +25,16 @@ enum LiveSessionStatus: string
         };
     }
 
+    /** Returns whether this session is live. */
     public function isLive(): bool
     {
         return $this === self::Live;
     }
 
     /**
-     * The only legal moves: scheduled → live → completed. A completed
-     * session is history and can never reopen; a live session that the
-     * instructor never opened ends as completed when its window passes
-     * (see BoardSessions), which is the scheduled → completed move.
+     * Returns the statuses that this case can transition to.
+     *
+     * A scheduled session can become live or completed. A live session can become completed. A completed session cannot transition to another status. A scheduled session that was never opened becomes completed when its window passes. See BoardSessions for that handling.
      *
      * @return list<self>
      */
@@ -48,12 +47,13 @@ enum LiveSessionStatus: string
         };
     }
 
+    /** Returns whether this case can transition to the given target status. */
     public function canTransitionTo(self $target): bool
     {
         return in_array($target, $this->transitions(), true);
     }
 
-    /** Values stored in the status column. */
+    /** Returns all values that are stored in the status column. */
     public static function values(): array
     {
         return array_map(static fn (self $status): string => $status->value, self::cases());

@@ -21,11 +21,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The student's own view of the classes they joined with a key.
- *
- * The index is the searchable full list; the show page is one class with the
- * student's attendance, the class key and the PDFs the instructor has attached.
- * Neither page can see a class the student has not joined.
+ * Shows the classrooms a student joined with a class key. The index lists
+ * all joined classrooms. The show page displays one classroom with the
+ * student attendance, assignments, sessions, and materials.
  */
 class ClassroomController extends Controller
 {
@@ -35,6 +33,15 @@ class ClassroomController extends Controller
         private readonly CoursePayments $payments,
     ) {}
 
+    /**
+     * Lists the classrooms the signed-in student joined, with optional search,
+     * course, and live filters.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Request with optional `q`, `course`, and `live` query values.
+     * @return Response Inertia response rendering `Student/Classrooms` with payload keys `filters`, `stats`, `courses`, and `classrooms`. `stats` contains classes, courses, live, and materials.
+     */
     public function index(Request $request): Response
     {
         /** @var User $student */
@@ -123,8 +130,6 @@ class ClassroomController extends Controller
                         'days' => $summary['days'],
                         'materials' => (int) ($documents[$id] ?? 0),
                         'payment' => $this->payments->stateForClassroom($classroom, $student),
-                        'call_url' => route('call.show', ['classroom' => $id]),
-                        'class_url' => route('student.classes.show', ['classroom' => $id]),
                     ];
                 })
                 ->values()
@@ -132,6 +137,16 @@ class ClassroomController extends Controller
         ]);
     }
 
+    /**
+     * Shows one joined classroom with the student's attendance summary, recent
+     * sessions, assignments, materials, payment state, and session list.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Classroom  $classroom  Classroom to show.
+     * @return Response Inertia response rendering `Student/Classroom` with payload keys `assignments`, `classroom`, `summary`, `recent`, `materials`, `payment`, `session_state`, and `sessions`.
+     */
     public function show(Request $request, Classroom $classroom): Response
     {
         /** @var User $student */
@@ -164,10 +179,6 @@ class ClassroomController extends Controller
                 'pages' => (int) $document->pages,
                 'size' => (int) $document->size,
                 'added' => HumanTime::ago($document->created_at),
-                'url' => route('board.documents.show', [
-                    'classroom' => $classroom->getKey(),
-                    'document' => $document->getKey(),
-                ]),
             ])
             ->values()
             ->all();
@@ -202,7 +213,6 @@ class ClassroomController extends Controller
                 'status' => $assignment->submissionFor?->status?->value,
                 'grade' => $assignment->submissionFor?->grade,
                 'max_points' => (int) $assignment->max_points,
-                'url' => route('student.assignments.show', ['assignment' => $assignment->getKey()]),
             ])
             ->values()
             ->all();
@@ -217,7 +227,6 @@ class ClassroomController extends Controller
                 'instructor' => $classroom->instructor?->name,
                 'members' => (int) $classroom->memberships_count,
                 'live' => $live,
-                'call_url' => route('call.show', ['classroom' => $classroom->getKey()]),
                 'class_days' => (int) AttendanceRecord::query()
                     ->where('classroom_id', $classroom->getKey())
                     ->distinct()
@@ -248,11 +257,10 @@ class ClassroomController extends Controller
     }
 
     /**
-     * The sessions of one class for the student who may enter them.
+     * Lists the sessions of one classroom for a student. Past sessions are
+     * included with their state and cannot be joined again.
      *
-     * A session that is over cannot be rejoined, so it is listed with that
-     * state and no way in.
-     *
+     * @param  Classroom  $classroom  Classroom whose sessions are listed.
      * @return list<array{id: int, title: string|null, description: string|null, state: string, starts_at: string|null, ends_at: string|null, when: string, until: string, materials: list<array{id: int, name: string, pages: int, size: int, url: string}>}>
      */
     private function sessions(Classroom $classroom): array
@@ -274,9 +282,11 @@ class ClassroomController extends Controller
     }
 
     /**
-     * Per-class attendance totals for one student, keyed by class id.
+     * Returns per-classroom attendance totals for one student, keyed by
+     * classroom ID.
      *
-     * @param  list<int>  $ids
+     * @param  User  $student  Student whose attendance is totaled.
+     * @param  list<int>  $ids  Classroom IDs to include.
      * @return array<int, array{sessions: int, seconds: int, days: int, last_on: string|null}>
      */
     private function attendanceSummaries(User $student, array $ids): array
@@ -285,9 +295,9 @@ class ClassroomController extends Controller
             return [];
         }
 
-        // One grouped aggregate instead of loading every attendance row
-        // into PHP. The CASE mirrors AttendanceRecord::seconds(): rows
-        // without a call session derive their length from timestamps.
+        // One grouped query is used instead of loading attendance rows into PHP.
+        // Rows without a call session calculate duration from timestamps. This
+        // matches AttendanceRecord::seconds().
         return AttendanceRecord::query()
             ->where('user_id', $student->getKey())
             ->whereIn('classroom_id', $ids)
@@ -306,9 +316,10 @@ class ClassroomController extends Controller
     }
 
     /**
-     * How many PDFs each class holds, keyed by class id.
+     * Returns how many PDF documents each classroom holds, keyed by classroom
+     * ID.
      *
-     * @param  list<int>  $ids
+     * @param  list<int>  $ids  Classroom IDs to include.
      * @return array<int, int>
      */
     private function documentCounts(array $ids): array
@@ -327,18 +338,33 @@ class ClassroomController extends Controller
             ->all();
     }
 
-    /** @param  Collection<int, Classroom>  $classrooms */
+    /**
+     * Returns the IDs of a classroom collection as a list of integers.
+     *
+     * @param  Collection<int, Classroom>  $classrooms  Classrooms to collect IDs from.
+     * @return list<int>
+     */
     private function ids(Collection $classrooms): array
     {
         return $classrooms->pluck('id')->map(static fn ($id): int => (int) $id)->all();
     }
 
-    /** @return array{sessions: int, seconds: int, days: int, last_on: string|null} */
+    /**
+     * Returns an attendance summary with zero totals for a classroom with no
+     * records.
+     *
+     * @return array{sessions: int, seconds: int, days: int, last_on: string|null}
+     */
     private function emptySummary(): array
     {
         return ['sessions' => 0, 'seconds' => 0, 'days' => 0, 'last_on' => null];
     }
 
+    /**
+     * Returns a short label for the last attended date.
+     *
+     * @param  string|null  $date  Last attended date in Y-m-d format, when known.
+     */
     private function lastAttendedLabel(?string $date): string
     {
         return HumanTime::lastAttended($date);

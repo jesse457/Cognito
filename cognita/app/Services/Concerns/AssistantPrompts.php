@@ -7,13 +7,15 @@ namespace App\Services\Concerns;
 use Illuminate\Support\Str;
 
 /**
- * Small shared helpers for the role assistant services: rendering the
- * conversation for the model and labelling answers produced without a
- * provider.
+ * Provides shared helpers for the role assistant services. The helpers format the conversation for the AI model and provide the notice shown when an answer is produced without an AI provider.
  */
 trait AssistantPrompts
 {
-    /** @param  list<array{role: string, text: string}>  $history */
+    /**
+     * Formats recent conversation history as text for the AI model. Returns a statement that there are no earlier turns if the history is empty.
+     *
+     * @param  list<array{role: string, text: string}>  $history
+     */
     protected function conversationText(array $history): string
     {
         if ($history === []) {
@@ -30,6 +32,7 @@ trait AssistantPrompts
         return implode("\n", $lines);
     }
 
+    /** Returns the notice shown to the user when the AI provider is unavailable and the answer was produced locally. */
     protected function offlineNotice(): string
     {
         return 'The AI provider is unavailable right now, so this answer was put together locally from the material in scope.';

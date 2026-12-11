@@ -1,7 +1,7 @@
 import { CaretDown, ChartBar, CheckCircle, Clock, PaperPlaneRight, Plus, Trash, X } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { useToast } from '@/components/ui/Toast';
+import { friendlyErrorMessage, notify } from '@/lib/alerts';
 import { formatClock } from '@/lib/recording';
 import { cn, pluralize } from '@/lib/utils';
 import type { CreatePollInput, PollView } from '@/types';
@@ -25,6 +25,13 @@ const DURATIONS = [
     { value: '120', label: '2 min' },
 ];
 
+/**
+ * Shows the results of one poll.
+ *
+ * @param props - The poll to show results for.
+ * @param props.poll - The poll whose responses are shown.
+ * @returns The poll results element.
+ */
 function PollResults({ poll }: { poll: PollView }) {
     if (poll.kind === 'choice') {
         return (
@@ -76,6 +83,25 @@ function PollResults({ poll }: { poll: PollView }) {
     );
 }
 
+/**
+ * The live polls panel for the call.
+ *
+ * The host can start a poll and close it. Participants can respond while
+ * the poll is open. Results are shown while the poll is open and after it
+ * closes.
+ *
+ * @param props - Panel state, polls, and callbacks.
+ * @param props.open - Whether the panel is open.
+ * @param props.role - Whether the current user is the host or a participant.
+ * @param props.polls - The polls in the call, including closed polls.
+ * @param props.active - The currently active poll, or null when no poll is active.
+ * @param props.onClose - Called when the panel closes.
+ * @param props.onCreate - Called to start a new poll with the given input.
+ * @param props.onRespond - Called to submit a response to a poll.
+ * @param props.onClosePoll - Called to close a poll.
+ * @param props.onRefresh - Called to reload the polls when the panel opens.
+ * @returns The polls panel, or null when closed.
+ */
 export default function PollsPanel({
     open,
     role,
@@ -87,7 +113,6 @@ export default function PollsPanel({
     onClosePoll,
     onRefresh,
 }: PollsPanelProps) {
-    const { push } = useToast();
     const [now, setNow] = useState(() => Date.now());
     const [composerOpen, setComposerOpen] = useState(false);
     const [kind, setKind] = useState<'open' | 'choice'>('choice');
@@ -132,7 +157,7 @@ export default function PollsPanel({
     const history = polls.filter((poll) => poll.id !== active?.id);
 
     function errorMessage(caught: unknown): string {
-        return caught instanceof Error ? caught.message : 'Please try again.';
+        return friendlyErrorMessage(caught);
     }
 
     async function submitPoll(event: FormEvent): Promise<void> {
@@ -141,13 +166,13 @@ export default function PollsPanel({
         const cleanedOptions = options.map((option) => option.trim()).filter((option) => option !== '');
 
         if (text === '') {
-            push({ title: 'Add a question first', tone: 'warn' });
+            notify({ title: 'Add a question first', tone: 'warning' });
 
             return;
         }
 
         if (kind === 'choice' && cleanedOptions.length < 2) {
-            push({ title: 'Add at least two options', tone: 'warn' });
+            notify({ title: 'Add at least two options', tone: 'warning' });
 
             return;
         }
@@ -166,7 +191,7 @@ export default function PollsPanel({
             setKind('choice');
             setComposerOpen(false);
         } catch (error) {
-            push({ title: 'Poll could not start', description: errorMessage(error), tone: 'error' });
+            notify({ title: 'The poll could not be started.', text: errorMessage(error), tone: 'error' });
         } finally {
             setBusy(false);
         }
@@ -182,7 +207,7 @@ export default function PollsPanel({
         try {
             if (active.kind === 'choice') {
                 if (choice === null) {
-                    push({ title: 'Choose an option first', tone: 'warn' });
+                    notify({ title: 'Choose an option first', tone: 'warning' });
 
                     return;
                 }
@@ -190,7 +215,7 @@ export default function PollsPanel({
                 await onRespond(active.id, { option_id: choice });
             } else {
                 if (answer.trim() === '') {
-                    push({ title: 'Write an answer first', tone: 'warn' });
+                    notify({ title: 'Write an answer first', tone: 'warning' });
 
                     return;
                 }
@@ -198,7 +223,7 @@ export default function PollsPanel({
                 await onRespond(active.id, { body: answer.trim() });
             }
         } catch (error) {
-            push({ title: 'Answer not saved', description: errorMessage(error), tone: 'error' });
+            notify({ title: 'Your answer was not saved.', text: errorMessage(error), tone: 'error' });
         } finally {
             setBusy(false);
         }
@@ -214,7 +239,7 @@ export default function PollsPanel({
         try {
             await onClosePoll(poll.id);
         } catch (error) {
-            push({ title: 'Poll could not close', description: errorMessage(error), tone: 'error' });
+            notify({ title: 'The poll could not be closed.', text: errorMessage(error), tone: 'error' });
         } finally {
             setBusy(false);
         }
@@ -227,7 +252,7 @@ export default function PollsPanel({
                     <ChartBar size={14} aria-hidden="true" />
                     Live polls
                     <span className="font-normal text-stage-ink/45">
-                        {polls.length === 0 ? 'none yet' : pluralize(polls.length, 'poll')}
+                        {polls.length === 0 ? 'No polls yet.' : pluralize(polls.length, 'poll')}
                     </span>
                 </p>
                 <button type="button" onClick={onClose} className="call-control h-7 min-w-7 px-1" aria-label="Close polls">
@@ -280,7 +305,7 @@ export default function PollsPanel({
                                 onChange={(event) => setQuestion(event.target.value)}
                                 rows={2}
                                 maxLength={240}
-                                placeholder="Ask the room a question…"
+                                placeholder="Ask the class a question…"
                                 className="mt-2 w-full resize-none rounded-xl border border-stage-ink/15 bg-stage-ink/5 px-3 py-2 text-[12px] leading-relaxed text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none"
                             />
 
@@ -370,7 +395,7 @@ export default function PollsPanel({
                 {active === null ? (
                     <div className="px-1 py-6 text-center text-[12px] leading-relaxed text-stage-ink/40">
                         {role === 'host'
-                            ? 'No poll is open. Start one above when you want a quick read of the room.'
+                            ? 'No poll is open. Start a poll above to get a quick response from the class.'
                             : 'No poll is open right now. The instructor will start one during the lesson.'}
                     </div>
                 ) : (
@@ -452,7 +477,7 @@ export default function PollsPanel({
                             <p className="mt-2 flex items-center gap-1.5 text-[10px] text-stage-ink/40">
                                 <CheckCircle size={11} aria-hidden="true" />
                                 {pluralize(active.total_responses, 'response')}
-                                {active.my_response === null ? '' : ' · your answer is counted'}
+                                {active.my_response === null ? '' : '. Your answer is counted.'}
                             </p>
 
                             {active.can_close ? (

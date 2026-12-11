@@ -3,8 +3,19 @@ import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
 /**
- * Inline composer dialog. Small actions happen in place on the page; this is
- * reserved for create forms that need a moment of focus.
+ * A modal dialog.
+ *
+ * The modal is used for create forms and other tasks that are done on the
+ * same page. Pressing Escape, clicking the backdrop, or clicking the close
+ * button closes the modal.
+ *
+ * @param props - Dialog state, heading, and content.
+ * @param props.open - Whether the dialog is visible.
+ * @param props.title - The dialog heading.
+ * @param props.description - Optional text shown under the heading.
+ * @param props.onClose - Called when the dialog closes.
+ * @param props.children - The dialog body content.
+ * @returns The modal dialog, or null when closed.
  */
 export default function Modal({
     open,

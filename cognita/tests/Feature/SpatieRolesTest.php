@@ -11,13 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
-/**
- * Authorization runs on Spatie roles/permissions now.
- *
- * The `users.role` column remains as an indexed mirror of the single
- * assigned role; these tests pin both directions of that sync plus the
- * permission matrix the policies consult via can().
- */
+/** Tests cover Spatie roles and permissions and the users.role column sync. */
 class SpatieRolesTest extends TestCase
 {
     use RefreshDatabase;

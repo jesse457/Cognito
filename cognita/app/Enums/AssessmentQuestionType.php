@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\Enums;
 
-/** How a question inside a lesson assessment is answered. */
+/**
+ * Defines how a question in a lesson assessment is answered.
+ *
+ * The values are stored in the database and are accepted when questions are written.
+ */
 enum AssessmentQuestionType: string
 {
     case MultipleChoice = 'multiple_choice';
     case Essay = 'essay';
 
+    /** Returns the display label for this case. */
     public function label(): string
     {
         return match ($this) {
@@ -18,7 +23,7 @@ enum AssessmentQuestionType: string
         };
     }
 
-    /** Values accepted when writing questions. */
+    /** Returns all values that are accepted when questions are written. */
     public static function values(): array
     {
         return array_map(static fn (self $type): string => $type->value, self::cases());

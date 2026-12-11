@@ -28,7 +28,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Class management: create a class, keep its key, open its live group call.
+ * Manages classrooms owned by an instructor, including their join keys,
+ * students, sessions, assignments, and materials.
  */
 class ClassroomController extends Controller
 {
@@ -40,8 +41,13 @@ class ClassroomController extends Controller
     ) {}
 
     /**
-     * Every class the instructor owns, with the filters that make a long list
-     * usable: a text search, a course and the live/idle state.
+     * Lists classrooms owned by the instructor, with optional search, course,
+     * and live state filters.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Request with optional `q`, `course`, and `status` query values.
+     * @return Response Inertia response rendering `Instructor/Classrooms` with payload keys `filters`, `stats`, `courses`, and `classrooms`. `stats` contains classes, students, live, and unassigned.
      */
     public function index(Request $request): Response
     {
@@ -129,9 +135,6 @@ class ClassroomController extends Controller
                         'live' => in_array($id, $liveIds, true),
                         'in_call' => (int) ($inCall[$id] ?? 0),
                         'last_session' => $this->lastSessionLabel($classroom, $liveIds, $history),
-                        'call_url' => route('call.show', ['classroom' => $id]),
-                        'class_url' => route('instructor.classes.show', ['classroom' => $id]),
-                        'attendance_url' => route('instructor.classes.attendance', ['classroom' => $id]),
                     ];
                 })
                 ->values()
@@ -139,6 +142,16 @@ class ClassroomController extends Controller
         ]);
     }
 
+    /**
+     * Shows one classroom with its students, payment totals, attendance for
+     * one day, sessions, assignments, and materials.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Request with an optional `date` query value.
+     * @param  Classroom  $classroom  Classroom to show.
+     * @return Response Inertia response rendering `Instructor/Classroom` with payload keys `classroom`, `students`, `payment`, `attendance`, `courses`, `sessions`, `assignments`, and `materials`.
+     */
     public function show(Request $request, Classroom $classroom): Response
     {
         /** @var User $instructor */
@@ -175,7 +188,6 @@ class ClassroomController extends Controller
                 'requires_payment' => $classroom->requiresPayment(),
                 'price_label' => $classroom->requiresPayment() ? $classroom->course?->priceLabel() : null,
                 'created_at' => $classroom->created_at?->toDateString(),
-                'call_url' => route('call.show', ['classroom' => $classroom->getKey()]),
                 'board' => [
                     'surface' => $classroom->board?->surface->value ?? 'canvas',
                     'has_document' => (bool) $classroom->board?->hasDocument(),
@@ -240,10 +252,7 @@ class ClassroomController extends Controller
                     'submissions_count' => (int) $assignment->submissions_count,
                     'graded_count' => (int) $assignment->graded_count,
                     'file_name' => $assignment->file_name,
-                    'file_url' => $assignment->file_path === null
-                        ? null
-                        : route('instructor.assignments.brief', ['assignment' => $assignment->getKey()]),
-                    'url' => route('instructor.assignments.show', ['assignment' => $assignment->getKey()]),
+                    'has_file' => $assignment->file_path !== null,
                 ])
                 ->values()
                 ->all(),
@@ -259,6 +268,18 @@ class ClassroomController extends Controller
         ]);
     }
 
+    /**
+     * Sets whether one student may draw on the board during live sessions.
+     *
+     * Writes the drawing permission in the permission store and creates the
+     * board record when needed. Returns the permission and board state as JSON
+     * for JSON requests, or redirects back with a success flash message.
+     *
+     * @param  Request  $request  Request with a validated `can_draw` boolean.
+     * @param  Classroom  $classroom  Classroom that owns the board.
+     * @param  User  $student  Student whose drawing permission is changed.
+     * @return JsonResponse|RedirectResponse JSON responses contain a `data` key with `student_id`, `can_draw`, and `board`.
+     */
     public function updateDrawing(Request $request, Classroom $classroom, User $student): JsonResponse|RedirectResponse
     {
         /** @var User $instructor */
@@ -294,10 +315,19 @@ class ClassroomController extends Controller
         }
 
         return back()->with('success', $allowed
-            ? $student->name.' may draw until the class ends.'
-            : 'Drawing access taken back.');
+            ? $student->name.' may now draw on the board until the class ends.'
+            : 'Drawing access was removed.');
     }
 
+    /**
+     * Creates a classroom for the instructor and redirects to its page with a
+     * success flash message.
+     *
+     * Creates the classroom record in the database, including its join key.
+     *
+     * @param  StoreClassroomRequest  $request  Validated classroom name and optional course.
+     * @return RedirectResponse Redirects to the classroom page with a `success` flash message.
+     */
     public function store(StoreClassroomRequest $request): RedirectResponse
     {
         /** @var User $instructor */
@@ -316,9 +346,18 @@ class ClassroomController extends Controller
 
         return redirect()
             ->route('instructor.classes.show', ['classroom' => $classroom->getKey()])
-            ->with('success', 'Class created. Share its key with your students.');
+            ->with('success', 'The class was created. Please share its key with your students.');
     }
 
+    /**
+     * Updates one classroom and redirects back with a success flash message.
+     *
+     * Writes the classroom record in the database.
+     *
+     * @param  UpdateClassroomRequest  $request  Validated classroom name and optional course.
+     * @param  Classroom  $classroom  Classroom to update.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function update(UpdateClassroomRequest $request, Classroom $classroom): RedirectResponse
     {
         $this->authorize('update', $classroom);
@@ -331,9 +370,19 @@ class ClassroomController extends Controller
             'course_id' => $data['course_id'] ?? null,
         ]);
 
-        return back()->with('success', 'Class updated.');
+        return back()->with('success', 'The class was updated.');
     }
 
+    /**
+     * Deletes one classroom and redirects to the instructor dashboard with a
+     * success flash message.
+     *
+     * Deletes the classroom record in the database.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Classroom  $classroom  Classroom to delete.
+     * @return RedirectResponse Redirects to the instructor dashboard route with a `success` flash message.
+     */
     public function destroy(Request $request, Classroom $classroom): RedirectResponse
     {
         $this->authorize('delete', $classroom);
@@ -342,20 +391,39 @@ class ClassroomController extends Controller
 
         return redirect()
             ->route('instructor.dashboard')
-            ->with('success', 'Class deleted.');
+            ->with('success', 'The class was deleted.');
     }
 
-    /** Rotate the join key, for example after it leaked into the wrong group chat. */
+    /**
+     * Generates a new join key for one classroom and redirects back with a
+     * success flash message.
+     *
+     * Writes the new join key in the database. The previous key no longer
+     * joins the classroom.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Classroom  $classroom  Classroom whose join key is replaced.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function rotateKey(Request $request, Classroom $classroom): RedirectResponse
     {
         $this->authorize('rotateKey', $classroom);
 
         $classroom->forceFill(['join_code' => Classroom::generateJoinCode()])->save();
 
-        return back()->with('success', 'A new class key was generated.');
+        return back()->with('success', 'A new class key has been generated.');
     }
 
-    /** A free course can still have old `free` rows; show them as unpaid once paid. */
+    /**
+     * Returns the payment status to display for one student in a classroom.
+     *
+     * When a paid course still has an old free enrollment, the status is shown
+     * as unpaid. When there is no enrollment, the status depends on whether
+     * the course requires payment.
+     *
+     * @param  Classroom  $classroom  Classroom that owns the course.
+     * @param  Enrollment|null  $enrollment  Course enrollment for the student, when one exists.
+     */
     private function paymentStatus(Classroom $classroom, ?Enrollment $enrollment): PaymentStatus
     {
         if ($enrollment === null) {
@@ -370,11 +438,10 @@ class ClassroomController extends Controller
     }
 
     /**
-     * The sessions of one class, newest first.
+     * Lists the sessions of one classroom, newest first, for the classroom
+     * page.
      *
-     * The instructor sees the whole list: what is scheduled, what is running and
-     * what is already behind them.
-     *
+     * @param  Classroom  $classroom  Classroom whose sessions are listed.
      * @return list<array{id: int, title: string|null, description: string|null, state: string, starts_at: string|null, ends_at: string|null, when: string, until: string, materials: list<array{id: int, name: string, pages: int, size: int, url: string}>}>
      */
     private function sessions(Classroom $classroom): array
@@ -396,9 +463,10 @@ class ClassroomController extends Controller
     }
 
     /**
-     * The last time each class had a room open.
+     * Returns the last time each classroom had a call open, keyed by classroom
+     * ID.
      *
-     * @param  list<int>  $classroomIds
+     * @param  list<int>  $classroomIds  Classroom IDs to include.
      * @return Collection<int, object{classroom_id: int, last_seen_at: string}>
      */
     private function roomHistory(array $classroomIds): Collection
@@ -417,8 +485,11 @@ class ClassroomController extends Controller
     }
 
     /**
-     * @param  list<int>  $liveIds
-     * @param  Collection<int, object{classroom_id: int, last_seen_at: string}>  $history
+     * Returns a short label for the last time a classroom had a call open.
+     *
+     * @param  Classroom  $classroom  Classroom to describe.
+     * @param  list<int>  $liveIds  IDs of classrooms that are currently live.
+     * @param  Collection<int, object{classroom_id: int, last_seen_at: string}>  $history  Last seen times keyed by classroom ID.
      */
     private function lastSessionLabel(Classroom $classroom, array $liveIds, Collection $history): string
     {

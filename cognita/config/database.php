@@ -10,10 +10,9 @@ return [
     | Default Database Connection Name
     |--------------------------------------------------------------------------
     |
-    | Here you may specify which of the database connections below you wish
-    | to use as your default connection for database operations. This is
-    | the connection which will be utilized unless another connection
-    | is explicitly specified when you execute a query / statement.
+    | This value sets the default database connection.
+    | Database operations use this connection when no other connection is
+    | named.
     |
     */
 
@@ -24,9 +23,9 @@ return [
     | Database Connections
     |--------------------------------------------------------------------------
     |
-    | Below are all of the database connections defined for your application.
-    | An example configuration is provided for each database system which
-    | is supported by Laravel. You're free to add / remove connections.
+    | This array defines the database connections for the application.
+    | Each connection sets the driver and connection values for one database
+    | system.
     |
     */
 
@@ -121,9 +120,8 @@ return [
     | Migration Repository Table
     |--------------------------------------------------------------------------
     |
-    | This table keeps track of all the migrations that have already run for
-    | your application. Using this information, we can determine which of
-    | the migrations on disk haven't actually been run on the database.
+    | This table records which migrations have run.
+    | Laravel uses this table to find migration files that have not run.
     |
     */
 
@@ -137,9 +135,9 @@ return [
     | Redis Databases
     |--------------------------------------------------------------------------
     |
-    | Redis is an open source, fast, and advanced key-value store that also
-    | provides a richer body of commands than a typical key-value system
-    | such as Memcached. You may define your connection settings here.
+    | These values set the Redis connections for the application.
+    | This section defines the client, cluster, prefix, and persistent
+    | connection options.
     |
     */
 

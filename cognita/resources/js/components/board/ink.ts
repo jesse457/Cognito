@@ -2,47 +2,94 @@ import type { BoardStroke, BoardSurface } from '@/types';
 import { LASER_TTL_MS } from '@/lib/board';
 
 /**
- * Everything that puts pixels on the board canvas, as plain functions.
+ * Drawing functions for the board canvases.
  *
- * Two sheets, both with a fixed shape so every device sees the same drawing: a
- * 4:3 blank canvas and an 8.5×11 letter page (which a PDF replaces with its own
- * ratio). Strokes are normalised — points in 0..1 — so the same stroke looks
- * identical on a phone and on a projector.
+ * The blank canvas surface has a fixed 4:3 aspect ratio. The PDF surface uses
+ * the aspect ratio of the open document, or the US Letter ratio when no
+ * document is open. Stroke points are stored as fractions from 0 to 1, so a
+ * stroke has the same proportions on every device.
  */
 
-// 4:3 rather than a wide 16:10 on purpose: the sheet is width-limited on a
-// phone, so a taller ratio is simply more drawing room there, and it is still a
-// natural shape on a projector. Every device uses this one value, so the same
-// drawing looks the same everywhere.
+/**
+ * The aspect ratio of the blank canvas surface.
+ *
+ * A 4:3 ratio fits narrow screens better than a wider ratio. All devices use
+ * this ratio, so a drawing has the same proportions on every device.
+ */
 export const CANVAS_RATIO = 4 / 3;
 
+/**
+ * The aspect ratio of a US Letter page, 8.5 by 11.
+ */
 export const LETTER_RATIO = 8.5 / 11;
 
-/** Retina rendering, capped so a 4K projector does not melt a laptop. */
+/**
+ * Returns the pixel ratio to use for canvas rendering.
+ *
+ * @returns The device pixel ratio, capped at 2.
+ */
 export function canvasPixelRatio(): number {
     return Math.min(window.devicePixelRatio || 1, 2);
 }
 
+/**
+ * Returns the aspect ratio for a board surface.
+ *
+ * @param surface - The board surface.
+ * @returns The aspect ratio of the surface, as width divided by height.
+ */
 export function ratioForSurface(surface: BoardSurface): number {
     return surface === 'canvas' ? CANVAS_RATIO : LETTER_RATIO;
 }
 
-/** Text is sized from the stroke width fraction so it zooms with the board. */
+/**
+ * Returns the pixel size for text drawn from a stroke.
+ *
+ * The size is based on the stroke width, so text scales with the board.
+ *
+ * @param stroke - The text stroke.
+ * @param widthPx - The canvas width in pixels.
+ * @returns The text size in pixels, between 12 and 160.
+ */
 export function strokeTextPx(stroke: BoardStroke, widthPx: number): number {
     return Math.max(12, Math.min(160, stroke.width * widthPx * 6));
 }
 
+/**
+ * Sets the font on a canvas context and returns the font string.
+ *
+ * @param context - The canvas rendering context.
+ * @param px - The font size in pixels.
+ * @returns The font string that was set on the context.
+ */
 export function fontFor(context: CanvasRenderingContext2D, px: number): string {
     context.font = `600 ${px}px 'Hanken Grotesk Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif`;
 
     return context.font;
 }
 
-/** PDF.js uses these names when a newer render supersedes an older one. */
+/**
+ * Returns whether an error is a PDF.js render cancellation error.
+ *
+ * PDF.js uses the RenderingCancelledException and AbortException error names
+ * when a newer render replaces an older one.
+ *
+ * @param error - The error to check.
+ * @returns True when the error is a render cancellation error.
+ */
 export function isRenderCancellation(error: unknown): boolean {
     return error instanceof Error && ['RenderingCancelledException', 'AbortException'].includes(error.name);
 }
 
+/**
+ * Draws one stroke on a canvas.
+ *
+ * @param context - The canvas rendering context.
+ * @param stroke - The stroke to draw.
+ * @param width - The canvas width in pixels.
+ * @param height - The canvas height in pixels.
+ * @returns Nothing. The stroke is drawn on the context.
+ */
 export function drawStroke(
     context: CanvasRenderingContext2D,
     stroke: BoardStroke,
@@ -87,7 +134,17 @@ export function drawStroke(
     context.restore();
 }
 
-/** The sheet behind the ink: a white page with a soft dot grid. */
+/**
+ * Draws the blank page background on a canvas.
+ *
+ * The background is a white page with a dot grid.
+ *
+ * @param context - The canvas rendering context.
+ * @param width - The canvas width in pixels.
+ * @param height - The canvas height in pixels.
+ * @param scale - The pixel ratio to scale the dot grid by.
+ * @returns Nothing. The page background is drawn on the context.
+ */
 export function drawPaper(
     context: CanvasRenderingContext2D,
     width: number,
@@ -116,7 +173,15 @@ function isShape(tool: BoardStroke['tool']): boolean {
     return tool === 'rect' || tool === 'ellipse' || tool === 'line' || tool === 'arrow';
 }
 
-/** A laser is a bright, short-lived pointer: it glows and then disappears. */
+/**
+ * Draws a laser stroke. Laser strokes fade out over time.
+ *
+ * @param context - The canvas rendering context.
+ * @param stroke - The laser stroke to draw.
+ * @param width - The canvas width in pixels.
+ * @param height - The canvas height in pixels.
+ * @returns Nothing. The laser stroke is drawn on the context.
+ */
 function drawLaser(
     context: CanvasRenderingContext2D,
     stroke: BoardStroke,
@@ -167,7 +232,15 @@ function drawText(
     context.restore();
 }
 
-/** Shapes and the arrow span from the first point to the last. */
+/**
+ * Draws a shape or line from the first point of a stroke to the last point.
+ *
+ * @param context - The canvas rendering context.
+ * @param stroke - The shape stroke to draw.
+ * @param width - The canvas width in pixels.
+ * @param height - The canvas height in pixels.
+ * @returns Nothing. The shape is drawn on the context.
+ */
 function drawShape(
     context: CanvasRenderingContext2D,
     stroke: BoardStroke,
@@ -226,7 +299,7 @@ function drawShape(
         return;
     }
 
-    // Two back-swept barbs make the head; the size follows the pen width.
+    // Draw two lines to form the arrow head. The head size follows the line width.
     const angle = Math.atan2(y1 - y0, x1 - x0);
     const head = Math.max(9, context.lineWidth * 4);
 
@@ -257,8 +330,7 @@ function drawFreehand(
     context.beginPath();
     context.moveTo(points[0][0] * width, points[0][1] * height);
 
-    // Quadratic segments through the midpoints turn mouse samples into a
-    // continuous line instead of a chain of visible corners.
+    // Draw quadratic curves through the midpoints of the points. This produces a smooth line from the pointer samples.
     for (let index = 1; index < points.length - 1; index += 1) {
         const current = points[index];
         const next = points[index + 1];

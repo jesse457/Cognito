@@ -12,6 +12,14 @@ import { routes } from '@/lib/routes';
 import { pluralize } from '@/lib/utils';
 import type { PaymentTransactionRow, PayoutRow } from '@/types';
 
+/**
+ * Props for the instructor payouts page.
+ *
+ * @property stripe - Stripe configuration and account status.
+ * @property totals - Gross, fees, net, and available amounts, with the currency.
+ * @property transactions - Recent card payment transactions.
+ * @property payouts - Withdrawal transfers already sent.
+ */
 interface PayoutsProps {
     stripe: {
         configured: boolean;
@@ -30,6 +38,13 @@ interface PayoutsProps {
     payouts: PayoutRow[];
 }
 
+/**
+ * Formats an amount in cents as a currency value.
+ *
+ * @param cents - The amount in cents.
+ * @param currency - The currency code.
+ * @returns The formatted amount.
+ */
 function money(cents: number, currency: string): string {
     try {
         return new Intl.NumberFormat(undefined, {
@@ -41,6 +56,12 @@ function money(cents: number, currency: string): string {
     }
 }
 
+/**
+ * Returns the chip class for a payment or payout status.
+ *
+ * @param status - The status value.
+ * @returns The chip class name.
+ */
 function statusTone(status: string): string {
     if (status === 'succeeded' || status === 'paid') {
         return 'chip chip-brand';
@@ -53,6 +74,19 @@ function statusTone(status: string): string {
     return 'chip chip-warn';
 }
 
+/**
+ * The instructor payouts page.
+ *
+ * This page shows the instructor's available balance, lets the instructor
+ * withdraw it to a connected Stripe account, and lists recent card
+ * payments and withdrawals.
+ *
+ * @param props.stripe - Stripe configuration and account status.
+ * @param props.totals - Amount totals and currency.
+ * @param props.transactions - Recent card payment transactions.
+ * @param props.payouts - Withdrawal transfers already sent.
+ * @returns The payouts page.
+ */
 export default function InstructorPayouts({ stripe, totals, transactions, payouts }: PayoutsProps) {
     const form = useForm({ amount: '' });
     const currency = totals.currency;
@@ -133,7 +167,7 @@ export default function InstructorPayouts({ stripe, totals, transactions, payout
                     </span>
                     <div className="min-w-0 flex-1">
                         <p className="text-[13.5px] font-medium text-ink">
-                            {stripe.payouts_enabled ? 'Your payout account is ready' : 'Stripe needs a little more information'}
+                            {stripe.payouts_enabled ? 'Your payout account is ready.' : 'Stripe needs more information.'}
                         </p>
                         <p className="meta mt-0.5">
                             {stripe.payouts_enabled

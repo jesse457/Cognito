@@ -14,7 +14,22 @@ interface CommentsPanelProps {
     onClose: () => void;
 }
 
-/** A short-lived class chat: no history, nothing stored after the call. */
+/**
+ * The comments panel for the current call.
+ *
+ * Comments are visible only to people in the call. They are not saved after
+ * the call ends.
+ *
+ * @param props - Panel state, comments, and callbacks.
+ * @param props.open - Whether the panel is open.
+ * @param props.comments - The comments posted in the current call.
+ * @param props.draft - The text currently entered in the comment box.
+ * @param props.myName - The name of the current user, shown in the comment box placeholder.
+ * @param props.onDraft - Called with the new draft text when the comment box changes.
+ * @param props.onSend - Called to send the current draft as a comment.
+ * @param props.onClose - Called when the panel closes.
+ * @returns The comments panel, or null when closed.
+ */
 export default function CommentsPanel({ open, comments, draft, myName, onDraft, onSend, onClose }: CommentsPanelProps) {
     const endRef = useRef<HTMLDivElement | null>(null);
 
@@ -45,7 +60,7 @@ export default function CommentsPanel({ open, comments, draft, myName, onDraft, 
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3">
                 {comments.length === 0 ? (
                     <p className="px-1 py-6 text-center text-[12px] leading-relaxed text-stage-ink/40">
-                        Nothing yet. Comments are for the people in this call and disappear with it.
+                        No comments have been posted yet. Comments are visible only to people in this call and are deleted when the call ends.
                     </p>
                 ) : (
                     comments.map((comment) => (
@@ -80,7 +95,7 @@ export default function CommentsPanel({ open, comments, draft, myName, onDraft, 
                         }}
                         rows={1}
                         maxLength={500}
-                        placeholder={`Comment as ${myName}`}
+                        placeholder={`Write a comment as ${myName}`}
                         className="max-h-24 min-h-[38px] flex-1 resize-none rounded-xl border border-stage-ink/15 bg-stage-ink/5 px-3 py-2 text-[12px] text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none"
                     />
                     <button

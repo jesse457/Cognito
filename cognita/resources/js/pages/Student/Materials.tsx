@@ -11,6 +11,18 @@ import SearchInput from '@/components/ui/SearchInput';
 import { routes } from '@/lib/routes';
 import { pluralize } from '@/lib/utils';
 
+/**
+ * A PDF file shown in the student materials library.
+ *
+ * @property id - The file ID.
+ * @property name - The file name.
+ * @property pages - The number of pages in the PDF.
+ * @property size - The file size formatted for display.
+ * @property classroom - The class name the file belongs to.
+ * @property classroom_id - The class ID the file belongs to.
+ * @property course - The course name, or null if the class has no course.
+ * @property added - The date the file was added, formatted for display.
+ */
 interface Material {
     id: number;
     name: string;
@@ -20,25 +32,41 @@ interface Material {
     classroom_id: number;
     course: string | null;
     added: string;
-    url: string;
-    class_url: string;
 }
 
+/**
+ * Props for the student materials page.
+ *
+ * @property filters - The current search text.
+ * @property stats - Totals for files, classes, pages, and size.
+ * @property documents - PDF files shown in the library.
+ */
 interface MaterialsPageProps {
     filters: { q: string };
     stats: { documents: number; classes: number; pages: number; size: string };
     documents: Material[];
 }
 
+/**
+ * The student materials page.
+ *
+ * This page lists PDF files attached to classes the student has joined,
+ * grouped by class. It uses the same library as the live board.
+ *
+ * @param props.filters - The current search text.
+ * @param props.stats - Totals for files, classes, pages, and size.
+ * @param props.documents - PDF files shown in the library.
+ * @returns The materials library page.
+ */
 export default function StudentMaterials({ filters, stats, documents }: MaterialsPageProps) {
     const [q, setQ] = useState(filters.q);
 
-    const grouped = documents.reduce<Record<number, { name: string; course: string | null; url: string; items: Material[] }>>(
+    const grouped = documents.reduce<Record<number, { name: string; course: string | null; classroom_id: number; items: Material[] }>>(
         (groups, document) => {
             groups[document.classroom_id] ??= {
                 name: document.classroom,
                 course: document.course,
-                url: document.class_url,
+                classroom_id: document.classroom_id,
                 items: [],
             };
             groups[document.classroom_id].items.push(document);
@@ -64,8 +92,8 @@ export default function StudentMaterials({ filters, stats, documents }: Material
             <header>
                 <h1 className="page-title">Materials</h1>
                 <p className="page-sub">
-                    Every PDF attached to a class you joined. The same library the live board presents from, readable
-                    between calls.
+                    This page lists every PDF attached to a class you joined. It is the same library that the live
+                    board presents. You can read these PDFs between calls.
                 </p>
             </header>
 
@@ -115,7 +143,7 @@ export default function StudentMaterials({ filters, stats, documents }: Material
                             title={filters.q === '' ? 'No materials yet' : 'No files match that search'}
                             body={
                                 filters.q === ''
-                                    ? 'When an instructor puts a PDF on a class board, it stays in that class library and shows up here.'
+                                    ? 'When an instructor adds a PDF to a class board, it is kept in that class library and appears here.'
                                     : 'Try a shorter file name, or clear the search to see the whole library.'
                             }
                             action={
@@ -134,13 +162,13 @@ export default function StudentMaterials({ filters, stats, documents }: Material
                                 <div className="card-head">
                                     <div className="min-w-0">
                                         <h3 className="truncate text-[14px] font-semibold tracking-[-0.01em]">
-                                            <Link href={group.url} className="hover:text-brand">
+                                            <Link href={routes.student.classroom(group.classroom_id)} className="hover:text-brand">
                                                 {group.name}
                                             </Link>
                                         </h3>
                                         <p className="meta mt-0.5 truncate">{group.course ?? 'Class'}</p>
                                     </div>
-                                    <Link href={group.url} className="btn btn-quiet btn-sm shrink-0">
+                                    <Link href={routes.student.classroom(group.classroom_id)} className="btn btn-quiet btn-sm shrink-0">
                                         Open class
                                         <ArrowRight size={13} weight="bold" aria-hidden="true" />
                                     </Link>
@@ -154,7 +182,7 @@ export default function StudentMaterials({ filters, stats, documents }: Material
                                             </span>
                                             <div className="min-w-0 flex-1">
                                                 <a
-                                                    href={document.url}
+                                                    href={routes.boardDocumentShow(document.classroom_id, document.id)}
                                                     target="_blank"
                                                     rel="noreferrer"
                                                     className="block truncate text-sm font-medium text-ink hover:text-brand"
@@ -167,7 +195,7 @@ export default function StudentMaterials({ filters, stats, documents }: Material
                                                 </p>
                                             </div>
                                             <a
-                                                href={document.url}
+                                                href={routes.boardDocumentShow(document.classroom_id, document.id)}
                                                 target="_blank"
                                                 rel="noreferrer"
                                                 className="btn btn-outline btn-sm shrink-0"

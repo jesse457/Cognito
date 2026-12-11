@@ -19,10 +19,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/**
- * The self-paced half of the LMS: a course is built from sections and lessons,
- * and a student may work through them without waiting for a live session.
- */
+/** Tests cover course sections and lessons, student progress, and lesson access. */
 class CurriculumTest extends TestCase
 {
     use RefreshDatabase;
@@ -142,7 +139,6 @@ class CurriculumTest extends TestCase
                 ->has('lesson.key_terms')
                 ->where('sections.0.lessons.0.id', $lesson->getKey())
                 ->where('sections.0.lessons.0.unlocked', true)
-                ->where('sections.0.lessons.0.url', route('student.lessons.show', ['lesson' => $lesson->getKey()]))
                 ->where('assessment.available', false)
                 ->where('assessment.preparing', true)
             );
@@ -170,7 +166,7 @@ class CurriculumTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Assessment')
-                ->where('assessment.title', 'What is momentum? check')
+                ->where('assessment.title', 'What is momentum? assessment')
                 ->has('assessment.questions', 5)
             );
 
@@ -276,7 +272,6 @@ class CurriculumTest extends TestCase
                 ->where('sections.0.title', 'Week 1 — Foundations')
                 ->where('sections.0.lessons.0.title', 'What is momentum?')
                 ->where('sections.0.lessons.0.unlocked', false)
-                ->where('sections.0.lessons.0.url', null)
                 ->where('progress.total', 1)
             );
 

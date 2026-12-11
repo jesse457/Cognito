@@ -5,12 +5,9 @@ declare(strict_types=1);
 namespace App\Enums;
 
 /**
- * The life of one withdrawal from an instructor's platform balance.
+ * Defines the status of one withdrawal from an instructor's platform balance.
  *
- * Pending → In transit → Paid (or Failed). Money is committed from the
- * moment the payout is requested, before the transfer lands.
- *
- * @see canTransitionTo() for the only legal moves between states.
+ * A payout starts as pending and can then move to in transit, paid or failed. Funds are committed when the payout is requested, before the transfer completes. See canTransitionTo() for the allowed transitions.
  */
 enum PayoutStatus: string
 {
@@ -19,6 +16,7 @@ enum PayoutStatus: string
     case Paid = 'paid';
     case Failed = 'failed';
 
+    /** Returns the display label for this case. */
     public function label(): string
     {
         return match ($this) {
@@ -29,13 +27,17 @@ enum PayoutStatus: string
         };
     }
 
-    /** Money has left (or is leaving) the instructor's spendable balance. */
+    /** Returns whether funds have been committed from the instructor's balance for this payout. */
     public function isCommitted(): bool
     {
         return in_array($this, [self::Pending, self::InTransit, self::Paid], true);
     }
 
-    /** @return list<self> */
+    /**
+     * Returns the statuses that this case can transition to.
+     *
+     * @return list<self>
+     */
     public function transitions(): array
     {
         return match ($this) {
@@ -45,12 +47,13 @@ enum PayoutStatus: string
         };
     }
 
+    /** Returns whether this case can transition to the given target status. */
     public function canTransitionTo(self $target): bool
     {
         return in_array($target, $this->transitions(), true);
     }
 
-    /** Values stored in the status column. */
+    /** Returns all values that are stored in the status column. */
     public static function values(): array
     {
         return array_map(static fn (self $status): string => $status->value, self::cases());

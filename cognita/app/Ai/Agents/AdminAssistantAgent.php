@@ -12,24 +12,26 @@ use Laravel\Ai\Promptable;
 use Stringable;
 
 /**
- * The administrator's system informant.
+ * Answers administrator questions from a snapshot of platform aggregates.
  *
- * It answers questions about the platform — how many users, courses, classes,
- * payments and moderation flags there are — from a server-computed snapshot
- * of aggregates. It has no tools and no raw data access: it cannot list
- * private records, and it is read-only by design.
+ * The snapshot is computed by the application and contains aggregate counts and totals. The agent has no tools and no access to individual records. It does not modify data.
  */
 #[MaxTokens(2048)]
 class AdminAssistantAgent implements Agent, HasProviderOptions
 {
     use Promptable;
 
+    /** Creates the agent with the snapshot text and an optional conversation history. */
     public function __construct(
         public string $snapshot,
         public string $conversation = '',
     ) {}
 
-    /** @return array<string, mixed> */
+    /**
+     * Returns provider options for the given provider from configuration.
+     *
+     * @return array<string, mixed>
+     */
     public function providerOptions(Lab|string $provider): array
     {
         $name = $provider instanceof Lab ? $provider->value : $provider;
@@ -38,12 +40,13 @@ class AdminAssistantAgent implements Agent, HasProviderOptions
         return is_array($options) ? $options : [];
     }
 
+    /** Returns the system instructions for this agent, including the context provided to the constructor. */
     public function instructions(): Stringable|string
     {
         return <<<PROMPT
 You are Cognita's administrator assistant, inside the read-only admin console.
 
-Answer questions about the system — accounts, courses, classes, payments, payouts, moderation and community activity — using ONLY the snapshot below. The snapshot is recomputed on every request, so treat it as current.
+Answer questions about the system, including accounts, courses, classes, payments, payouts, moderation and community activity, using ONLY the snapshot below. The snapshot is recomputed on every request, so treat it as current.
 
 Hard rules:
 - Read-only. Never claim you changed, deleted, promoted or confirmed anything. When an answer calls for action, point to the right console screen instead (People, Courses, Classes, Moderation) and stop there.

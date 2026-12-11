@@ -4,9 +4,7 @@ import { cn } from '@/lib/utils';
 type RingTone = 'brand' | 'live' | 'warn' | 'mentor' | 'info' | 'pink' | 'orange' | 'violet';
 
 interface ProgressRingProps {
-    /** How much of the ring is filled, 0–100. */
     value: number;
-    /** What sits in the middle of the ring; defaults to the rounded value. */
     label?: ReactNode;
     size?: 'sm' | 'md' | 'lg';
     tone?: RingTone;
@@ -31,9 +29,19 @@ const SIZES = {
 } as const;
 
 /**
- * A small circular meter: the value lives inside the ring, the fill shows how
- * far through a known total it is. A full ring is also used as a decorative
- * badge for plain counts, which is the pattern the dashboard cards follow.
+ * A circular progress indicator.
+ *
+ * The fill shows how much of a total is complete. The value is clamped to
+ * the range 0 to 100. When label is omitted, the rounded value is shown in
+ * the middle of the ring.
+ *
+ * @param props - Ring value, label, size, and color.
+ * @param props.value - How much of the ring is filled, from 0 to 100.
+ * @param props.label - The content shown in the middle of the ring. Defaults to the rounded value.
+ * @param props.size - The size of the ring. Defaults to md.
+ * @param props.tone - The color of the ring. Defaults to brand.
+ * @param props.className - Optional extra classes for the ring.
+ * @returns The progress ring element.
  */
 export default function ProgressRing({ value, label, size = 'md', tone = 'brand', className }: ProgressRingProps) {
     const clamped = Math.min(100, Math.max(0, value));

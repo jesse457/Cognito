@@ -37,7 +37,7 @@ class EnrollmentFactory extends Factory
         ];
     }
 
-    /** A course the instructor has confirmed as paid. */
+    /** This state marks the enrollment payment as confirmed and paid. */
     public function paid(int $amountCents = 4900): static
     {
         return $this->state(fn (array $attributes): array => [
@@ -47,7 +47,7 @@ class EnrollmentFactory extends Factory
         ]);
     }
 
-    /** A student who says they have paid and is waiting for confirmation. */
+    /** This state marks the enrollment as reported paid and waiting for instructor confirmation. */
     public function pending(): static
     {
         return $this->state(fn (array $attributes): array => [
@@ -56,7 +56,7 @@ class EnrollmentFactory extends Factory
         ]);
     }
 
-    /** An enrolment that has finished every lesson. */
+    /** This state marks the enrollment as completed. */
     public function completed(): static
     {
         return $this->state(fn (array $attributes): array => [

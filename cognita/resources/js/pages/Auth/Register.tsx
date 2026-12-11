@@ -5,6 +5,14 @@ import Button from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
 import { routes } from '@/lib/routes';
 
+/**
+ * The registration page.
+ *
+ * Submitting creates a student account. Password fields are cleared
+ * when the form finishes.
+ *
+ * @returns The registration form.
+ */
 export default function Register() {
     const form = useForm({ name: '', email: '', password: '', password_confirmation: '' });
     const errors = form.errors;
@@ -80,9 +88,15 @@ export default function Register() {
                         )}
                     </Field>
 
-                    <Button type="submit" variant="primary" className="mt-1 w-full" disabled={form.processing}>
-                        {form.processing ? 'Creating account' : 'Create account'}
-                        <ArrowRight size={16} weight="bold" aria-hidden="true" />
+                    <Button
+                        type="submit"
+                        variant="primary"
+                        loading={form.processing}
+                        className="mt-1 h-10 w-full text-[14px]"
+                        disabled={form.processing}
+                    >
+                        {form.processing ? 'Creating account…' : 'Create account'}
+                        {form.processing ? null : <ArrowRight size={16} weight="bold" aria-hidden="true" />}
                     </Button>
                 </form>
 

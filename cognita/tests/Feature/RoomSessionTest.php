@@ -14,15 +14,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
-/**
- * A room is a time and a token — never a canvas.
- *
- * These tests are the rule in executable form. The server tracks *which* room a
- * class is in, so every browser can be told to start drawing on a clean board at
- * the same moment, and it stores nothing else: no strokes, no snapshots, no
- * per-room ink of any kind. Everything durable about the board — the surface and
- * the PDF on it — survives a room.
- */
+/** Tests cover call room creation and ending, tokens, and the absence of stored drawings. */
 class RoomSessionTest extends TestCase
 {
     use RefreshDatabase;
@@ -57,7 +49,7 @@ class RoomSessionTest extends TestCase
 
         $first = $this->touch($instructor, $classroom);
 
-        // Leaving without ending the class keeps the same lesson and its board.
+        // Leaving and rejoining uses the same session.
         $this->leave($instructor, $classroom);
         $second = $this->touch($instructor, $classroom);
 
@@ -80,7 +72,7 @@ class RoomSessionTest extends TestCase
 
         $this->touch($instructor, $classroom);
 
-        // The board endpoint is the only write path, and it refuses ink.
+        // The board endpoint rejects stroke data.
         $this->actingAs($instructor)
             ->patchJson("/classes/{$classroom->id}/board", [
                 'strokes' => [
@@ -144,8 +136,7 @@ class RoomSessionTest extends TestCase
 
         $first = $this->touch($instructor, $classroom);
 
-        // A tab that vanished without leaving: the lesson is still the same one
-        // when the instructor's network comes back.
+        // The same session is used after time passes without the session ending.
         $this->travel(10)->minutes();
 
         $second = $this->touch($instructor, $classroom);
@@ -220,7 +211,6 @@ class RoomSessionTest extends TestCase
         $this->assertDatabaseCount('call_sessions', 1);
         $this->assertNull($classroom->callSessions()->firstOrFail()->ended_at);
 
-        // The student is still in the call and simply follows the new board.
         $this->assertSame($restarted['session'], $this->touch($student, $classroom)['session']);
 
         $this->actingAs($student)

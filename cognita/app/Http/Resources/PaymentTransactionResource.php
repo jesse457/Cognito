@@ -8,10 +8,19 @@ use App\Support\HumanTime;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** One card payment in an instructor's sales list. */
+/**
+ * Formats one card payment transaction for display in an instructor sales
+ * list.
+ */
 class PaymentTransactionResource extends JsonResource
 {
-    /** @return array<string, mixed> */
+    /**
+     * Formats the transaction for display in an instructor sales list. No
+     * database records are written.
+     *
+     * @param  Request  $request  Current request.
+     * @return array<string, mixed> Transaction fields: id, reference, status, status_label, amount_cents, fee_cents, net_cents, currency, student, course, and created_at.
+     */
     public function toArray(Request $request): array
     {
         return [

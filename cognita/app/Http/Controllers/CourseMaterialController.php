@@ -13,14 +13,23 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
+/**
+ * Serves course material files to users who are authorized to view them.
+ */
 class CourseMaterialController extends Controller
 {
     /**
-     * Serve a lesson file with byte-range support and revalidation.
+     * Serves one course material file to an authorized user.
      *
-     * Local files go through BinaryFileResponse, which answers Range requests
-     * itself. Object storage gets a short-lived URL so the storage service
-     * streams the bytes instead of proxying whole videos through PHP.
+     * No database records are written. Local files are returned as a file
+     * response with ETag revalidation and byte-range support. Files on object
+     * storage are served through a temporary redirect URL when available. The
+     * `download` query value selects an attachment disposition instead of
+     * inline display.
+     *
+     * @param  Request  $request  Current request with an optional `download` flag.
+     * @param  CourseMaterial  $material  File to serve.
+     * @return BinaryFileResponse|StreamedResponse|RedirectResponse|Response File response containing the material, or a redirect to a temporary object storage URL.
      */
     public function show(
         Request $request,

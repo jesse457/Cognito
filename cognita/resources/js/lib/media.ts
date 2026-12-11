@@ -1,13 +1,16 @@
 /**
- * A small window onto the real WebRTC connection behind a LiveKit room.
+ * Access to the WebRTC peer connections created by the call page.
  *
- * LiveKit keeps its peer connections private, so the call page records every one
- * that is created while it is mounted. That is enough to answer the question the
- * UI could otherwise only guess at: which network path was chosen, is it UDP or
- * a TCP fallback, and are audio packets actually arriving? When a call connects
- * but nobody can be heard, the answer is usually in here.
+ * The call page records each peer connection that is created while it is
+ * mounted. The recorded connections provide the selected network path and
+ * audio packet counts for diagnostics.
  */
 
+/**
+ * Peer connections recorded by watchPeerConnections.
+ *
+ * @property connections - The recorded peer connections.
+ */
 interface Recorder {
     connections: RTCPeerConnection[];
 }
@@ -21,8 +24,11 @@ function recorder(): Recorder | null {
 }
 
 /**
- * Start recording peer connections. Returns a function that puts the original
- * constructor back; call it when the page unmounts.
+ * Starts recording newly created peer connections.
+ *
+ * @returns A function that restores the original RTCPeerConnection constructor
+ *   and stops recording. This function does nothing when recording is already
+ *   unavailable or has already started.
  */
 export function watchPeerConnections(): () => void {
     if (typeof window === 'undefined' || typeof window.RTCPeerConnection !== 'function') {
@@ -55,10 +61,21 @@ export function watchPeerConnections(): () => void {
     };
 }
 
+/**
+ * The selected media path for a peer connection.
+ *
+ * @property protocol - The transport protocol, such as udp or tcp. Null when
+ *   ICE negotiation has not selected a candidate pair.
+ * @property route - direct when the server was reached directly, relay when
+ *   a TURN relay was used, or unknown when the route is not known.
+ * @property remote - The remote candidate address and port, or null when unknown.
+ * @property local - The local candidate address and port, or null when unknown.
+ * @property packetsIn - The number of inbound audio packets reported.
+ * @property packetsOut - The number of outbound audio packets reported.
+ * @property connected - Whether the connection state is connected.
+ */
 export interface MediaPath {
-    /** udp | tcp, or null while ICE has not settled. */
     protocol: string | null;
-    /** "direct" when the server was reachable, "relay" when TURN was needed. */
     route: 'direct' | 'relay' | 'unknown';
     remote: string | null;
     local: string | null;
@@ -68,8 +85,9 @@ export interface MediaPath {
 }
 
 /**
- * The selected candidate pair of the most advanced connection, plus the audio
- * packet counters. Null when no connection has been made yet.
+ * Returns the media path for the connection with the most inbound audio packets.
+ *
+ * @returns The media path, or null when no recorded connection is available.
  */
 export async function describeMediaPath(): Promise<MediaPath | null> {
     const connections = recorder()?.connections ?? [];
@@ -149,12 +167,17 @@ export async function describeMediaPath(): Promise<MediaPath | null> {
         return null;
     }
 
-    // The subscriber connection (the one with media arriving) is the interesting
-    // one once more than one person is in the room.
+    // Return the connection with the most inbound audio packets.
     return paths.sort((a, b) => b.packetsIn - a.packetsIn)[0];
 }
 
-/** "udp direct 192.168.1.20:7882 · 812 packets in" */
+/**
+ * Formats a media path as a short diagnostic label.
+ *
+ * @param path - The media path to format, or null.
+ * @returns A label such as "UDP direct 192.168.1.20:7882", or null when the
+ *   remote address is not known.
+ */
 export function describeMediaPathText(path: MediaPath | null): string | null {
     if (path === null || path.remote === null) {
         return null;

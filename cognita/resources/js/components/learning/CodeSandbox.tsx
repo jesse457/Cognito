@@ -29,12 +29,17 @@ const LANGUAGE_LABELS: Record<string, string> = {
 };
 
 /**
- * An AI answer's code block.
+ * A code block from a tutor answer.
  *
- * The student sees the result first: a web demo starts running in a sandboxed
- * iframe that has scripts but no access to this page, so the student can click,
- * drag and type inside the demo safely. The source sits behind one click for
- * anyone who wants to read it.
+ * Runnable HTML, CSS, and JavaScript code is run in a sandboxed iframe.
+ * Scripts are allowed in the iframe, but the iframe has no access to the
+ * parent page. The source code can be shown or hidden, copied, and, for
+ * runnable code, expanded to full screen.
+ *
+ * @param props - The code language and code text.
+ * @param props.language - The language of the code block.
+ * @param props.code - The code text to show and run.
+ * @returns The code block panel.
  */
 export default function CodeSandbox({ language, code }: CodeSandboxProps) {
     const key = effectiveLanguage(language.toLowerCase(), code);
@@ -190,8 +195,8 @@ export default function CodeSandbox({ language, code }: CodeSandboxProps) {
                             type="button"
                             onClick={() => setExpanded((current) => !current)}
                             className="demo-action"
-                            title={expanded ? 'Close full screen demo' : 'Full screen demo'}
-                            aria-label={expanded ? 'Close full screen demo' : 'Full screen demo'}
+                            title={expanded ? 'Close the full screen demo.' : 'Open the demo in full screen.'}
+                            aria-label={expanded ? 'Close the full screen demo.' : 'Open the demo in full screen.'}
                             aria-expanded={expanded}
                         >
                             {expanded ? (
@@ -229,7 +234,7 @@ export default function CodeSandbox({ language, code }: CodeSandboxProps) {
                         />
                     </div>
                     <div className="demo-stage-foot">
-                        <span>Click, drag and type inside the demo</span>
+                        <span>You can click, drag, and type inside the demo.</span>
                         <button
                             type="button"
                             onClick={() => {
@@ -278,7 +283,6 @@ export default function CodeSandbox({ language, code }: CodeSandboxProps) {
     );
 }
 
-/** Wrap a snippet in a standalone document the iframe can run. */
 function baseTag(): string {
     const href = typeof window === 'undefined' ? '/' : `${window.location.origin}/`;
 
@@ -399,7 +403,10 @@ const DEMO_BASE_STYLES = [
 
 const DEMO_UNSTYLED_LAYOUT = 'body{padding:24px}main,.demo{max-width:720px;margin:0 auto}';
 
-/** Lets Escape pressed inside the sandboxed demo close the full-screen view. */
+/**
+ * Script added to runnable demos. It notifies the parent page when Escape
+ * is pressed inside the demo, so the expanded view can close.
+ */
 const DEMO_PARENT_BRIDGE = `<script>
 document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape') {

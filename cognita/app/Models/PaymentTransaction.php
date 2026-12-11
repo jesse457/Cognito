@@ -9,11 +9,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * One card payment collected with Stripe Checkout.
+ * Stores one card payment collected through Stripe Checkout.
  *
- * A row is opened before the student is sent to Stripe and finished by the
- * signed webhook. It is the money trail; the enrolment stays the single access
- * decision.
+ * A transaction record is created before the student is redirected to Stripe. The signed webhook completes the transaction. The enrollment remains the record used to grant course access.
  */
 class PaymentTransaction extends Model
 {
@@ -33,7 +31,11 @@ class PaymentTransaction extends Model
         'payload',
     ];
 
-    /** @return array<string, string> */
+    /**
+     * Returns the attribute casts for this model.
+     *
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
@@ -45,25 +47,25 @@ class PaymentTransaction extends Model
         ];
     }
 
-    /** @return BelongsTo<Enrollment, $this> */
+    /** Returns the enrollment relation for this payment transaction. @return BelongsTo<Enrollment, $this> */
     public function enrollment(): BelongsTo
     {
         return $this->belongsTo(Enrollment::class);
     }
 
-    /** @return BelongsTo<Course, $this> */
+    /** Returns the course relation for this payment transaction. @return BelongsTo<Course, $this> */
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the instructor relation for this payment transaction. @return BelongsTo<User, $this> */
     public function instructor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'instructor_id');
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the student relation for this payment transaction. @return BelongsTo<User, $this> */
     public function student(): BelongsTo
     {
         return $this->belongsTo(User::class, 'student_id');

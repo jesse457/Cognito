@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-/** Work an instructor sets for one class, or for a whole course. */
+/** Stores an assignment set by an instructor for a classroom or a course. */
 class Assignment extends Model
 {
     /** @var list<string> */
@@ -31,6 +31,11 @@ class Assignment extends Model
         'max_points',
     ];
 
+    /**
+     * Returns the attribute casts for this model.
+     *
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
@@ -40,69 +45,70 @@ class Assignment extends Model
         ];
     }
 
+    /** Returns whether this assignment has an attached handout file. */
     public function hasHandout(): bool
     {
         return $this->file_path !== null;
     }
 
-    /** @return BelongsTo<Classroom, $this> */
+    /** Returns the classroom relation for this assignment. @return BelongsTo<Classroom, $this> */
     public function classroom(): BelongsTo
     {
         return $this->belongsTo(Classroom::class);
     }
 
-    /** @return BelongsTo<Course, $this> */
+    /** Returns the course relation for this assignment. @return BelongsTo<Course, $this> */
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
     }
 
-    /** @return BelongsTo<Lesson, $this> */
+    /** Returns the lesson relation for this assignment. @return BelongsTo<Lesson, $this> */
     public function lesson(): BelongsTo
     {
         return $this->belongsTo(Lesson::class);
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the creator relation for this assignment. @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    /** @return HasMany<AssignmentSubmission, $this> */
+    /** Returns the submissions relation for this assignment. @return HasMany<AssignmentSubmission, $this> */
     public function submissions(): HasMany
     {
         return $this->hasMany(AssignmentSubmission::class);
     }
 
-    /** @return HasOne<AssignmentSubmission, $this> */
+    /** Returns the submission for relation for this assignment. @return HasOne<AssignmentSubmission, $this> */
     public function submissionFor(): HasOne
     {
         return $this->hasOne(AssignmentSubmission::class);
     }
 
+    /** Returns whether the due date for this assignment has passed. */
     public function isOverdue(): bool
     {
         return $this->due_at !== null && $this->due_at->isPast();
     }
 
-    /** A course assignment is not tied to one class. */
+    /** Returns whether this assignment is set for a course and not for a specific classroom. */
     public function isCourseScoped(): bool
     {
         return $this->classroom_id === null && $this->course_id !== null;
     }
 
-    /** The line the UI shows under the title: the class, the course, or both. */
+    /** Returns the label shown under the assignment title in the user interface. The label is the classroom name, the course title, or both. If neither is set, the method states that the assignment is for all students. */
     public function audienceLabel(): string
     {
         return $this->classroom?->name
             ?? $this->course?->title
-            ?? 'All students';
+            ?? 'This assignment is for all students.';
     }
 
     /**
-     * The assignments a student may see: work for a class they belong to, plus
-     * course assignments for a course they are enrolled in.
+     * Limits the query to assignments that a student may see. This includes assignments for a classroom that the student belongs to and course assignments for a course in which the student is enrolled.
      *
      * @param  Builder<Assignment>  $query
      * @return Builder<Assignment>

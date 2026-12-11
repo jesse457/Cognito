@@ -8,13 +8,26 @@ use App\Enums\PollKind;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
+/**
+ * Validates data for creating a poll in a live class session.
+ */
 class StorePollRequest extends FormRequest
 {
+    /**
+     * Returns whether the request is allowed to proceed. Authorization for the
+     * target record is checked in the controller.
+     *
+     * @return bool Always true.
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * Trims each poll option and removes empty options before validation. Poll
+     * data in the request is replaced with the cleaned options.
+     */
     protected function prepareForValidation(): void
     {
         $options = $this->input('options');
@@ -41,7 +54,10 @@ class StorePollRequest extends FormRequest
     }
 
     /**
-     * @return array<string, mixed>
+     * Returns the validation rules for a new poll. Choice polls require
+     * between two and six options. The duration is in seconds.
+     *
+     * @return array<string, mixed> Validation rules keyed by field name.
      */
     public function rules(): array
     {

@@ -15,17 +15,15 @@ use Throwable;
 use ZipArchive;
 
 /**
- * Finds the lesson material that best matches a student's question.
+ * Retrieves lesson material that matches a student's question.
  *
- * Lesson bodies are searched directly. Attached files are read as plain text
- * when possible (text, Markdown, HTML, DOCX, PPTX and basic PDF), split into
- * small passages, and ranked against the question and the recent conversation.
- * Anything that cannot be read is reported as metadata-only so the tutor can
- * still mention that the file exists without inventing its contents.
+ * Lesson bodies are searched directly. Attached files are read as plain text when possible. Supported formats include text, Markdown, HTML, DOCX, PPTX and basic PDF text. File text is split into passages and ranked against the question and the recent conversation. Files that cannot be read are reported as metadata only, so the tutor can state that the file exists without using its contents.
  */
 class LessonResources
 {
     /**
+     * Returns passages from the lesson and its attached files that match the question, together with material metadata. Attached file text is read from the media disk and cached. This method may read files and the cache.
+     *
      * @param  list<array{role: string, text: string}>  $history
      * @return array{
      *     passages: list<array{source: string, text: string, kind: string}>,
@@ -68,7 +66,11 @@ class LessonResources
         ];
     }
 
-    /** @return list<array{source: string, text: string, kind: string}> */
+    /**
+     * Returns passages made from the lesson body text.
+     *
+     * @return list<array{source: string, text: string, kind: string}>
+     */
     private function lessonPassages(Lesson $lesson): array
     {
         $content = LessonText::plain($lesson->content);
@@ -88,6 +90,8 @@ class LessonResources
     }
 
     /**
+     * Ranks passages against the query and recent conversation and returns the highest ranked passages up to the configured limit. Passages already shown in the previous tutor answer are ranked lower when the student asks for another example.
+     *
      * @param  list<array{source: string, text: string, kind: string}>  $passages
      * @param  list<array{role: string, text: string}>  $history
      * @return list<array{source: string, text: string, kind: string}>
@@ -140,7 +144,11 @@ class LessonResources
         ));
     }
 
-    /** @param  list<array{role: string, text: string}>  $history */
+    /**
+     * Builds the search query from the current question and up to two earlier student messages.
+     *
+     * @param  list<array{role: string, text: string}>  $history
+     */
     private function query(string $question, array $history): string
     {
         $parts = [$question];
@@ -160,7 +168,11 @@ class LessonResources
         return implode(' ', $parts);
     }
 
-    /** @param  list<array{role: string, text: string}>  $history */
+    /**
+     * Returns the most recent tutor message text in lower case, or an empty string if there is none.
+     *
+     * @param  list<array{role: string, text: string}>  $history
+     */
     private function lastTutorText(array $history): string
     {
         foreach (array_reverse($history) as $message) {
@@ -172,6 +184,7 @@ class LessonResources
         return '';
     }
 
+    /** Returns whether the start of a passage appears in the previous tutor answer. */
     private function overlaps(string $answer, string $passage): bool
     {
         $needle = mb_strtolower(mb_substr($passage, 0, 80));
@@ -179,7 +192,11 @@ class LessonResources
         return $needle !== '' && str_contains($answer, $needle);
     }
 
-    /** @return list<string> */
+    /**
+     * Splits text into passages of complete sentences, with a maximum length of about 700 characters per passage.
+     *
+     * @return list<string>
+     */
     private function chunks(string $text): array
     {
         $plain = LessonText::plain($text);
@@ -215,12 +232,7 @@ class LessonResources
     }
 
     /**
-     * Extracted text for one attached file, cached by identity.
-     *
-     * Parsing PDFs/DOCX/PPTX on every tutor question is the expensive part
-     * of retrieval, and the same file is re-read for every student asking
-     * about the same lesson — so the extracted text is cached under a key
-     * that changes whenever the file is replaced (path + size + mtime).
+     * Returns the extracted text for one attached file, using the cache. Parsing PDF, DOCX and PPTX files on every tutor question would repeat the same work for each student. The cache key includes the file path, size and update time, so the cached text is replaced when the file changes. This method reads the media disk on cache misses.
      */
     private function materialText(CourseMaterial $material): string
     {
@@ -229,6 +241,7 @@ class LessonResources
         return Cache::remember($key, now()->addHour(), fn (): string => $this->extractMaterialText($material));
     }
 
+    /** Extracts plain text from an attached file on the media disk. Returns an empty string if the file is too large, is missing, or cannot be read in a supported format. */
     private function extractMaterialText(CourseMaterial $material): string
     {
         $maximum = max(100_000, (int) config('services.study.tutor.resource_bytes', 2_000_000));
@@ -271,12 +284,14 @@ class LessonResources
         return '';
     }
 
+    /** Returns whether a file extension and MIME type identify a text format that can be read directly. */
     private function isText(string $extension, string $mime): bool
     {
         return str_starts_with($mime, 'text/')
             || in_array($extension, ['txt', 'md', 'markdown', 'csv', 'html', 'htm', 'json', 'xml', 'svg'], true);
     }
 
+    /** Extracts text from one XML entry in a DOCX file in the ZIP archive. Removes temporary files that were created to read the archive. */
     private function officeText(Filesystem $disk, string $path, string $diskName, string $entry): string
     {
         $local = $this->localPath($disk, $path, $diskName);
@@ -301,6 +316,7 @@ class LessonResources
         }
     }
 
+    /** Extracts text from slides in a PPTX file in the ZIP archive. Removes temporary files that were created to read the archive. */
     private function slidesText(Filesystem $disk, string $path, string $diskName): string
     {
         $local = $this->localPath($disk, $path, $diskName);
@@ -336,6 +352,7 @@ class LessonResources
         }
     }
 
+    /** Extracts text from PDF content streams in the given bytes. Returns plain text. */
     private function pdfText(string $bytes): string
     {
         if (! preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $bytes, $matches)) {
@@ -371,6 +388,7 @@ class LessonResources
         return LessonText::plain($text);
     }
 
+    /** Decodes one PDF literal string by removing its outer parentheses and replacing escape sequences with spaces. */
     private function pdfString(string $string): string
     {
         $string = mb_substr($string, 1, -1);
@@ -380,6 +398,7 @@ class LessonResources
         return $string;
     }
 
+    /** Returns a local file path for reading an archive file. For local disks, returns the disk path. For other disks, copies the file to a temporary file and returns that path. */
     private function localPath(Filesystem $disk, string $path, string $diskName): ?string
     {
         $driver = (string) config('filesystems.disks.'.$diskName.'.driver', '');
@@ -399,6 +418,7 @@ class LessonResources
         return $temporary;
     }
 
+    /** Deletes a temporary file created by localPath() for a non-local disk. */
     private function removeTemporary(string $diskName, string $local): void
     {
         $driver = (string) config('filesystems.disks.'.$diskName.'.driver', '');

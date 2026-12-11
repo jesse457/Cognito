@@ -10,20 +10,17 @@ use App\Support\LessonText;
 use Illuminate\Support\Collection;
 
 /**
- * Retrieval over a fixed set of courses: the RAG half of every role assistant.
+ * Retrieves lesson material from a fixed set of courses for the role assistants.
  *
- * The caller decides the scope — a student's enrolled courses, or the courses
- * an instructor owns — and this service never widens it. Each lesson is
- * searched with {@see LessonResources} (body text plus attached files), then
- * the passages from all lessons are re-ranked against the question so a
- * multi-course assistant still answers from the most relevant material.
+ * The caller provides the courses to search. This service does not add other courses. Each lesson is searched with {@see LessonResources}, using the lesson body and attached files. Passages from all lessons are then ranked against the question.
  */
 class CourseKnowledge
 {
+    /** Creates the service with the lesson resources service. */
     public function __construct(private LessonResources $resources) {}
 
     /**
-     * The most relevant passages for a question, across the given courses.
+     * Returns the most relevant passages for a question from the given courses. Reads lesson content and attached files through LessonResources.
      *
      * @param  Collection<int, Course>  $courses
      * @param  list<array{role: string, text: string}>  $history
@@ -65,9 +62,7 @@ class CourseKnowledge
     }
 
     /**
-     * A compact outline of the courses: titles, structure and lesson types.
-     * Sent to the model so it can plan against what already exists instead of
-     * proposing duplicates.
+     * Returns a compact outline of the given courses, including titles, sections, lesson types and lesson statuses. The outline is used as context for the AI model.
      *
      * @param  Collection<int, Course>  $courses
      */
@@ -91,7 +86,7 @@ class CourseKnowledge
     }
 
     /**
-     * Lessons of the given courses, for callers that need a flat list.
+     * Returns all lessons from the given courses as a flat list.
      *
      * @param  Collection<int, Course>  $courses
      * @return list<Lesson>
@@ -112,6 +107,8 @@ class CourseKnowledge
     }
 
     /**
+     * Ranks passages against a question by keyword matches and returns the highest ranked passages up to the configured limit.
+     *
      * @param  list<array{source: string, text: string, kind: string}>  $passages
      * @return list<array{source: string, text: string, kind: string}>
      */

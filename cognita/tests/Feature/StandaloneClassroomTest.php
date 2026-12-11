@@ -12,10 +12,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
-/**
- * A class is its own module: key, roster, materials, board and call all
- * work with no course attached, and joining creates no enrolment.
- */
+/** Tests cover classes that operate without an attached course. */
 class StandaloneClassroomTest extends TestCase
 {
     use RefreshDatabase;

@@ -11,9 +11,23 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** The lesson tutor: one question, answered with the student's own weakness history. */
+/**
+ * Answers lesson questions from the lesson tutor for a student.
+ */
 class StudyAssistantController extends Controller
 {
+    /**
+     * Answers one student question about the current lesson.
+     *
+     * No database records are written by this method. The answer is streamed
+     * when the client accepts text/event-stream. Otherwise it is returned as
+     * JSON.
+     *
+     * @param  Request  $request  Request with a validated `question` and optional `history`.
+     * @param  Lesson  $lesson  Lesson the question is about.
+     * @param  StudyAssistant  $assistant  Lesson tutor service that prepares the answer.
+     * @return JsonResponse|StreamedResponse JSON responses contain a `data` key with the assistant answer.
+     */
     public function store(Request $request, Lesson $lesson, StudyAssistant $assistant): JsonResponse|StreamedResponse
     {
         $this->authorize('view', $lesson);

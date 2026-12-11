@@ -55,11 +55,10 @@ class CourseCatalogueTest extends TestCase
                 ->where('course.id', $course->getKey())
                 ->where('enrolled', false)
                 ->where('can_access', false)
-                ->where('enroll_url', route('student.courses.enroll', ['course' => $course->getKey()]))
+                ->where('can_enroll', true)
                 ->where('sections.0.title', 'Week 1')
                 ->where('sections.0.lessons.0.title', 'An introduction')
                 ->where('sections.0.lessons.0.unlocked', false)
-                ->where('sections.0.lessons.0.url', null)
             );
 
         $this->actingAs($student)
@@ -90,7 +89,6 @@ class CourseCatalogueTest extends TestCase
                 ->where('can_access', true)
                 ->where('sections.0.lessons.0.id', $lesson->getKey())
                 ->where('sections.0.lessons.0.unlocked', true)
-                ->where('sections.0.lessons.0.url', route('student.lessons.show', ['lesson' => $lesson]))
             );
 
         $this->actingAs($student)

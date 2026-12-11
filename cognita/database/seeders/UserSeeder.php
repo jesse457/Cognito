@@ -9,9 +9,11 @@ use App\Models\User;
 use Illuminate\Database\Seeder;
 
 /**
- * The fixed local accounts. Every password is `password`.
+ * This seeder creates fixed local accounts. The password for every account
+ * is password.
  *
- * Idempotent: keyed on the immutable email, so re-running updates in place.
+ * This seeder can run more than once without creating duplicates. Accounts
+ * are matched by email on rerun and updated in place.
  */
 class UserSeeder extends Seeder
 {

@@ -12,10 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
-/**
- * The extra instructor panel pages: the searchable class list, the cross-class
- * student roster and the attendance overview.
- */
+/** Tests cover the instructor class list, student roster, and attendance overview. */
 class InstructorPanelTest extends TestCase
 {
     use RefreshDatabase;
@@ -72,7 +69,7 @@ class InstructorPanelTest extends TestCase
                 ->has('classrooms', 1)
                 ->where('classrooms.0.name', 'Physics A')
                 ->where('classrooms.0.live', true)
-                ->where('classrooms.0.last_session', 'Room is open')
+                ->where('classrooms.0.last_session', 'The room is currently open.')
             );
 
         $this->actingAs($instructor)
@@ -168,7 +165,7 @@ class InstructorPanelTest extends TestCase
         $this->attend($students[1], $classA, $today, 8);
         $this->attend($students[0], $classA, $yesterday, 15);
 
-        // Another instructor's attendance must not enter these totals.
+        // Attendance from another instructor should not be included in these totals.
         $this->attend(
             User::factory()->student()->create(),
             Classroom::factory()->create(['name' => 'Elsewhere']),

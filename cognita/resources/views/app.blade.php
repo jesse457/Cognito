@@ -18,7 +18,7 @@
                 root.dataset.theme = dark ? 'dark' : 'light';
                 root.style.colorScheme = dark ? 'dark' : 'light';
             } catch {
-                // Storage can be unavailable; the provider still follows the system below.
+                // If storage is unavailable, the theme provider uses the system setting.
             }
         })();
     </script>

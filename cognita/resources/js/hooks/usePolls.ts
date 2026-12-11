@@ -5,6 +5,16 @@ import type { CreatePollInput, PollView } from '@/types';
 
 const REFRESH_MS = 3_000;
 
+/**
+ * Poll state and actions for a call.
+ *
+ * @property polls - All polls returned by the server, newest first as stored.
+ * @property active - The currently open poll, or null when no poll is open.
+ * @property refresh - Reloads polls from the server. Clears polls when inactive.
+ * @property create - Creates a poll and reloads the poll list.
+ * @property respond - Sends a response to a poll and applies the returned poll.
+ * @property close - Closes a poll and applies the returned poll.
+ */
 export interface PollApi {
     polls: PollView[];
     active: PollView | null;
@@ -15,9 +25,14 @@ export interface PollApi {
 }
 
 /**
- * Polls live on the server while the class is open. A short poll gives the
- * room one source of truth and lets a late joiner see the same question and
- * timer as everyone else.
+ * Loads and updates polls for a call from the server.
+ *
+ * Polls refresh every three seconds while the call is active and the tab is
+ * visible.
+ *
+ * @param classroomId - The classroom identifier used in poll request URLs.
+ * @param active - Whether polls should be loaded. When false, the poll list is cleared.
+ * @returns The poll list and poll actions.
  */
 export function usePolls(classroomId: number, active: boolean): PollApi {
     const [polls, setPolls] = useState<PollView[]>([]);
@@ -41,7 +56,7 @@ export function usePolls(classroomId: number, active: boolean): PollApi {
             const data = await requestData<{ polls: PollView[] }>(routes.callPolls(classroomId));
             setPolls(data.polls);
         } catch {
-            /* the next tick tries again; a missed poll fetch is not a call failure */
+            /* Keep the current polls. The next refresh tries again. */
         }
     }, [active, classroomId]);
 
@@ -55,8 +70,8 @@ export function usePolls(classroomId: number, active: boolean): PollApi {
         let cancelled = false;
 
         const load = async (): Promise<void> => {
-            // A hidden tab cannot show the results, so let the room rest and
-            // catch up as soon as the viewer returns.
+            // Do not load polls while the tab is hidden. Loading resumes
+            // when the tab becomes visible again.
             if (document.hidden) {
                 return;
             }
@@ -68,7 +83,7 @@ export function usePolls(classroomId: number, active: boolean): PollApi {
                     setPolls(data.polls);
                 }
             } catch {
-                /* keep the last good list */
+                /* Keep the last loaded poll list. */
             }
         };
 

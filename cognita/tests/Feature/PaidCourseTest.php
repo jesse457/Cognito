@@ -147,8 +147,7 @@ class PaidCourseTest extends TestCase
         $this->assertTrue($enrollment->isPending());
         $this->assertSame('BANK-4821', $enrollment->payment_reference);
 
-        // Reporting a payment is not proof: only the instructor's confirmation
-        // hands out a token for the room.
+        // The student still cannot get a call token after reporting payment.
         $this->actingAs($student)
             ->postJson("/classes/{$classroom->id}/call/token")
             ->assertForbidden();
@@ -224,7 +223,6 @@ class PaidCourseTest extends TestCase
             ]), $payload)
             ->assertForbidden();
 
-        // A student cannot call the instructor endpoint either.
         $this->actingAs($student)
             ->patch(route('instructor.classes.students.payment', [
                 'classroom' => $classroom->id,
@@ -342,7 +340,6 @@ class PaidCourseTest extends TestCase
                 ->where('sections.0.title', 'Week 1')
                 ->where('sections.0.lessons.0.title', 'The first lesson')
                 ->where('sections.0.lessons.0.unlocked', false)
-                ->where('sections.0.lessons.0.url', null)
             );
 
         $this->actingAs($student)
@@ -368,7 +365,6 @@ class PaidCourseTest extends TestCase
                 ->where('can_access', true)
                 ->where('sections.0.lessons.0.title', 'The first lesson')
                 ->where('sections.0.lessons.0.unlocked', true)
-                ->where('sections.0.lessons.0.url', route('student.lessons.show', ['lesson' => $lesson]))
             );
 
         $this->actingAs($student)

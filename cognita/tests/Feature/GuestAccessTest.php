@@ -7,10 +7,7 @@ namespace Tests\Feature;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
-/**
- * Every surface behind the auth middleware sends a guest to sign in, whatever
- * the role prefix or HTTP verb.
- */
+/** Tests cover guest redirects to sign in for protected routes. */
 class GuestAccessTest extends TestCase
 {
     #[DataProvider('protectedRoutes')]

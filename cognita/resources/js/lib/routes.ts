@@ -1,6 +1,21 @@
 /**
- * The app's route table, kept in one small file instead of a generated client.
- * Paths mirror routes/web.php.
+ * Application route paths and path builders.
+ *
+ * The paths mirror routes/web.php.
+ *
+ * @property welcome - Path to the welcome page.
+ * @property login - Path to the sign-in page.
+ * @property register - Path to the registration page.
+ * @property logout - Path for signing out.
+ * @property dashboard - Path to the main dashboard.
+ * @property profile - Path to the signed-in user's profile page.
+ * @property join - Path to the page for joining a class.
+ * @property admin - Paths for administrator pages.
+ * @property instructor - Paths for instructor pages.
+ * @property student - Paths for student pages.
+ * @property courseMaterial - Builds the path for a course material.
+ * @property call - Builds the path for a class call.
+ * @property board - Builds the path for a class board.
  */
 export const routes = {
     welcome: '/',
@@ -17,6 +32,7 @@ export const routes = {
         courses: '/admin/courses',
         classrooms: '/admin/classrooms',
         user: (id: number) => `/admin/users/${id}`,
+        userDestroy: (id: number) => `/admin/users/${id}`,
         userRole: (id: number) => `/admin/users/${id}/role`,
         assistant: '/admin/assistant',
         assistantChat: '/admin/assistant/chat',
@@ -41,7 +57,10 @@ export const routes = {
         editorImage: (courseId: number, lessonId: number) =>
             `/instructor/courses/${courseId}/lessons/${lessonId}/editor-image`,
         assignments: '/instructor/assignments',
+        assignmentStore: '/instructor/assignments',
         assignment: (id: number) => `/instructor/assignments/${id}`,
+        assignmentUpdate: (id: number) => `/instructor/assignments/${id}`,
+        assignmentDestroy: (id: number) => `/instructor/assignments/${id}`,
         assignmentBrief: (id: number) => `/instructor/assignments/${id}/brief`,
         assignmentGrade: (assignmentId: number, submissionId: number) =>
             `/instructor/assignments/${assignmentId}/submissions/${submissionId}`,
@@ -53,8 +72,20 @@ export const routes = {
         students: '/instructor/students',
         attendance: '/instructor/attendance',
         classrooms: '/instructor/classes',
+        classroomStore: '/instructor/classes',
         classroom: (id: number) => `/instructor/classes/${id}`,
-        assignmentCreate: (classroomId: number) => `/instructor/classes/${classroomId}/assignments/new`,
+        classroomUpdate: (id: number) => `/instructor/classes/${id}`,
+        classroomDestroy: (id: number) => `/instructor/classes/${id}`,
+        courseStore: '/instructor/courses',
+        courseUpdate: (id: number) => `/instructor/courses/${id}`,
+        courseDestroy: (id: number) => `/instructor/courses/${id}`,
+        sectionStore: (courseId: number) => `/instructor/courses/${courseId}/sections`,
+        sectionUpdate: (id: number) => `/instructor/sections/${id}`,
+        sectionDestroy: (id: number) => `/instructor/sections/${id}`,
+        lessonStore: (sectionId: number) => `/instructor/sections/${sectionId}/lessons`,
+        lessonUpdate: (id: number) => `/instructor/lessons/${id}`,
+        lessonDestroy: (id: number) => `/instructor/lessons/${id}`,
+        lessonAssessmentStore: (id: number) => `/instructor/lessons/${id}/assessment`,
         classroomKey: (id: number) => `/instructor/classes/${id}/key`,
         classMaterials: (id: number) => `/instructor/classes/${id}/materials`,
         classMaterial: (classroomId: number, documentId: number) =>
@@ -99,15 +130,33 @@ export const routes = {
     },
 
     courseMaterial: (id: number) => `/course-materials/${id}`,
+    courseMaterialDownload: (id: number) => `/course-materials/${id}?download=1`,
     call: (classroomId: number) => `/classes/${classroomId}/call`,
+    callDoctor: (classroomId: number) => `/classes/${classroomId}/call/doctor`,
     callSessionSchedule: (classroomId: number) => `/classes/${classroomId}/call/session/schedule`,
     callSessionStart: (classroomId: number) => `/classes/${classroomId}/call/session/start`,
+    callSessionTouch: (classroomId: number) => `/classes/${classroomId}/call/session/touch`,
+    callSessionLeave: (classroomId: number) => `/classes/${classroomId}/call/session/leave`,
+    callSessionRestart: (classroomId: number) => `/classes/${classroomId}/call/session/restart`,
+    callSessionEnd: (classroomId: number) => `/classes/${classroomId}/call/session/end`,
+    callBoardStrokes: (classroomId: number) => `/classes/${classroomId}/call/board/strokes`,
+    callAttendancePing: (classroomId: number, attendanceId: number) =>
+        `/classes/${classroomId}/call/attendance/${attendanceId}/ping`,
+    callAttendanceLeave: (classroomId: number, attendanceId: number) =>
+        `/classes/${classroomId}/call/attendance/${attendanceId}/leave`,
     callToken: (classroomId: number) => `/classes/${classroomId}/call/token`,
     callParticipantRemove: (classroomId: number, identity: string) =>
         `/classes/${classroomId}/call/participants/${encodeURIComponent(identity)}/remove`,
     callParticipantPermission: (classroomId: number, identity: string) =>
         `/classes/${classroomId}/call/participants/${encodeURIComponent(identity)}/permission`,
     board: (classroomId: number) => `/classes/${classroomId}/board`,
+    boardDocumentStore: (classroomId: number) => `/classes/${classroomId}/board/document`,
+    boardDocumentDestroy: (classroomId: number) => `/classes/${classroomId}/board/document`,
+    boardDocumentCurrent: (classroomId: number) => `/classes/${classroomId}/board/document`,
+    boardDocumentShow: (classroomId: number, documentId: number) =>
+        `/classes/${classroomId}/board/documents/${documentId}`,
+    boardDocumentPresent: (classroomId: number, documentId: number) =>
+        `/classes/${classroomId}/board/documents/${documentId}/present`,
     callPolls: (classroomId: number) => `/classes/${classroomId}/call/polls`,
     callPollRespond: (classroomId: number, pollId: number) =>
         `/classes/${classroomId}/call/polls/${pollId}/respond`,

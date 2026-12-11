@@ -22,13 +22,25 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** The self-paced course outline: sections, lessons and their files. */
+/**
+ * Manages the sections and lessons that make up a course outline. It also
+ * saves the order of sections and lessons.
+ */
 class CurriculumController extends Controller
 {
     public function __construct(
         private LessonAssessmentService $assessments,
     ) {}
 
+    /**
+     * Shows the course outline with its sections, lessons, and materials.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Course  $course  Course whose outline is shown.
+     * @return Response Inertia response rendering `Instructor/Curriculum` with the payload keys returned by editorProps().
+     */
     public function show(Request $request, Course $course): Response
     {
         $this->authorize('manageCurriculum', $course);
@@ -36,17 +48,30 @@ class CurriculumController extends Controller
         return Inertia::render('Instructor/Curriculum', $this->editorProps($course));
     }
 
-    /** The textbook editor: the same outline, opened as a writing surface. */
+    /**
+     * Shows the course outline in the text editor.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Course  $course  Course whose outline is edited.
+     * @return Response Inertia response rendering `Instructor/CourseEditor` with the payload keys returned by editorProps(), plus `editor_image_template`.
+     */
     public function edit(Request $request, Course $course): Response
     {
         $this->authorize('manageCurriculum', $course);
 
         return Inertia::render('Instructor/CourseEditor', array_merge($this->editorProps($course), [
-            'editor_image_template' => '/instructor/courses/'.$course->getKey().'/lessons/{lesson}/editor-image',
         ]));
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Builds the Inertia payload shared by the curriculum view and the text
+     * editor.
+     *
+     * @param  Course  $course  Course whose outline is loaded.
+     * @return array<string, mixed> Payload with `course`, `sections`, `materials`, `lessonTypes`, and `lessonStatuses` keys.
+     */
     private function editorProps(Course $course): array
     {
         $course->load([
@@ -103,7 +128,6 @@ class CurriculumController extends Controller
                                     ->values()
                                     ->all(),
                             ],
-                            'assessment_url' => route('instructor.lessons.assessment.store', ['lesson' => $lesson->getKey()]),
                         ])
                         ->values()
                         ->all(),
@@ -118,7 +142,6 @@ class CurriculumController extends Controller
                     'lesson_title' => $material->lesson?->title,
                     'mime_type' => $material->mime_type,
                     'size_label' => $material->sizeLabel(),
-                    'url' => route('course-materials.show', ['material' => $material->getKey()]),
                 ])
                 ->values()
                 ->all(),
@@ -134,8 +157,15 @@ class CurriculumController extends Controller
     }
 
     /**
-     * Persist outline order after a drag in the editor: section sequence
-     * and the lesson sequence inside each section, in one transaction.
+     * Saves the section order and the lesson order within each section, then
+     * redirects back with a success flash message.
+     *
+     * Updates section and lesson positions in the database inside one
+     * transaction.
+     *
+     * @param  Request  $request  Request with optional `sections` and `lessons` ordered ID lists.
+     * @param  Course  $course  Course whose outline is reordered.
+     * @return RedirectResponse Redirects back with a `success` flash message.
      */
     public function reorder(Request $request, Course $course): RedirectResponse
     {
@@ -163,9 +193,19 @@ class CurriculumController extends Controller
             }
         });
 
-        return back()->with('success', 'Outline order saved.');
+        return back()->with('success', 'The outline order was saved.');
     }
 
+    /**
+     * Adds a section to a course and redirects back with a success flash
+     * message.
+     *
+     * Creates the section record in the database.
+     *
+     * @param  StoreSectionRequest  $request  Validated section title, description, and optional position.
+     * @param  Course  $course  Course that receives the section.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function storeSection(StoreSectionRequest $request, Course $course): RedirectResponse
     {
         $this->authorize('manageCurriculum', $course);
@@ -179,9 +219,18 @@ class CurriculumController extends Controller
             'position' => $data['position'] ?? (int) $course->sections()->max('position') + 1,
         ]);
 
-        return back()->with('success', 'Section added.');
+        return back()->with('success', 'The section was added.');
     }
 
+    /**
+     * Updates one section and redirects back with a success flash message.
+     *
+     * Writes the section record in the database.
+     *
+     * @param  UpdateSectionRequest  $request  Validated section fields.
+     * @param  Section  $section  Section to update.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function updateSection(UpdateSectionRequest $request, Section $section): RedirectResponse
     {
         $this->authorize('update', $section);
@@ -195,18 +244,37 @@ class CurriculumController extends Controller
             'position' => $data['position'] ?? $section->position,
         ]);
 
-        return back()->with('success', 'Section updated.');
+        return back()->with('success', 'The section was updated.');
     }
 
+    /**
+     * Deletes one section and redirects back with a success flash message.
+     *
+     * Deletes the section record. Its lessons are removed with it.
+     *
+     * @param  Section  $section  Section to delete.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function destroySection(Section $section): RedirectResponse
     {
         $this->authorize('delete', $section);
 
         $section->delete();
 
-        return back()->with('success', 'Section and its lessons removed.');
+        return back()->with('success', 'The section and its lessons were removed.');
     }
 
+    /**
+     * Adds a lesson to a section and redirects back with a success flash
+     * message.
+     *
+     * Creates the lesson record in the database. When the lesson is published,
+     * its assessment is created or queued.
+     *
+     * @param  StoreLessonRequest  $request  Validated lesson fields.
+     * @param  Section  $section  Section that receives the lesson.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function storeLesson(StoreLessonRequest $request, Section $section): RedirectResponse
     {
         $this->authorize('create', [Lesson::class, $section]);
@@ -228,9 +296,19 @@ class CurriculumController extends Controller
             $this->assessments->ensureFor($lesson);
         }
 
-        return back()->with('success', 'Lesson added.');
+        return back()->with('success', 'The lesson was added.');
     }
 
+    /**
+     * Updates one lesson and redirects back with a success flash message.
+     *
+     * Writes the lesson record in the database. When the lesson is published,
+     * its assessment is created or queued.
+     *
+     * @param  UpdateLessonRequest  $request  Validated lesson fields.
+     * @param  Lesson  $lesson  Lesson to update.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function updateLesson(UpdateLessonRequest $request, Lesson $lesson): RedirectResponse
     {
         $this->authorize('update', $lesson);
@@ -252,15 +330,23 @@ class CurriculumController extends Controller
             $this->assessments->ensureFor($lesson);
         }
 
-        return back()->with('success', 'Lesson updated.');
+        return back()->with('success', 'The lesson was updated.');
     }
 
+    /**
+     * Deletes one lesson and redirects back with a success flash message.
+     *
+     * Deletes the lesson record in the database.
+     *
+     * @param  Lesson  $lesson  Lesson to delete.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function destroyLesson(Lesson $lesson): RedirectResponse
     {
         $this->authorize('delete', $lesson);
 
         $lesson->delete();
 
-        return back()->with('success', 'Lesson removed.');
+        return back()->with('success', 'The lesson was removed.');
     }
 }

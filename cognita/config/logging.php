@@ -12,9 +12,9 @@ return [
     | Default Log Channel
     |--------------------------------------------------------------------------
     |
-    | This option defines the default log channel that is utilized to write
-    | messages to your logs. The value provided here should match one of
-    | the channels present in the list of "channels" configured below.
+    | This value sets the default log channel.
+    | Log messages are written to this channel when no other channel is
+    | named. The value must match a channel defined in the channels array.
     |
     */
 
@@ -25,9 +25,9 @@ return [
     | Deprecations Log Channel
     |--------------------------------------------------------------------------
     |
-    | This option controls the log channel that should be used to log warnings
-    | regarding deprecated PHP and library features. This allows you to get
-    | your application ready for upcoming major versions of dependencies.
+    | These values set the log channel for PHP and library deprecation
+    | warnings. Logging deprecations helps prepare the application for
+    | major dependency upgrades.
     |
     */
 
@@ -41,9 +41,8 @@ return [
     | Log Channels
     |--------------------------------------------------------------------------
     |
-    | Here you may configure the log channels for your application. Laravel
-    | utilizes the Monolog PHP logging library, which includes a variety
-    | of powerful log handlers and formatters that you're free to use.
+    | This array defines the log channels for the application.
+    | Laravel uses the Monolog logging library.
     |
     | Available drivers: "single", "daily", "monthly", "slack", "syslog",
     |                    "errorlog", "monolog", "custom", "stack"

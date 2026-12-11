@@ -8,11 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * The one live call seat held by a signed-in account inside one class.
+ * Stores the live call seat held by one signed-in account in one classroom.
  *
- * The Laravel session id is the browser/device fingerprint: a reload keeps the
- * same session, while another browser signing in with the same account gets a
- * new one and is refused until this seat goes stale or the old call leaves.
+ * The Laravel session id identifies the browser session. A reload reuses the same session id. A different browser or device creates a different session id, and that session is refused while the existing seat is current.
  */
 class CallSeat extends Model
 {
@@ -25,6 +23,8 @@ class CallSeat extends Model
     ];
 
     /**
+     * Returns the attribute casts for this model.
+     *
      * @return array<string, string>
      */
     protected function casts(): array
@@ -34,13 +34,13 @@ class CallSeat extends Model
         ];
     }
 
-    /** @return BelongsTo<Classroom, $this> */
+    /** Returns the classroom relation for this call seat. @return BelongsTo<Classroom, $this> */
     public function classroom(): BelongsTo
     {
         return $this->belongsTo(Classroom::class);
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the user relation for this call seat. @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

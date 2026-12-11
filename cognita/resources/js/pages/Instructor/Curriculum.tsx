@@ -36,6 +36,15 @@ import type {
     LessonType,
 } from '@/types';
 
+/**
+ * Props for the instructor curriculum page.
+ *
+ * @property course - The course being edited.
+ * @property sections - Course sections with their lessons.
+ * @property materials - Files attached to the course's lessons.
+ * @property lessonTypes - Lesson type options for the lesson form.
+ * @property lessonStatuses - Lesson status options for the lesson form.
+ */
 interface CurriculumProps {
     course: {
         id: number;
@@ -51,12 +60,27 @@ interface CurriculumProps {
     lessonStatuses: OptionRow[];
 }
 
+/** Icons shown for each lesson type value. */
 const LESSON_ICONS: Record<string, typeof PlayCircle> = {
     video: PlayCircle,
     article: Article,
     quiz: Exam,
 };
 
+/**
+ * The instructor curriculum page for one course.
+ *
+ * This page shows the course outline. The instructor can add and edit
+ * sections and lessons, publish or unpublish a lesson, preview a lesson,
+ * and manage lesson files.
+ *
+ * @param props.course - The course being edited.
+ * @param props.sections - Course sections with their lessons.
+ * @param props.materials - Files attached to the course's lessons.
+ * @param props.lessonTypes - Lesson type options for the lesson form.
+ * @param props.lessonStatuses - Lesson status options for the lesson form.
+ * @returns The curriculum page.
+ */
 export default function InstructorCurriculum({
     course,
     sections,
@@ -73,8 +97,13 @@ export default function InstructorCurriculum({
     const [previewMaterial, setPreviewMaterial] = useState<MaterialRow | null>(null);
 
     /**
-     * The lesson endpoint takes the whole lesson, so a quick publish toggle
-     * sends the lesson as it stands with the one field changed.
+     * Changes a lesson's status to published or draft.
+     *
+     * The lesson endpoint requires the whole lesson. This function sends
+     * the current lesson data with only the status changed.
+     *
+     * @param lesson - The lesson to update.
+     * @param status - The new lesson status.
      */
     function updateLesson(lesson: LessonRow, status: LessonRow['status']): void {
         router.patch(
@@ -93,7 +122,7 @@ export default function InstructorCurriculum({
     }
 
     const lessonCount = sections.reduce((count, section) => count + section.lessons.length, 0);
-    /** New sections and lessons land at the end of the outline, not on top of it. */
+    // A new section is placed after the last section in the outline.
     const nextSectionPosition = sections.reduce(
         (highest, section) => Math.max(highest, section.position),
         -1,
@@ -121,7 +150,7 @@ export default function InstructorCurriculum({
                     <h1 className="page-title mt-1.5 truncate">{course.title}</h1>
                     <p className="page-sub max-w-[70ch]">
                         {course.description ??
-                            'Build the course students can work through between live classes. Sections and lessons are independent of the live room.'}
+                            'This course is for students to work through between live classes. Sections and lessons are separate from the live room.'}
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -137,13 +166,13 @@ export default function InstructorCurriculum({
             </header>
 
             <div className="kpi-row">
-                <Stat label="Sections" value={sections.length} hint="Modules in the outline" />
+                <Stat label="Sections" value={sections.length} hint="Sections shown in the outline." />
                 <Stat label="Lessons" value={lessonCount} hint={pluralize(published, 'published lesson')} />
-                <Stat label="Files" value={materials.length} hint="Attached to lessons" />
+                <Stat label="Files" value={materials.length} hint="Files attached to lessons." />
                 <Stat
                     label="Live rooms"
                     value={course.is_private ? 'Private' : 'Listed'}
-                    hint={course.is_private ? 'Only invited classes can open it' : 'Visible in the student catalogue'}
+                    hint={course.is_private ? 'Only invited classes can open this course.' : 'This course is visible in the student catalogue.'}
                 />
             </div>
 
@@ -170,7 +199,7 @@ export default function InstructorCurriculum({
                         <div className="card">
                             <EmptyState
                                 title="No sections yet"
-                                body="Start with a section such as “Week 1 — Foundations”, then add lessons inside it."
+                                body="Start with a section such as “Week 1: Foundations”, then add lessons inside it."
                                 action={
                                     <Button variant="tonal" onClick={() => setSectionModal('new')}>
                                         <Plus size={15} aria-hidden="true" />
@@ -268,7 +297,7 @@ export default function InstructorCurriculum({
                                                                 className="btn btn-quiet btn-sm"
                                                                 title="Write a fresh check for this lesson"
                                                                 onClick={() =>
-                                                                    router.post(lesson.assessment_url, { preserveScroll: true })
+                                                                    router.post(routes.instructor.lessonAssessmentStore(lesson.id), { preserveScroll: true })
                                                                 }
                                                             >
                                                                 <Exam size={14} aria-hidden="true" />
@@ -280,7 +309,7 @@ export default function InstructorCurriculum({
                                                                 className="btn btn-quiet btn-sm"
                                                                 title="Write a check for this lesson"
                                                                 onClick={() =>
-                                                                    router.post(lesson.assessment_url, { preserveScroll: true })
+                                                                    router.post(routes.instructor.lessonAssessmentStore(lesson.id), { preserveScroll: true })
                                                                 }
                                                             >
                                                                 <Exam size={14} aria-hidden="true" />
@@ -412,7 +441,7 @@ export default function InstructorCurriculum({
             <Modal
                 open={preview !== null}
                 title={preview?.title ?? 'Lesson preview'}
-                description={preview === null ? undefined : `What a student sees — ${preview.type_label}`}
+                description={preview === null ? undefined : `What a student sees: ${preview.type_label}`}
                 onClose={() => setPreview(null)}
             >
                 {preview !== null ? <LessonPreview lesson={preview} /> : null}
@@ -471,14 +500,25 @@ export default function InstructorCurriculum({
     );
 }
 
-/** The position a new lesson takes inside its section. */
+/**
+ * Returns the position for a new lesson at the end of a section.
+ *
+ * @param section - The section the new lesson will be added to.
+ * @returns The position after the last lesson in the section.
+ */
 function nextLessonPosition(section: SectionRow): number {
     return section.lessons.reduce((highest, lesson) => Math.max(highest, lesson.position), -1) + 1;
 }
 
 /**
- * The lesson as a student would read it: the same video, the same notes, the
- * same files. The instructor can check a lesson before it is published.
+ * Shows a lesson as a student would see it.
+ *
+ * The preview shows the same video, written content, and file count that
+ * a student sees. The instructor can use it to check a lesson before
+ * publishing it.
+ *
+ * @param props.lesson - The lesson to preview.
+ * @returns The lesson preview.
  */
 function LessonPreview({ lesson }: { lesson: LessonRow }) {
     const embed = embedUrl(lesson.video_url);
@@ -532,6 +572,15 @@ function LessonPreview({ lesson }: { lesson: LessonRow }) {
     );
 }
 
+/**
+ * Shows the form for adding or editing a section.
+ *
+ * @param props.courseId - The course ID the section belongs to.
+ * @param props.section - The section being edited, or undefined for a new section.
+ * @param props.nextPosition - The position to use for a new section.
+ * @param props.onDone - Called after the section is saved.
+ * @returns The section form.
+ */
 function SectionForm({
     courseId,
     section,
@@ -540,7 +589,7 @@ function SectionForm({
 }: {
     courseId: number;
     section?: SectionRow;
-    /** Where a new section lands in the outline. */
+    /** The position for a new section, after the last section in the outline. */
     nextPosition: number;
     onDone: () => void;
 }) {
@@ -568,7 +617,7 @@ function SectionForm({
                         id={id}
                         value={form.data.title}
                         onChange={(event) => form.setData('title', event.target.value)}
-                        placeholder="Week 1 — Foundations"
+                        placeholder="Week 1: Foundations"
                         invalid={Boolean(form.errors.title)}
                     />
                 )}
@@ -604,6 +653,17 @@ function SectionForm({
     );
 }
 
+/**
+ * Shows the form for adding or editing a lesson.
+ *
+ * @param props.sectionId - The section ID the lesson belongs to.
+ * @param props.lesson - The lesson being edited, or undefined for a new lesson.
+ * @param props.nextPosition - The position to use for a new lesson.
+ * @param props.lessonTypes - Lesson type options for the form.
+ * @param props.lessonStatuses - Lesson status options for the form.
+ * @param props.onDone - Called after the lesson is saved.
+ * @returns The lesson form.
+ */
 function LessonForm({
     sectionId,
     lesson,
@@ -614,7 +674,7 @@ function LessonForm({
 }: {
     sectionId: number;
     lesson?: LessonRow;
-    /** Where a new lesson lands inside its section. */
+    /** The position for a new lesson, after the last lesson in its section. */
     nextPosition: number;
     lessonTypes: OptionRow[];
     lessonStatuses: OptionRow[];
@@ -682,7 +742,7 @@ function LessonForm({
             </div>
 
             {form.data.type === 'video' ? (
-                <Field label="Video URL" hint="YouTube, Vimeo or a direct video link." error={form.errors.video_url}>
+                <Field label="Video URL" hint="Paste a YouTube, Vimeo, or direct video link." error={form.errors.video_url}>
                     {(id) => (
                         <TextInput
                             id={id}
@@ -752,6 +812,15 @@ function LessonForm({
     );
 }
 
+/**
+ * Shows the files attached to a lesson.
+ *
+ * @param props.materials - Files attached to the lesson.
+ * @param props.onPreview - Called when a file preview is requested.
+ * @param props.onRemove - Called when a file removal is requested.
+ * @param props.onUpload - Called when a file upload is requested.
+ * @returns The lesson materials list, or an empty state when there are no files.
+ */
 function LessonMaterials({
     materials,
     onPreview,
@@ -800,7 +869,7 @@ function LessonMaterials({
                                 Preview
                             </button>
                         ) : (
-                            <a href={material.url} target="_blank" rel="noreferrer" className="btn btn-quiet btn-sm">
+                            <a href={routes.courseMaterial(material.id)} target="_blank" rel="noreferrer" className="btn btn-quiet btn-sm">
                                 Open
                             </a>
                         )}
@@ -825,6 +894,14 @@ function LessonMaterials({
     );
 }
 
+/**
+ * Shows the form for uploading a file to a lesson.
+ *
+ * @param props.courseId - The course ID the lesson belongs to.
+ * @param props.lessonId - The lesson ID the file will be attached to.
+ * @param props.onDone - Called after the file is uploaded.
+ * @returns The upload form.
+ */
 function MaterialComposer({
     courseId,
     lessonId,

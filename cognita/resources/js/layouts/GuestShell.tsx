@@ -15,21 +15,23 @@ const promises = [
     {
         icon: Microphone,
         title: 'A room for every class',
-        body: 'Voice, the shared board and the roll call live in the same room.',
+        body: 'Audio, the shared board and attendance are in the same room.',
     },
     {
         icon: PenNib,
         title: 'The board belongs to the room',
-        body: 'Ink from one lesson never leaks into the next one.',
+        body: 'Drawings from one lesson are not carried into the next lesson.',
     },
 ];
 
 /**
- * The public side of the product: a pitch on the left, the door on the right.
+ * Layout for public pages.
  *
- * The sheet of graph paper behind it is the product itself — every class in
- * Cognita happens on a board — and it keeps the page from reading like a
- * generic sign-in form.
+ * This shell shows a short introduction on the left and the page content
+ * on the right. It is used for the sign-in and registration pages.
+ *
+ * @param props.children - The page content shown inside this layout.
+ * @returns The guest layout with the header and introduction.
  */
 export default function GuestShell({ children }: { children: ReactNode }) {
     const page = usePage<SharedProps>();

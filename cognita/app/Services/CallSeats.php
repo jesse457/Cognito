@@ -10,17 +10,16 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
- * One account, one live seat per class.
+ * Manages one live call seat per account per classroom.
  *
- * A second browser or device using the same account is refused while the seat
- * is fresh. The seat is refreshed by the call heartbeat and released on leave,
- * so a crashed browser only blocks the account for a short grace period.
+ * A second browser or device using the same account is refused while the existing seat is current. The call heartbeat refreshes the seat, and leaving the call releases the seat. If a browser closes without leaving, the account is blocked only until the seat becomes stale.
  */
 class CallSeats
 {
-    /** The default grace period when a browser disappears without leaving. */
+    /** The default period, in seconds, after which a seat is considered stale if the browser closes without leaving the call. */
     public const STALE_SECONDS = 45;
 
+    /** Claims or refreshes the live call seat for a user in a classroom. Runs in a database transaction. Creates a seat if none exists. Aborts with HTTP 409 if the account already has a current seat in another browser session. */
     public function claim(Classroom $classroom, User $user, string $sessionId): CallSeat
     {
         return DB::transaction(function () use ($classroom, $user, $sessionId): CallSeat {
@@ -57,6 +56,7 @@ class CallSeats
         });
     }
 
+    /** Deletes the live call seat for a user in a classroom if the session id matches the stored seat. This method deletes from the database. */
     public function release(Classroom $classroom, User $user, string $sessionId): void
     {
         CallSeat::query()
@@ -66,6 +66,7 @@ class CallSeats
             ->delete();
     }
 
+    /** Deletes all live call seats for a classroom from the database. */
     public function clearClassroom(Classroom $classroom): void
     {
         CallSeat::query()->where('classroom_id', $classroom->getKey())->delete();

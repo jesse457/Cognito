@@ -3,12 +3,23 @@ import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
- * The waiting room.
+ * The waiting room shown before a session opens.
  *
- * A student who enters a session the instructor announced waits here. Nothing
- * is recorded and nobody is heard until the instructor starts the session: the
- * page watches the room, and the moment it opens the student is offered the
- * call. A session that ends while somebody waits closes the door for good.
+ * A student waits here after entering a session that the instructor has
+ * announced. Nothing is recorded and the student is not heard until the
+ * instructor starts the session. The page polls the session state. When the
+ * session opens, the student is offered the option to join. When the session
+ * ends before it opens, onEnded is called.
+ *
+ * @param props - Session details, the polling endpoint, and callbacks.
+ * @param props.title - The session title, or null to use a default title.
+ * @param props.description - The session description written by the instructor, or null.
+ * @param props.startsAt - The session start time as phrased by the server, such as "Today at 15:00" or "in 20 min". Null when no start time is available.
+ * @param props.host - The instructor name, or null when not available.
+ * @param props.touchUrl - The endpoint that returns the current session state. The waiting room polls this endpoint.
+ * @param props.onJoin - Called when the session has opened and the student chooses to join.
+ * @param props.onEnded - Called when the session is closed before it opens.
+ * @returns The waiting room screen.
  */
 export default function WaitingRoom({
     title,
@@ -20,16 +31,11 @@ export default function WaitingRoom({
     onEnded,
 }: {
     title: string | null;
-    /** What the session covers, written by the instructor. */
     description: string | null;
-    /** Already phrased by the server: "Today · 15:00", "in 20 min". */
     startsAt: string | null;
     host: string | null;
-    /** The heartbeat endpoint; it answers with the state of the session. */
     touchUrl: string;
-    /** Called when the session opens and the student wants to come in. */
     onJoin: () => void;
-    /** Called when the session is closed before it ever opened. */
     onEnded: () => void;
 }) {
     const [state, setState] = useState<'waiting' | 'live' | 'passed'>('waiting');
@@ -63,7 +69,7 @@ export default function WaitingRoom({
                     onEnded();
                 }
             } catch {
-                /* A missed check is not a failed wait: the next one comes round. */
+                /* Ignore a failed check. The next check runs in 5 seconds. */
             }
         }
 
@@ -133,7 +139,7 @@ export default function WaitingRoom({
                         </p>
                         <p className="mt-4 flex items-center justify-center gap-2 text-[11.5px] text-stage-ink/40">
                             <span className="live-dot" aria-hidden="true" />
-                            Waiting for the room to open
+                            Waiting for the instructor to open the room.
                         </p>
                     </>
                 )}

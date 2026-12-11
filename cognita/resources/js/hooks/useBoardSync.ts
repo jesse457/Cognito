@@ -5,10 +5,14 @@ import type { BoardState, BoardSurface } from '@/types';
 const DEBOUNCE_MS = 600;
 
 /**
- * The parts of the board the server accepts as a partial update.
+ * Board fields that can be saved to the server.
  *
- * Note what is missing: ink. Drawings travel over the realtime channel and are
- * never written down, so this is the whole durable surface of a class board.
+ * Strokes are not included. Strokes are sent over the realtime channel and
+ * are not stored by this hook.
+ *
+ * @property surface - The board surface to save.
+ * @property page - The board page to save.
+ * @property pages - The total number of board pages to save.
  */
 export interface BoardPatch {
     surface?: BoardSurface;
@@ -16,35 +20,49 @@ export interface BoardPatch {
     pages?: number;
 }
 
+/**
+ * Options for saving a board patch.
+ *
+ * @property immediate - When true, sends the patch immediately instead of
+ *   waiting for the debounce delay.
+ */
 export interface SaveOptions {
-    /** Bypass the debounce: surface changes and page flips are worth a round trip. */
     immediate?: boolean;
 }
 
+/**
+ * Board save functions.
+ *
+ * @property save - Queues a board patch to save.
+ * @property drop - Discards queued patches and any pending save timer.
+ */
 export interface BoardSync {
     save: (patch: BoardPatch, options?: SaveOptions) => void;
-    /** Drop anything queued — the room ended, so there is nothing to save. */
     drop: () => void;
 }
 
 /**
- * Saving the board, batched.
+ * Saves board settings to the server.
  *
- * Only settings reach this file — surface, page and page count — so a lesson
- * usually produces a handful of requests in total. A
- * fast hand produces none at all: strokes are realtime frames and are gone when
- * the room closes.
+ * Patches are debounced unless immediate is set. Only one request is sent at
+ * a time. Strokes are not saved by this hook.
+ *
+ * @param url - The URL for board patch requests.
+ * @param onError - Called with the error message for a failed save that
+ *   returned a client error status.
+ * @param onSaved - Called with the board state returned by the server. The
+ *   returned state can include a room opened while the save was in progress.
+ * @returns Functions to save and discard board patches.
  */
 export function useBoardSync(
     url: string,
     onError: (message: string) => void,
-    /** The server's answer: it may have opened a room while saving. */
     onSaved?: (state: BoardState) => void,
 ): BoardSync {
     const queued = useRef<BoardPatch>({});
     const timer = useRef<number | null>(null);
     const inFlight = useRef(false);
-    /** Bumped by every edit, so an older answer is never adopted over a newer one. */
+    /** Incremented for each edit so a response to an older save is ignored. */
     const revision = useRef(0);
     const flushRef = useRef<() => void>(() => undefined);
     const handleError = useRef(onError);
@@ -58,8 +76,8 @@ export function useBoardSync(
             timer.current = null;
         }
 
-        // One request at a time: the server must see the surface and page in
-        // the order the instructor changed them.
+        // Send one request at a time so the server receives surface and page
+        // changes in the order they were made.
         if (inFlight.current) {
             return;
         }
@@ -76,8 +94,8 @@ export function useBoardSync(
 
         void patchJson<BoardState>(url, patch)
             .then((state) => {
-                // A newer edit superseded this answer; its own response will
-                // carry the final surface and page.
+                // Ignore this response when a newer edit has been queued.
+                // The response to the newer save contains the final values.
                 if (revision.current === sentAt) {
                     handleSaved.current?.(state);
                 }
@@ -86,7 +104,7 @@ export function useBoardSync(
                 if (error instanceof ApiError && error.status < 500) {
                     handleError.current(error.message);
                 }
-                // Network failures are retried by the next edit.
+                // Ignore network failures here. The next edit sends the patch again.
             })
             .finally(() => {
                 inFlight.current = false;
@@ -110,7 +128,8 @@ export function useBoardSync(
                 return;
             }
 
-            // A request already on the wire will pick this up when it lands.
+            // A request is already in progress. It sends queued patches when
+            // it finishes.
             if (inFlight.current) {
                 return;
             }

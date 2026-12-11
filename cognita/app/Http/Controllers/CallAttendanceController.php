@@ -11,12 +11,25 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Browser heartbeats for the automatic attendance record created at join time.
+ * Receives browser heartbeat and leave requests for attendance records
+ * created when a student joins a call.
  */
 class CallAttendanceController extends Controller
 {
     public function __construct(private readonly AttendanceTracker $attendance) {}
 
+    /**
+     * Records a heartbeat for one attendance record and returns its last seen
+     * time.
+     *
+     * Updates the attendance record in the database. Aborts with 404 when the
+     * record does not belong to the classroom.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Classroom  $classroom  Classroom that owns the attendance record.
+     * @param  AttendanceRecord  $attendance  Attendance record to update.
+     * @return JsonResponse JSON body contains `data` with `last_seen_at`.
+     */
     public function ping(Request $request, Classroom $classroom, AttendanceRecord $attendance): JsonResponse
     {
         $this->authorize('ping', $attendance);
@@ -29,6 +42,17 @@ class CallAttendanceController extends Controller
         ]);
     }
 
+    /**
+     * Marks one attendance record as left and returns its leave time.
+     *
+     * Updates the attendance record in the database. Aborts with 404 when the
+     * record does not belong to the classroom.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Classroom  $classroom  Classroom that owns the attendance record.
+     * @param  AttendanceRecord  $attendance  Attendance record to update.
+     * @return JsonResponse JSON body contains `data` with `left_at`.
+     */
     public function leave(Request $request, Classroom $classroom, AttendanceRecord $attendance): JsonResponse
     {
         $this->authorize('leave', $attendance);

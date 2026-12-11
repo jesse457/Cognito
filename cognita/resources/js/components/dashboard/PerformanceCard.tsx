@@ -9,8 +9,18 @@ interface PerformanceCardProps {
 }
 
 /**
- * The semicircular gauge at the top of a dashboard: one number, the rate it
- * measures, and a short caption that gives the number a name.
+ * A card with a semicircular gauge for one percentage.
+ *
+ * The card shows a title, a subtitle, the percentage in a semicircular
+ * gauge, and a caption under the percentage.
+ *
+ * @param props - Card text and the percentage to show.
+ * @param props.title - The card heading.
+ * @param props.subtitle - The text shown under the heading. It also names the percentage for assistive technology.
+ * @param props.percent - The percentage to show, from 0 to 100. Values outside this range are clamped.
+ * @param props.caption - The short caption shown under the percentage.
+ * @param props.className - Optional extra classes for the card.
+ * @returns The performance card element.
  */
 export default function PerformanceCard({ title, subtitle, percent, caption, className }: PerformanceCardProps) {
     const clamped = Math.min(100, Math.max(0, Math.round(percent)));

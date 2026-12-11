@@ -9,7 +9,6 @@ interface CallHeaderProps {
     instructor: string | null;
     joinCode: string;
     backUrl: string;
-    /** The instructor's register, or null for everyone else. */
     attendanceUrl: string | null;
     inCall: boolean;
     reconnecting: boolean;
@@ -24,7 +23,33 @@ interface CallHeaderProps {
     onShowHands: () => void;
 }
 
-/** The strip above the stage: where you are, who is here, and how loud it is. */
+/**
+ * The header shown at the top of the call screen.
+ *
+ * The header shows the class name, course, and instructor. It also shows
+ * the class key, live and recording status, raised hands, participant
+ * count, and the notification sound toggle.
+ *
+ * @param props - Class details, call state, and callbacks.
+ * @param props.name - The name of the class.
+ * @param props.course - The course name, or null when the class has no course.
+ * @param props.instructor - The instructor name, or null when not available.
+ * @param props.joinCode - The class key shown and copied from the header.
+ * @param props.backUrl - The URL that the back button links to.
+ * @param props.attendanceUrl - The URL of the instructor attendance register. Null for participants who cannot see it.
+ * @param props.inCall - Whether the local participant is in the call.
+ * @param props.reconnecting - Whether the call connection is being re established.
+ * @param props.participantCount - The number of participants in the call.
+ * @param props.raisedHands - The number of raised hands.
+ * @param props.soundMuted - Whether notification sounds are muted.
+ * @param props.copied - Whether the class key was just copied.
+ * @param props.recording - Whether the lesson is being recorded on this device.
+ * @param props.recordingSeconds - The elapsed recording time in seconds.
+ * @param props.onToggleSound - Called to turn notification sounds on or off.
+ * @param props.onCopyKey - Called to copy the class key.
+ * @param props.onShowHands - Called to open the participants panel at the raised hands list.
+ * @returns The call header element.
+ */
 export default function CallHeader({
     name,
     course,
@@ -73,7 +98,7 @@ export default function CallHeader({
                     target="_blank"
                     rel="noreferrer"
                     className="call-control h-9 min-w-9 px-2"
-                    title="Attendance for this class — opens in a new tab so the call stays up"
+                    title="Attendance for this class. Opens in a new tab so the call stays open."
                     aria-label="Open attendance in a new tab"
                 >
                     <CalendarCheck size={16} aria-hidden="true" />
@@ -99,7 +124,7 @@ export default function CallHeader({
                     type="button"
                     onClick={onShowHands}
                     className="stage-chip stage-chip-warn transition hover:brightness-110"
-                    title={`${raisedHands} hand(s) raised — open participants`}
+                    title={`${raisedHands} hand(s) raised. Open the participants panel.`}
                 >
                     <HandPalm size={13} weight="fill" aria-hidden="true" />
                     <span className="tabular">{raisedHands}</span>

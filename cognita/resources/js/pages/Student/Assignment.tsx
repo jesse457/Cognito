@@ -5,21 +5,44 @@ import { routes } from '@/lib/routes';
 import { cn, formatMoment } from '@/lib/utils';
 import type { AssignmentDetailView, AssignmentSubmissionView } from '@/types';
 
+/**
+ * Props for the student assignment detail page.
+ *
+ * @property assignment - The assignment shown on the page.
+ * @property submission - The student's submission, or null if none has been made.
+ */
 interface AssignmentProps {
     assignment: AssignmentDetailView;
     submission: AssignmentSubmissionView | null;
-    submit_url: string;
 }
 
-export default function StudentAssignment({ assignment, submission, submit_url: submitUrl }: AssignmentProps) {
+/**
+ * The student assignment detail page.
+ *
+ * This page shows the assignment instructions and brief. The student can
+ * submit a written answer or a file before the due date. After grading,
+ * the page shows the grade and feedback.
+ *
+ * @param props.assignment - The assignment shown on the page.
+ * @param props.submission - The student's submission, or null if none has been made.
+ * @returns The assignment detail page.
+ */
+export default function StudentAssignment({ assignment, submission }: AssignmentProps) {
     const form = useForm<{ body: string; file: File | null }>({
         body: submission?.body ?? '',
         file: null,
     });
     const graded = submission?.status === 'graded';
+    const duePassed =
+        assignment.overdue ||
+        (assignment.due_at !== null && new Date(assignment.due_at).getTime() <= Date.now());
 
     function submit(): void {
-        form.post(submitUrl, { forceFormData: true, preserveScroll: true });
+        if (duePassed) {
+            return;
+        }
+
+        form.post(routes.student.assignmentSubmit(assignment.id), { forceFormData: true, preserveScroll: true });
     }
 
     return (
@@ -68,8 +91,8 @@ export default function StudentAssignment({ assignment, submission, submit_url: 
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
                                 {assignment.lesson ? <span className="chip chip-neutral">{assignment.lesson}</span> : null}
-                                {assignment.file_url ? (
-                                    <a href={assignment.file_url} className="btn btn-outline btn-sm">
+                                {assignment.has_file ? (
+                                    <a href={routes.student.assignmentBrief(assignment.id)} className="btn btn-outline btn-sm">
                                         <DownloadSimple size={14} aria-hidden="true" />
                                         {assignment.file_name ?? 'Download brief'}
                                     </a>
@@ -117,6 +140,12 @@ export default function StudentAssignment({ assignment, submission, submit_url: 
                                 <p className="eyebrow">Your submission</p>
                                 <h2 className="section-title mt-1">Hand in your work</h2>
                             </div>
+                            {duePassed ? (
+                                <p role="alert" className="rounded-lg border border-danger/25 bg-danger-soft/60 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-danger">
+                                    The due date has passed. Submissions are closed for this assignment
+                                    {assignment.due_at ? <> ({formatMoment(assignment.due_at)})</> : null}.
+                                </p>
+                            ) : null}
                             <Field label="Answer" error={form.errors.body} hint="Write your answer here, or attach a file below.">
                                 {(id) => (
                                     <TextArea
@@ -125,6 +154,7 @@ export default function StudentAssignment({ assignment, submission, submit_url: 
                                         value={form.data.body}
                                         onChange={(event) => form.setData('body', event.target.value)}
                                         placeholder="Type your answer…"
+                                        disabled={duePassed}
                                     />
                                 )}
                             </Field>
@@ -133,18 +163,23 @@ export default function StudentAssignment({ assignment, submission, submit_url: 
                                     <input
                                         id={id}
                                         type="file"
+                                        disabled={duePassed}
                                         onChange={(event) => form.setData('file', event.target.files?.[0] ?? null)}
                                         className="input"
                                     />
                                 )}
                             </Field>
                             <div className="flex flex-wrap items-center gap-3">
-                                <button type="submit" disabled={form.processing} className="btn btn-primary">
-                                    {submission ? 'Update submission' : 'Submit assignment'}
-                                    <ArrowRight size={15} weight="bold" aria-hidden="true" />
+                                <button type="submit" disabled={form.processing || duePassed} className="btn btn-primary">
+                                    {duePassed
+                                        ? 'Submissions closed'
+                                        : submission
+                                          ? 'Update submission'
+                                          : 'Submit assignment'}
+                                    {!duePassed ? <ArrowRight size={15} weight="bold" aria-hidden="true" /> : null}
                                 </button>
-                                {submission?.file_url ? (
-                                    <a href={submission.file_url} className="btn btn-outline btn-sm">
+                                {submission?.has_file ? (
+                                    <a href={routes.student.assignmentFile(submission.assignment_id)} className="btn btn-outline btn-sm">
                                         <DownloadSimple size={14} aria-hidden="true" />
                                         {submission.file_name ?? 'Download file'}
                                     </a>

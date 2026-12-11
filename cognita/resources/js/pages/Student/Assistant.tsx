@@ -1,20 +1,42 @@
 import { Head } from '@inertiajs/react';
+import { routes } from '@/lib/routes';
 
 import AssistantChat from '@/components/assistant/AssistantChat';
 import EmptyState from '@/components/ui/EmptyState';
 
+/**
+ * A course the student is enrolled in.
+ *
+ * @property id - The course ID.
+ * @property title - The course title.
+ * @property lessons - The number of lessons in the course.
+ */
 interface CourseScope {
     id: number;
     title: string;
     lessons: number;
 }
 
+/**
+ * Props for the student assistant page.
+ *
+ * @property courses - Courses the student is enrolled in.
+ */
 interface StudentAssistantProps {
-    chat_url: string;
     courses: CourseScope[];
 }
 
-export default function StudentAssistant({ chat_url: chatUrl, courses }: StudentAssistantProps) {
+/**
+ * The student assistant page.
+ *
+ * The assistant answers questions from the lessons and files in the
+ * courses the student is enrolled in, and from the student's assessment
+ * history.
+ *
+ * @param props.courses - Courses the student is enrolled in.
+ * @returns The assistant chat page, or an empty state when the student is not enrolled in any course.
+ */
+export default function StudentAssistant({ courses }: StudentAssistantProps) {
     return (
         <>
             <Head title="Assistant" />
@@ -22,24 +44,24 @@ export default function StudentAssistant({ chat_url: chatUrl, courses }: Student
             <header>
                 <h1 className="page-title">Assistant</h1>
                 <p className="page-sub">
-                    Ask about anything in the courses you are enrolled in. Answers come from those lessons and
-                    their files, and from your own assessment history — for one lesson at a time, the tutor on
-                    the lesson page knows your context best.
+                    Ask about anything in the courses you are enrolled in. Answers come from those lessons and their
+                    files, and from your own assessment history. For questions about one lesson, use the tutor on the
+                    lesson page. It has the most context for that lesson.
                 </p>
             </header>
 
             {courses.length === 0 ? (
                 <EmptyState
                     title="No courses yet"
-                    body="Enrol in a course first — the assistant can only answer from material you are enrolled in."
+                    body="Enrol in a course first. The assistant can only answer from material in courses you are enrolled in."
                 />
             ) : (
                 <>
                     <AssistantChat
-                        url={chatUrl}
+                        url={routes.student.assistantChat}
                         title="Course assistant"
-                        subtitle={`Searching ${courses.length} enrolled ${courses.length === 1 ? 'course' : 'courses'} and your assessment history`}
-                        welcome="Ask me anything about your courses. I stick to the lessons and files you are enrolled in, and I will point you to the concepts your assessments say need review."
+                        subtitle={`Answers use your ${courses.length} enrolled ${courses.length === 1 ? 'course' : 'courses'} and your assessment history.`}
+                        welcome="Ask me anything about your courses. I use only the lessons and files you are enrolled in. I will point you to the concepts that your assessments show need review."
                         starters={[
                             'What should I review first?',
                             'Summarise what I am learning',

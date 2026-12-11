@@ -11,15 +11,28 @@ import { Field, TextArea, TextInput } from '@/components/ui/Field';
 import Modal from '@/components/ui/Modal';
 import SearchInput from '@/components/ui/SearchInput';
 import Select from '@/components/ui/Select';
-import { useToast } from '@/components/ui/Toast';
+import { notify } from '@/lib/alerts';
 import { routes } from '@/lib/routes';
 import { pluralize } from '@/lib/utils';
 import type { CourseSummary } from '@/types';
 
+/**
+ * Props for the instructor courses page.
+ *
+ * @property courses - Courses created by the instructor.
+ */
 interface CoursesProps {
     courses: CourseSummary[];
 }
 
+/**
+ * Data held by the create and edit course forms.
+ *
+ * @property title - The course title.
+ * @property description - The course description.
+ * @property status - The course status value.
+ * @property is_private - Whether the course is private and unlisted.
+ */
 interface CourseFormData {
     title: string;
     description: string;
@@ -33,6 +46,12 @@ const COURSE_STATUSES = [
     { value: 'archived', label: 'Archived' },
 ];
 
+/**
+ * Returns form data for a new course, or for an existing course when one is given.
+ *
+ * @param course - The existing course, or undefined for a new course.
+ * @returns The form data.
+ */
 function courseData(course?: CourseSummary): CourseFormData {
     return {
         title: course?.title ?? '',
@@ -42,6 +61,12 @@ function courseData(course?: CourseSummary): CourseFormData {
     };
 }
 
+/**
+ * Returns the request payload for the create and update course endpoints.
+ *
+ * @param data - The form data to send.
+ * @returns The request payload.
+ */
 function coursePayload(data: CourseFormData): Record<string, unknown> {
     return {
         title: data.title,
@@ -51,32 +76,52 @@ function coursePayload(data: CourseFormData): Record<string, unknown> {
     };
 }
 
+/**
+ * The instructor courses page.
+ *
+ * This page lists the instructor's courses. The instructor can search
+ * the list, create a course, open a course to write it, publish or
+ * unpublish a course, edit course details, delete a course, or copy the
+ * link for a private course.
+ *
+ * @param props.courses - Courses created by the instructor.
+ * @returns The courses list page.
+ */
 export default function InstructorCourses({ courses }: CoursesProps) {
     const form = useForm<CourseFormData>(courseData());
     const destroy = useForm({});
     const [editing, setEditing] = useState<CourseSummary | null>(null);
     const [confirming, setConfirming] = useState<number | null>(null);
     const [query, setQuery] = useState('');
-    const toast = useToast();
 
+    /**
+     * Copies the direct link for a private course to the clipboard.
+     *
+     * @param course - The private course to copy the link for.
+     * @returns A promise that resolves when the copy attempt finishes.
+     */
     async function copyPrivateLink(course: CourseSummary): Promise<void> {
         const url = `${window.location.origin}${routes.student.course(course.id)}`;
 
         try {
             await navigator.clipboard.writeText(url);
-            toast.push({
+            notify({
                 title: 'Private link copied',
-                description: 'Send it to your in-person students; it opens this course without listing it.',
+                text: 'Send this link to students who are present with you. It opens this course without listing it in the catalogue.',
                 tone: 'success',
             });
         } catch {
-            toast.push({ title: 'Copy this link', description: url, tone: 'info', duration: 0 });
+            notify({ title: 'Copy this link', text: url, tone: 'info', duration: 0 });
         }
     }
 
     /**
-     * The course endpoint takes the whole course, so the quick publish toggle
-     * sends the course as it stands with only the status changed.
+     * Publishes or unpublishes a course.
+     *
+     * The course endpoint requires the whole course. This function sends
+     * the current course data with only the status changed.
+     *
+     * @param course - The course to publish or unpublish.
      */
     function toggleStatus(course: CourseSummary): void {
         router.patch(
@@ -91,7 +136,7 @@ export default function InstructorCourses({ courses }: CoursesProps) {
         );
     }
 
-    /** The list is filtered in the browser: one teacher owns a handful of courses. */
+    // The list is filtered in the browser. One instructor usually has only a few courses.
     const visible = useMemo(() => {
         const needle = query.trim().toLowerCase();
 
@@ -130,7 +175,7 @@ export default function InstructorCourses({ courses }: CoursesProps) {
                 <div>
                     <h1 className="page-title">Courses</h1>
                     <p className="page-sub">
-                        A course is a textbook: sections in order, lessons inside them. Create one, then open it
+                        A course contains sections in order, with lessons inside them. Create a course, then open it
                         to write.
                     </p>
                 </div>
@@ -294,7 +339,7 @@ export default function InstructorCourses({ courses }: CoursesProps) {
                 )}
             </section>
 
-            <Modal open={creating} title="New course" description="Name it, then write it in the textbook editor." onClose={() => setCreating(false)}>
+            <Modal open={creating} title="New course" description="Name the course, then write it in the course editor." onClose={() => setCreating(false)}>
                 <form onSubmit={create} className="flex flex-col gap-4">
                     <Field label="Title" error={form.errors.title}>
                         {(id) => (
@@ -310,7 +355,7 @@ export default function InstructorCourses({ courses }: CoursesProps) {
 
                     <Field
                         label="Description"
-                        hint="Optional, two lines are plenty."
+                        hint="Optional. One or two lines are enough."
                         error={form.errors.description}
                     >
                         {(id) => (
@@ -354,6 +399,12 @@ export default function InstructorCourses({ courses }: CoursesProps) {
     );
 }
 
+/**
+ * Shows the private course checkbox and its explanation.
+ *
+ * @param props.form - The course form.
+ * @returns The visibility field.
+ */
 function CourseVisibilityField({ form }: { form: InertiaForm<CourseFormData> }) {
     return (
         <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-surface-sunken/50 p-3">
@@ -374,6 +425,13 @@ function CourseVisibilityField({ form }: { form: InertiaForm<CourseFormData> }) 
     );
 }
 
+/**
+ * Shows the form for editing a course.
+ *
+ * @param props.course - The course being edited.
+ * @param props.onDone - Called after the course is saved.
+ * @returns The edit course form.
+ */
 function EditCourseForm({ course, onDone }: { course: CourseSummary; onDone: () => void }) {
     const form = useForm<CourseFormData>(courseData(course));
 

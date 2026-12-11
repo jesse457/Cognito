@@ -1,11 +1,9 @@
 /**
- * A second adapter, deliberately small.
+ * A local transport for tabs on the same device.
  *
- * It serves the board over a BroadcastChannel: two tabs on this device share
- * the same stage, ink and comments with no call server at all. It exists for two
- * reasons — the page stays usable when no provider is configured, and it shows
- * what "swap the realtime backend" actually costs: this file and a line in
- * config/services.php.
+ * Board messages, presence frames, and comments are exchanged with a
+ * BroadcastChannel. This transport has no audio or video and is used when no
+ * call provider is configured.
  */
 import {
     BOARD_TOPIC,
@@ -32,12 +30,22 @@ import type {
 
 const TOPICS = [BOARD_TOPIC, PRESENCE_TOPIC, CALL_TOPIC];
 
+/**
+ * A message sent on a BroadcastChannel.
+ *
+ * @property topic - The message topic.
+ * @property payload - The message payload.
+ * @property sender - Information about the sending participant.
+ */
 interface Envelope {
     topic: string;
     payload: unknown;
     sender: FrameSender;
 }
 
+/**
+ * A transport that exchanges frames between tabs with a BroadcastChannel.
+ */
 export class LocalTransport implements CallTransport {
     readonly driver = 'local';
 
@@ -48,11 +56,23 @@ export class LocalTransport implements CallTransport {
     private micEnabled = false;
     private peers = new Map<string, PresenceFrame>();
 
+    /**
+     * Creates a LocalTransport.
+     *
+     * @param config - The realtime configuration from the server.
+     * @param options - Options for the local participant.
+     */
     constructor(
         private readonly config: RealtimeConfig,
         private readonly options: TransportOptions,
     ) {}
 
+    /**
+     * Subscribes to transport events.
+     *
+     * @param listener - Called for each transport event.
+     * @returns A function that removes the subscription.
+     */
     subscribe(listener: (event: TransportEvent) => void): () => void {
         this.listeners.add(listener);
 
@@ -61,6 +81,11 @@ export class LocalTransport implements CallTransport {
         };
     }
 
+    /**
+     * Joins the local channel and reports the local participant.
+     *
+     * @returns A join result with no session, board, or attendance data.
+     */
     async join(): Promise<JoinResult> {
         this.emit({ type: 'status', status: 'connecting' });
         this.emit({ type: 'phase', phase: 'signal' });
@@ -88,6 +113,11 @@ export class LocalTransport implements CallTransport {
         };
     }
 
+    /**
+     * Closes the local channel and clears local participants.
+     *
+     * @returns A promise that resolves when leaving is complete.
+     */
     async leave(): Promise<void> {
         this.channel?.close();
         this.channel = null;
@@ -97,51 +127,102 @@ export class LocalTransport implements CallTransport {
         this.emit({ type: 'participants', participants: [] });
     }
 
+    /**
+     * Records the local microphone state. No microphone is published.
+     *
+     * @param enabled - Whether the microphone is reported as enabled.
+     * @returns A promise that resolves when the state is reported.
+     */
     async setMicrophone(enabled: boolean): Promise<void> {
         this.micEnabled = enabled;
         this.emit({ type: 'microphone', enabled });
         this.emitParticipants();
     }
 
+    /**
+     * Reports that screen sharing is unavailable in the local transport.
+     *
+     * @returns A promise that resolves after the notice is emitted.
+     */
     async setScreenShare(): Promise<void> {
         this.emit({ type: 'screenShare', enabled: false });
-        this.emit({ type: 'notice', message: 'Screen sharing needs a configured call server.' });
+        this.emit({
+            type: 'notice',
+            message: 'Screen sharing is not available without a configured call server.',
+        });
     }
 
-    /** There is no remote video to size without a call server. */
+    /**
+     * Does nothing because the local transport has no remote video.
+     */
     requestScreenShareSize(): void {}
 
+    /**
+     * Reports that audio playback is not blocked.
+     *
+     * @returns A promise that resolves after the state is reported.
+     */
     async enableAudio(): Promise<void> {
         this.emit({ type: 'audio', blocked: false });
     }
 
+    /**
+     * Sends a board message on the local channel.
+     *
+     * @param message - The board message to send.
+     * @param kind - Unused by this transport.
+     */
     sendBoard(message: BoardMessage, kind: 'reliable' | 'lossy' = 'reliable'): void {
         void kind;
         this.post(BOARD_TOPIC, message);
     }
 
+    /**
+     * Sends a presence frame on the local channel.
+     *
+     * @param frame - The presence frame to send.
+     */
     sendPresence(frame: PresenceFrame): void {
         this.post(PRESENCE_TOPIC, frame);
     }
 
+    /**
+     * Sends a call comment on the local channel.
+     *
+     * @param message - The comment message to send.
+     */
     sendComment(message: CallMessage): void {
         this.post(CALL_TOPIC, message);
     }
 
+    /**
+     * Returns a label that identifies the local transport.
+     *
+     * @returns A label when the local channel is open. Otherwise null.
+     */
     async mediaPath(): Promise<string | null> {
         return this.channel === null ? null : 'local (no media server)';
     }
 
-    /** There is no media here to record, only the board frames. */
+    /**
+     * Reports that recording is unavailable in the local transport.
+     *
+     * @returns A rejected promise with an error message.
+     */
     async startRecording(): Promise<void> {
-        throw new Error('Recording needs a configured call server.');
+        throw new Error('Recording is not available without a configured call server.');
     }
 
+    /**
+     * Returns no recording because the local transport does not record.
+     *
+     * @returns A promise that resolves to null.
+     */
     async stopRecording(): Promise<RecordingResult | null> {
         return null;
     }
 
-    // -- internals ---------------------------------------------------------
+    // Internal helpers.
 
     private receive(envelope: Envelope): void {
         if (!TOPICS.includes(envelope?.topic)) {
@@ -212,17 +293,15 @@ export class LocalTransport implements CallTransport {
             return;
         }
 
-        // The sender travels with the frame: a BroadcastChannel has no notion of
-        // who is talking, and the board needs to know who drew a stroke.
+        // Include the sender in the message because a BroadcastChannel does
+        // not identify the sender. The board uses it to record stroke owners.
         const sender: FrameSender = { identity: this.identity, name: this.name, role: this.options.role };
 
         this.channel.postMessage({ topic, payload, sender } satisfies Envelope);
     }
 
     private channelName(): string {
-        const match = /\/classes\/(\d+)\//.exec(`${this.config.tokenUrl}/`);
-
-        return `cognita.local.${match?.[1] ?? 'demo'}`;
+        return `cognita.local.${this.config.classroomId}`;
     }
 
     private emit(event: TransportEvent): void {
@@ -232,7 +311,12 @@ export class LocalTransport implements CallTransport {
     }
 }
 
-/** The codec speaks bytes; a BroadcastChannel hands the object back as-is. */
+/**
+ * Encodes a payload as JSON bytes for the protocol decoders.
+ *
+ * @param payload - The payload to encode.
+ * @returns The encoded bytes.
+ */
 function toBytes(payload: unknown): Uint8Array {
     return new TextEncoder().encode(JSON.stringify(payload));
 }

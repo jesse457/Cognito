@@ -13,14 +13,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
-/**
- * The student panel: the searchable class list, one class's detail, the
- * attendance history and the class PDF library.
- *
- * The recurring assertion is the same as the rest of the app's: a student's
- * pages are scoped to their own memberships, and nothing from a class they did
- * not join can leak into a count or a row.
- */
+/** Tests cover the student class list, class detail, attendance history, and materials. */
 class StudentPanelTest extends TestCase
 {
     use RefreshDatabase;
@@ -85,7 +78,7 @@ class StudentPanelTest extends TestCase
                 ->where('classrooms.0.time_in_class', '12 min')
                 ->where('classrooms.0.days', 1)
                 ->where('classrooms.0.materials', 1)
-                ->where('classrooms.0.last_attended', 'In the call today')
+                ->where('classrooms.0.last_attended', 'You were in a call today.')
                 ->where('classrooms.0.live', false)
             );
 
@@ -150,7 +143,7 @@ class StudentPanelTest extends TestCase
         $this->attend($student, $classroomA, now()->subDay()->toDateString(), 20);
         $this->attend($student, $classroomB, now()->subDays(2)->toDateString(), 30);
 
-        // A classmate's record must never appear in this student's history.
+        // Attendance for another student is created to exclude it from this history.
         $this->attend(User::factory()->student()->create(), $classroomA, now()->toDateString(), 99);
 
         $this->actingAs($student)

@@ -1,6 +1,16 @@
 import { Link } from '@inertiajs/react';
 import type { Paginated } from '@/types';
 
+/**
+ * Pagination links for a paginated list.
+ *
+ * The previous and next links from the server are not shown. The range of
+ * items shown and the total item count are shown at the right.
+ *
+ * @param props - The paginator data from the server.
+ * @param props.paginator - Pagination state, links, and the item range and total.
+ * @returns The pagination navigation, or null when there is only one page.
+ */
 export default function Pagination({ paginator }: { paginator: Paginated<unknown> }) {
     if (paginator.last_page <= 1) {
         return null;

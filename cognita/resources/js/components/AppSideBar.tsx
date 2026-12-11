@@ -21,23 +21,29 @@ import { BrandLink } from '@/layouts/chrome';
 import { routes } from '@/lib/routes';
 import type { SharedProps } from '@/types';
 
+/**
+ * One item in the sidebar navigation.
+ *
+ * @property name - The label shown for the item.
+ * @property icon - The icon shown beside the label.
+ * @property path - The URL that the item links to.
+ * @property roles - Roles that can see the item. The item is visible when the user has at least one of these roles. When omitted, all roles can see the item.
+ * @property exact - When true, the item is active only on its exact path. When false or omitted, the item is also active on subpaths of its path.
+ */
 type NavItem = {
     name: string;
     icon: Icon;
     path: string;
-    /** Any-of roles: visible when the user holds at least one. Omit = any role. */
     roles?: string[];
-    /** A landing page matches only itself; everything else also matches below it. */
     exact?: boolean;
 };
 
 /**
- * One flat menu, filtered by the account's role.
+ * The sidebar navigation items for administrators, instructors, and students.
  *
- * Each role has its own overview, but shared labels (Classes, Attendance)
- * point at role-specific paths, so the same list serves all three dashboards.
- * The community is a different surface with its own shell and is not listed
- * here; the footer card links out to it.
+ * The sidebar shows only the items for the signed in user's roles. Items with
+ * the same label in different roles, such as Classes and Attendance, link to
+ * the path for that role. The community pages are not listed here.
  */
 export const navItems: NavItem[] = [
     { name: 'Overview', icon: SquaresFour, path: routes.admin.dashboard, roles: ['admin'], exact: true },
@@ -65,11 +71,16 @@ export const navItems: NavItem[] = [
 ];
 
 /**
- * Whether a nav item owns the current URL.
+ * Returns whether a navigation item is active for the current path.
  *
- * Query strings are ignored (list pages push `?search=…`) and a section keeps
- * its link lit on detail routes, without letting `/admin/users` light up a
- * sibling such as `/admin/users-archive`.
+ * The query string is ignored. Unless exact is true, an item is also active
+ * on subpaths of its path. A sibling path such as `/admin/users-archive` does
+ * not activate the item for `/admin/users`.
+ *
+ * @param path - The current URL path.
+ * @param target - The path that the navigation item links to.
+ * @param exact - When true, only an exact path match is active.
+ * @returns True when the item is active for the current path.
  */
 export const isActive = (path: string, target: string, exact = false): boolean => {
     const current = path.split('?')[0].replace(/\/+$/, '') || '/';
@@ -82,6 +93,15 @@ export const isActive = (path: string, target: string, exact = false): boolean =
     return !exact && href !== '/' && current.startsWith(`${href}/`);
 };
 
+/**
+ * The application sidebar.
+ *
+ * The sidebar shows the navigation items for the signed in user's roles,
+ * grouped by role. On small screens the sidebar is hidden until the user
+ * opens it from the menu button.
+ *
+ * @returns The sidebar navigation element.
+ */
 const AppSidebar: React.FC = () => {
     const { isExpanded, isMobileOpen, isHovered, setIsHovered, roles, toggleMobileSidebar } = useSidebar();
     const { props, url } = usePage<SharedProps>();

@@ -1,10 +1,9 @@
 /**
- * The chrome every shell shares.
+ * Components shared by all layouts.
  *
- * Four shells — the product bar, the dashboard, the community board and the
- * guest page — used to spell the same skip link, the same brand mark, the same
- * account block and the same sign-out button out longhand. They live here now,
- * once, so a change to the account menu is a change in one place.
+ * This file contains the skip link, the brand link, the account badge,
+ * the account menu, the sign-out button, the layout footer, and the
+ * sign-in link. Layouts import these components instead of repeating them.
  */
 import { Link } from '@inertiajs/react';
 import { Books, CaretDown, ChatsCircle, HouseLine, SignOut, UserCircle } from '@phosphor-icons/react';
@@ -18,18 +17,38 @@ import { cn } from '@/lib/utils';
 import type { AuthUser } from '@/types';
 
 /**
- * A navigation entry: where it goes, and when it counts as the current page.
+ * A navigation entry.
  *
- * `exact` is for a landing page, `section` for everything under it.
+ * The tuple contains a label, an href, and a function that returns true
+ * when the current path matches this entry. Use `exact` for a landing
+ * page. Use `section` for a page and all pages under it.
  */
 export type NavEntry = [label: string, href: string, matches: (path: string) => boolean];
 
+/**
+ * Returns a matcher that only matches the given href.
+ *
+ * @param href - The path to match exactly.
+ * @returns A function that returns true when the path equals href.
+ */
 export const exact = (href: string): NavEntry[2] => (path: string) => path === href;
 
+/**
+ * Returns a matcher that matches the given href and all paths under it.
+ *
+ * @param href - The base path to match.
+ * @returns A function that returns true when the path equals href or starts with href followed by a slash.
+ */
 export const section = (href: string): NavEntry[2] => (path: string) =>
     path === href || path.startsWith(`${href}/`);
 
-/** The first thing a keyboard reaches, on every page. */
+/**
+ * Shows a link that lets keyboard users skip to the main content.
+ *
+ * The link is hidden until it receives focus.
+ *
+ * @returns The skip link.
+ */
 export function SkipLink(): ReactNode {
     return (
         <a
@@ -42,10 +61,17 @@ export function SkipLink(): ReactNode {
 }
 
 /**
- * The mark and the name, linking home.
+ * Shows the brand mark and name as a link to the home page.
  *
- * `compact` hides the name on a narrow screen, which is what a top bar wants;
- * a drawer that has room for it passes `compact={false}`.
+ * When `compact` is true, the name is hidden on narrow screens. Pass
+ * `compact={false}` to always show the name.
+ *
+ * @param props.appName - The application name shown next to the mark.
+ * @param props.href - The destination of the link.
+ * @param props.subtitle - Optional text shown below the application name.
+ * @param props.showName - Whether to show the application name.
+ * @param props.compact - Whether to hide the name on narrow screens.
+ * @returns The brand link.
  */
 export function BrandLink({
     appName,
@@ -77,7 +103,12 @@ export function BrandLink({
     );
 }
 
-/** The signed-in account: picture, name and role. */
+/**
+ * Shows the signed-in user's avatar, name, and role.
+ *
+ * @param props.user - The signed-in user.
+ * @returns The account badge.
+ */
 export function AccountBadge({ user }: { user: AuthUser }): ReactNode {
     return (
         <div className="flex min-w-0 items-center gap-2.5">
@@ -90,7 +121,15 @@ export function AccountBadge({ user }: { user: AuthUser }): ReactNode {
     );
 }
 
-/** The account menu: who you are, where you can go, and the way out. */
+/**
+ * Shows the account menu button and dropdown.
+ *
+ * The menu shows the user's name and email, links to the profile page,
+ * a theme toggle, and a sign-out button.
+ *
+ * @param props.user - The signed-in user.
+ * @returns The account menu.
+ */
 export function AccountMenu({ user }: { user: AuthUser }): ReactNode {
     const [open, setOpen] = useState(false);
     const wrapper = useRef<HTMLDivElement>(null);
@@ -205,7 +244,11 @@ export function AccountMenu({ user }: { user: AuthUser }): ReactNode {
     );
 }
 
-/** Leave. Every shell has exactly one of these. */
+/**
+ * Shows a button that signs the current user out.
+ *
+ * @returns The sign-out button.
+ */
 export function SignOutButton(): ReactNode {
     return (
         <button
@@ -220,19 +263,29 @@ export function SignOutButton(): ReactNode {
     );
 }
 
-/** The thin strip at the bottom of the product surfaces. */
+/**
+ * Shows the footer at the bottom of a layout.
+ *
+ * @param props.appName - The application name shown on the left.
+ * @param props.right - The text shown on the right side of the footer.
+ * @returns The layout footer.
+ */
 export function ShellFooter({ appName, right }: { appName: string; right: string }): ReactNode {
     return (
         <footer className="border-t border-line px-4 py-4 text-[11px] text-ink-soft sm:px-6">
             <div className="mx-auto flex w-full max-w-[1240px] flex-wrap items-center justify-between gap-2">
-                <span>{appName} · courses, classes and live group calls</span>
+                <span>{appName} provides courses, classes and live group calls.</span>
                 <span>{right}</span>
             </div>
         </footer>
     );
 }
 
-/** The door, for a visitor who is not signed in. */
+/**
+ * Shows a sign-in link for visitors who are not signed in.
+ *
+ * @returns The sign-in link.
+ */
 export function SignInLink(): ReactNode {
     return (
         <Link href={routes.login} className="btn btn-primary btn-sm">

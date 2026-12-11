@@ -15,11 +15,11 @@ use App\Models\User;
 use Illuminate\Database\Seeder;
 
 /**
- * Two teaching examples: a free physics cohort and a paid thermodynamics
- * cohort, each with a memorable join code and a board on the blank canvas.
+ * This seeder creates one free physics class and one paid thermodynamics
+ * class. Each class has a fixed join code and a class board.
  *
- * Idempotent: classes are matched on their stable names, so seeded join codes
- * survive a re-run.
+ * This seeder can run more than once without creating duplicates. Classes
+ * are matched by name, so join codes do not change on rerun.
  */
 class ClassroomSeeder extends Seeder
 {

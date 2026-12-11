@@ -34,6 +34,22 @@ import { postForm } from '@/lib/http';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
 
+/**
+ * A lesson in the course being edited.
+ *
+ * @property id - The lesson ID.
+ * @property title - The lesson title.
+ * @property type - The lesson type value.
+ * @property type_label - The lesson type shown to the user.
+ * @property status - The lesson status value.
+ * @property status_label - The lesson status shown to the user.
+ * @property content - The lesson text, or null if there is none.
+ * @property video_url - The lesson video URL, or null if there is none.
+ * @property duration_minutes - The lesson duration in minutes, or null if not set.
+ * @property position - The lesson position within its section.
+ * @property materials_count - The number of files attached to the lesson.
+ * @property assessment - The lesson check, or null if there is none.
+ */
 interface Lesson {
     id: number;
     title: string;
@@ -63,9 +79,17 @@ interface Lesson {
             key_points: string[];
         }>;
     } | null;
-    assessment_url: string;
 }
 
+/**
+ * A section in the course being edited.
+ *
+ * @property id - The section ID.
+ * @property title - The section title.
+ * @property description - The section description, or null if there is none.
+ * @property position - The section position within the course.
+ * @property lessons - Lessons in the section, in order.
+ */
 interface Section {
     id: number;
     title: string;
@@ -74,6 +98,17 @@ interface Section {
     lessons: Lesson[];
 }
 
+/**
+ * A file attached to the course or to a lesson.
+ *
+ * @property id - The file ID.
+ * @property title - The file title.
+ * @property lesson_id - The lesson ID the file is attached to, or null for a course file.
+ * @property lesson_title - The title of the lesson the file is attached to.
+ * @property mime_type - The file MIME type.
+ * @property size_label - The file size formatted for display.
+ * @property url - The file URL.
+ */
 interface Material {
     id: number;
     title: string;
@@ -84,6 +119,16 @@ interface Material {
     url: string;
 }
 
+/**
+ * Unsaved lesson fields held in the editor.
+ *
+ * @property title - The lesson title.
+ * @property type - The lesson type value.
+ * @property status - The lesson status value.
+ * @property content - The lesson text.
+ * @property video_url - The lesson video URL.
+ * @property duration_minutes - The lesson duration in minutes, as text.
+ */
 interface LessonDraft {
     title: string;
     type: string;
@@ -93,6 +138,15 @@ interface LessonDraft {
     duration_minutes: string;
 }
 
+/**
+ * Props for the course editor page.
+ *
+ * @property course - The course being edited.
+ * @property sections - Course sections with their lessons.
+ * @property materials - Files attached to the course or its lessons.
+ * @property lessonTypes - Lesson type options for the lesson form.
+ * @property lessonStatuses - Lesson status options for the lesson form.
+ */
 interface CourseEditorProps {
     course: {
         id: number;
@@ -106,9 +160,14 @@ interface CourseEditorProps {
     materials: Material[];
     lessonTypes: Array<{ value: string; label: string }>;
     lessonStatuses: Array<{ value: string; label: string }>;
-    editor_image_template: string;
 }
 
+/**
+ * Returns the editable draft fields for a lesson.
+ *
+ * @param lesson - The lesson to create a draft from.
+ * @returns The lesson draft.
+ */
 function draftOf(lesson: Lesson): LessonDraft {
     return {
         title: lesson.title,
@@ -121,12 +180,19 @@ function draftOf(lesson: Lesson): LessonDraft {
 }
 
 /**
- * The textbook editor: one page where the course is written.
+ * The course editor page.
  *
- * Sections are the chapter sequence; lessons are its pages. Lessons open
- * as tabs (the VS Code habit) and every tab keeps its unsaved draft while
- * the teacher moves around. The outline stays visible on desktop and
- * collapses on mobile; the AI assistant docks on the right when needed.
+ * The instructor writes the course on this page. Sections contain
+ * lessons in order. Lessons open in tabs, and each tab keeps its unsaved
+ * draft while the instructor works on other lessons. The outline is
+ * visible on desktop screens and can be hidden on mobile screens.
+ *
+ * @param props.course - The course being edited.
+ * @param props.sections - Course sections with their lessons.
+ * @param props.materials - Files attached to the course or its lessons.
+ * @param props.lessonTypes - Lesson type options for the lesson form.
+ * @param props.lessonStatuses - Lesson status options for the lesson form.
+ * @returns The course editor page.
  */
 export default function CourseEditor(props: CourseEditorProps) {
     const { course, sections, materials, lessonTypes, lessonStatuses } = props;
@@ -158,7 +224,7 @@ export default function CourseEditor(props: CourseEditorProps) {
         try {
             localStorage.setItem('cognita:editor-outline', outlineVisible ? '1' : '0');
         } catch {
-            // Private browsing: the toggle still works for this visit.
+            // Storage may be unavailable in a private browsing window. The toggle still applies for this visit.
         }
     }, [outlineVisible]);
 
@@ -229,7 +295,7 @@ export default function CourseEditor(props: CourseEditorProps) {
         is_private: course.is_private,
     });
 
-    // Lessons created/deleted elsewhere (add flows below) sync into drafts.
+    // Lessons added or deleted in the forms below are synced into the drafts.
     const propsRef = useRef(props);
     propsRef.current = props;
 
@@ -326,12 +392,12 @@ export default function CourseEditor(props: CourseEditorProps) {
         const form = new FormData();
         form.append('document', file);
 
-        const result = await postForm<{ url: string }>(
-            props.editor_image_template.replace('{lesson}', String(activeId)),
+        const result = await postForm<{ id: number }>(
+            routes.instructor.editorImage(course.id, activeId),
             form,
         );
 
-        return result.url;
+        return routes.courseMaterial(result.id);
     }
 
     function addSection(event: FormEvent): void {
@@ -414,7 +480,7 @@ export default function CourseEditor(props: CourseEditorProps) {
         <div className="flex flex-col gap-4">
             {sections.length === 0 ? (
                 <p className="text-[13px] leading-relaxed text-ink-muted">
-                    No sections yet. Add your first chapter below — lessons live inside sections, in order.
+                    No sections yet. Add your first section below. Lessons go inside sections, in order.
                 </p>
             ) : (
                 sections.map((section) => (
@@ -681,7 +747,7 @@ export default function CourseEditor(props: CourseEditorProps) {
                     <textarea
                         value={courseForm.data.description}
                         onChange={(event) => courseForm.setData('description', event.target.value)}
-                        placeholder="A sentence or two on what students will learn — shown in the library."
+                        placeholder="Write one or two sentences on what students will learn. This is shown in the library."
                         aria-label="Course description"
                         rows={2}
                         className="w-full resize-none bg-transparent text-[14.5px] leading-relaxed text-ink-muted outline-none placeholder:text-ink-soft/70"
@@ -693,7 +759,7 @@ export default function CourseEditor(props: CourseEditorProps) {
                                 ariaLabel="Course status"
                                 onChange={(next) => courseForm.setData('status', next)}
                                 options={[
-                                    { value: 'draft', label: 'Draft — only you' },
+                                    { value: 'draft', label: 'Draft (visible only to you)' },
                                     { value: 'published', label: 'Published' },
                                     { value: 'archived', label: 'Archived' },
                                 ]}
@@ -706,7 +772,7 @@ export default function CourseEditor(props: CourseEditorProps) {
                                 onChange={(event) => courseForm.setData('is_private', event.target.checked)}
                                 className="size-4 rounded border-line-strong accent-brand"
                             />
-                            Private — only classes you invite
+                            Private (only classes you invite can open this course)
                         </label>
                     </div>
                 </div>
@@ -729,8 +795,8 @@ export default function CourseEditor(props: CourseEditorProps) {
                     {flat.length === 0 ? (
                         <div className="card">
                             <EmptyState
-                                title="A blank textbook"
-                                body="Add a section from the outline, then a lesson inside it. Lessons open here as pages you can write, tab by tab."
+                                title="This course has no content yet"
+                                body="Add a section from the outline, then add a lesson inside it. Open a lesson here to write it. Each lesson opens in its own tab."
                             />
                         </div>
                     ) : (
@@ -888,7 +954,7 @@ export default function CourseEditor(props: CourseEditorProps) {
                                         {preview ? (
                                             <div className="rounded-xl border border-line bg-surface px-5 py-6 sm:px-7" aria-label="Student preview">
                                                 {activeDraft.content.trim() === '' ? (
-                                                    <p className="text-[15px] text-ink-muted">Nothing written yet — switch to Write to add content.</p>
+                                                    <p className="text-[15px] text-ink-muted">Nothing is written yet. Switch to Write to add content.</p>
                                                 ) : (
                                                     <Markdown source={activeDraft.content} variant="lesson" />
                                                 )}
@@ -901,7 +967,7 @@ export default function CourseEditor(props: CourseEditorProps) {
                                                 placeholder={
                                                     activeDraft.type === 'quiz'
                                                         ? 'Write the quiz prompt and any material students need…'
-                                                        : 'Write this lesson like a textbook page — headings, lists, tables and images…'
+                                                        : 'Write this lesson with headings, lists, tables and images…'
                                                 }
                                             />
                                         )}
@@ -973,7 +1039,7 @@ export default function CourseEditor(props: CourseEditorProps) {
                                             <Button
                                                 variant="outline"
                                                 onClick={() =>
-                                                    router.post(activeLesson.assessment_url, {}, { preserveScroll: true })
+                                                    router.post(routes.instructor.lessonAssessmentStore(activeLesson.id), {}, { preserveScroll: true })
                                                 }
                                             >
                                                 <Sparkle size={14} aria-hidden="true" />

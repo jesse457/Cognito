@@ -1,5 +1,15 @@
 import { cn, initialsOf } from '@/lib/utils';
 
+/**
+ * Shows a user's initials in a circle.
+ *
+ * @param props - User name, size, and color.
+ * @param props.name - The name to take the initials from.
+ * @param props.size - The size of the circle. Defaults to md.
+ * @param props.tone - The color of the circle. Defaults to brand.
+ * @param props.className - Optional extra classes for the circle.
+ * @returns The avatar element.
+ */
 export default function Avatar({
     name,
     size = 'md',

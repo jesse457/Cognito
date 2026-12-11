@@ -20,13 +20,25 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** Create, review and grade the work set for a class. */
+/**
+ * Lists, creates, updates, and deletes assignments for an instructor. It
+ * also shows submissions and records grades for them.
+ */
 class AssignmentController extends Controller
 {
     public function __construct(
         private AssignmentService $assignments,
     ) {}
 
+    /**
+     * Lists assignments created by or for classes owned by the instructor,
+     * with optional search and filters.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Request with optional `q`, `classroom_id`, `course_id`, and `due` query values.
+     * @return Response Inertia response rendering `Instructor/Assignments` with payload keys `assignments`, `classrooms`, `courses`, and `filters`.
+     */
     public function index(Request $request): Response
     {
         /** @var User $instructor */
@@ -107,21 +119,18 @@ class AssignmentController extends Controller
         ]);
     }
 
-    /** The dedicated create page for work set for one class. */
-    public function create(Classroom $classroom): Response
-    {
-        $this->authorize('create', [Assignment::class, $classroom]);
-
-        return Inertia::render('Instructor/AssignmentCreate', [
-            'classroom' => [
-                'id' => (int) $classroom->getKey(),
-                'name' => $classroom->name,
-                'course_id' => $classroom->course_id === null ? null : (int) $classroom->course_id,
-                'course' => $classroom->course?->title,
-            ],
-        ]);
-    }
-
+    /**
+     * Creates an assignment for a classroom or a course, with an optional
+     * handout file.
+     *
+     * Creates the assignment record and stores the file when one is submitted.
+     * Returns the assignment summary as JSON for JSON requests, or redirects
+     * back with a success flash message. Returns a validation error on
+     * `course_id` when neither a classroom nor a course is selected.
+     *
+     * @param  Request  $request  Validated assignment fields and optional handout file.
+     * @return JsonResponse|RedirectResponse JSON responses contain a `data` key with the assignment summary from summary().
+     */
     public function store(Request $request): JsonResponse|RedirectResponse
     {
         /** @var array{classroom_id?: int|null, course_id?: int|null, title: string, description?: string|null, instructions?: string|null, due_at?: string|null, max_points?: int|null} $data */
@@ -148,7 +157,7 @@ class AssignmentController extends Controller
 
         if ($classroom === null && $course === null) {
             return back()->withErrors([
-                'course_id' => 'Choose a class or a course for this assignment.',
+                'course_id' => 'Please choose a class or a course for this assignment.',
             ]);
         }
 
@@ -166,9 +175,18 @@ class AssignmentController extends Controller
             return response()->json(['data' => $this->summary($assignment)]);
         }
 
-        return back()->with('success', 'Assignment created.');
+        return back()->with('success', 'The assignment was created.');
     }
 
+    /**
+     * Shows one assignment and its student submissions.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Assignment  $assignment  Assignment to show.
+     * @return Response Inertia response rendering `Instructor/Assignment` with payload keys `assignment`, `submissions`, and `update_url`.
+     */
     public function show(Request $request, Assignment $assignment): Response
     {
         $this->authorize('view', $assignment);
@@ -194,9 +212,7 @@ class AssignmentController extends Controller
                 'overdue' => $assignment->isOverdue(),
                 'max_points' => (int) $assignment->max_points,
                 'file_name' => $assignment->file_name,
-                'file_url' => $assignment->file_path === null
-                    ? null
-                    : route('instructor.assignments.brief', ['assignment' => $assignment->getKey()]),
+                'has_file' => $assignment->file_path !== null,
             ],
             'submissions' => $assignment->submissions
                 ->map(fn (AssignmentSubmission $submission): array => [
@@ -205,28 +221,29 @@ class AssignmentController extends Controller
                     'email' => $submission->student?->email,
                     'body' => $submission->body,
                     'file_name' => $submission->file_name,
-                    'file_url' => $submission->file_path === null
-                        ? null
-                        : route('instructor.assignments.submissions.file', [
-                            'assignment' => $assignment->getKey(),
-                            'submission' => $submission->getKey(),
-                        ]),
+                    'has_file' => $submission->file_path !== null,
+                    'assignment_id' => (int) $assignment->getKey(),
                     'status' => $submission->status->value,
                     'grade' => $submission->grade,
                     'feedback' => $submission->feedback,
                     'submitted_at' => $submission->submitted_at?->toIso8601String(),
                     'graded_at' => $submission->graded_at?->toIso8601String(),
-                    'grade_url' => route('instructor.assignments.submissions.grade', [
-                        'assignment' => $assignment->getKey(),
-                        'submission' => $submission->getKey(),
-                    ]),
                 ])
                 ->values()
                 ->all(),
-            'update_url' => route('instructor.assignments.update', ['assignment' => $assignment->getKey()]),
         ]);
     }
 
+    /**
+     * Updates one assignment and redirects back with a success flash message.
+     *
+     * Writes the assignment record and replaces the handout file when one is
+     * submitted.
+     *
+     * @param  Request  $request  Validated assignment fields and optional handout file.
+     * @param  Assignment  $assignment  Assignment to update.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function update(Request $request, Assignment $assignment): RedirectResponse
     {
         $this->authorize('update', $assignment);
@@ -243,9 +260,18 @@ class AssignmentController extends Controller
 
         $this->assignments->update($assignment, $data, $request->file('file'));
 
-        return back()->with('success', 'Assignment updated.');
+        return back()->with('success', 'The assignment was updated.');
     }
 
+    /**
+     * Deletes one assignment and redirects to the assignment list with a
+     * success flash message.
+     *
+     * Deletes the handout file and the assignment record.
+     *
+     * @param  Assignment  $assignment  Assignment to delete.
+     * @return RedirectResponse Redirects to the assignment index route with a `success` flash message.
+     */
     public function destroy(Assignment $assignment): RedirectResponse
     {
         $this->authorize('delete', $assignment);
@@ -253,9 +279,21 @@ class AssignmentController extends Controller
         $this->assignments->deleteHandout($assignment);
         $assignment->delete();
 
-        return to_route('instructor.assignments.index')->with('success', 'Assignment removed.');
+        return to_route('instructor.assignments.index')->with('success', 'The assignment was removed.');
     }
 
+    /**
+     * Records a grade and optional feedback for one submission and redirects
+     * back with a success flash message.
+     *
+     * Writes the submission grade in the database. Aborts with 404 when the
+     * submission does not belong to the assignment.
+     *
+     * @param  Request  $request  Validated grade and optional feedback.
+     * @param  Assignment  $assignment  Assignment that owns the submission.
+     * @param  AssignmentSubmission  $submission  Submission to grade.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function grade(Request $request, Assignment $assignment, AssignmentSubmission $submission): RedirectResponse
     {
         abort_unless((int) $submission->assignment_id === (int) $assignment->getKey(), 404);
@@ -271,9 +309,18 @@ class AssignmentController extends Controller
         $instructor = $request->user();
         $this->assignments->grade($instructor, $submission, $data);
 
-        return back()->with('success', 'Submission graded.');
+        return back()->with('success', 'The submission was graded.');
     }
 
+    /**
+     * Downloads the handout file attached to one assignment.
+     *
+     * No database records are written. Aborts with 404 when the assignment has
+     * no file.
+     *
+     * @param  Assignment  $assignment  Assignment whose handout file is downloaded.
+     * @return StreamedResponse Download response containing the handout file.
+     */
     public function brief(Assignment $assignment): StreamedResponse
     {
         $this->authorize('view', $assignment);
@@ -286,6 +333,17 @@ class AssignmentController extends Controller
         );
     }
 
+    /**
+     * Downloads the file attached to one student submission.
+     *
+     * No database records are written. Aborts with 404 when the submission
+     * does not belong to the assignment or has no file.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Assignment  $assignment  Assignment that owns the submission.
+     * @param  AssignmentSubmission  $submission  Submission file to download.
+     * @return StreamedResponse Download response containing the submitted file.
+     */
     public function file(Request $request, Assignment $assignment, AssignmentSubmission $submission): StreamedResponse
     {
         abort_unless((int) $submission->assignment_id === (int) $assignment->getKey(), 404);
@@ -299,7 +357,12 @@ class AssignmentController extends Controller
         );
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Formats one assignment for list and JSON responses.
+     *
+     * @param  Assignment  $assignment  Assignment to format.
+     * @return array<string, mixed>
+     */
     private function summary(Assignment $assignment): array
     {
         return [
@@ -314,10 +377,7 @@ class AssignmentController extends Controller
             'submissions_count' => (int) ($assignment->submissions_count ?? 0),
             'graded_count' => (int) ($assignment->graded_count ?? 0),
             'file_name' => $assignment->file_name,
-            'file_url' => $assignment->file_path === null
-                ? null
-                : route('instructor.assignments.brief', ['assignment' => $assignment->getKey()]),
-            'url' => route('instructor.assignments.show', ['assignment' => $assignment->getKey()]),
+            'has_file' => $assignment->file_path !== null,
         ];
     }
 }

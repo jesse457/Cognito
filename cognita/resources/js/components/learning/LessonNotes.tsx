@@ -10,6 +10,17 @@ function storageKey(lessonId: number): string {
     return `cognita:lesson-note:${lessonId}`;
 }
 
+/**
+ * A notes editor for the current lesson.
+ *
+ * Notes are stored in the browser under a key for the lesson. The notes can
+ * be downloaded as a text file.
+ *
+ * @param props - Lesson identifiers.
+ * @param props.lessonId - The identifier of the lesson that the notes belong to.
+ * @param props.lessonTitle - The lesson title, used in the download file name and text.
+ * @returns The lesson notes section.
+ */
 export default function LessonNotes({ lessonId, lessonTitle }: LessonNotesProps) {
     const [note, setNote] = useState('');
     const [loaded, setLoaded] = useState(false);
@@ -84,9 +95,9 @@ export default function LessonNotes({ lessonId, lessonTitle }: LessonNotesProps)
                         <NotePencil size={13} aria-hidden="true" />
                         Lesson notebook
                     </p>
-                    <h2 className="section-title mt-1">Keep your own notes</h2>
+                    <h2 className="section-title mt-1">You can write your own notes here.</h2>
                     <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-muted">
-                        Jot down questions, examples, or the idea you want to remember. Notes stay in this browser.
+                        Write down questions, examples, or ideas that you want to remember. Notes are stored in this browser.
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">

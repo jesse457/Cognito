@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 
-/** One self-paced lesson inside a section. */
+/** Stores one self-paced lesson in a course section. */
 class Lesson extends Model
 {
     /** @var list<string> */
@@ -28,6 +28,11 @@ class Lesson extends Model
         'position',
     ];
 
+    /**
+     * Returns the attribute casts for this model.
+     *
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
@@ -38,13 +43,13 @@ class Lesson extends Model
         ];
     }
 
-    /** @return BelongsTo<Section, $this> */
+    /** Returns the section relation for this lesson. @return BelongsTo<Section, $this> */
     public function section(): BelongsTo
     {
         return $this->belongsTo(Section::class);
     }
 
-    /** @return HasOneThrough<Course, Section, $this> */
+    /** Returns the course relation for this lesson. @return HasOneThrough<Course, Section, $this> */
     public function course(): HasOneThrough
     {
         return $this->hasOneThrough(
@@ -57,36 +62,40 @@ class Lesson extends Model
         );
     }
 
-    /** @return HasMany<LessonProgress, $this> */
+    /** Returns the progress relation for this lesson. @return HasMany<LessonProgress, $this> */
     public function progress(): HasMany
     {
         return $this->hasMany(LessonProgress::class);
     }
 
-    /** @return HasMany<CourseMaterial, $this> */
+    /** Returns the materials relation for this lesson. @return HasMany<CourseMaterial, $this> */
     public function materials(): HasMany
     {
         return $this->hasMany(CourseMaterial::class);
     }
 
-    /** The assessment students must pass to complete this lesson. @return HasOne<LessonAssessment, $this> */
+    /** Returns the assessment that students must pass to complete this lesson. @return HasOne<LessonAssessment, $this> */
     public function assessment(): HasOne
     {
         return $this->hasOne(LessonAssessment::class);
     }
 
-    /** Assignments that point at this lesson. @return HasMany<Assignment, $this> */
+    /** Returns the assignments that are linked to this lesson. @return HasMany<Assignment, $this> */
     public function assignments(): HasMany
     {
         return $this->hasMany(Assignment::class);
     }
 
-    /** @param  Builder<Lesson>  $query */
+    /** Limits the query to published lessons.
+     *
+     * @param  Builder<Lesson>  $query
+     */
     public function scopePublished(Builder $query): void
     {
         $query->where('status', LessonStatus::Published);
     }
 
+    /** Returns whether this lesson has the Published status. */
     public function isPublished(): bool
     {
         return $this->status === LessonStatus::Published;

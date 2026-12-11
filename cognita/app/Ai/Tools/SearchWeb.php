@@ -11,23 +11,24 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Stringable;
+use Throwable;
 
 /**
- * Looks a topic up on the web for the tutor.
+ * Searches the web for a topic for the tutor.
  *
- * The lesson resources stay the source of truth; this tool is for a term the
- * lesson does not cover and for a current definition or example. Wikipedia's
- * search API is used because it is free, stable and needs no key.
+ * This tool is used for a term that the lesson material does not cover, or for a current definition or example. It uses the Wikipedia search API, which requires no API key. Results are cached. This tool makes HTTP requests.
  */
 class SearchWeb implements Tool
 {
     private const ENDPOINT = 'https://en.wikipedia.org/w/api.php';
 
+    /** Returns the description of this tool for the AI model. */
     public function description(): Stringable|string
     {
         return 'Search the web for a short reference on a topic. Use it when the lesson material does not cover a term, or when a current definition or example would help the student.';
     }
 
+    /** Handles a web search request from the AI model. Returns search results for the query, using the cache when available. If search is unavailable or finds no results, returns an instruction to answer from the lesson material. */
     public function handle(Request $request): Stringable|string
     {
         $query = trim((string) $request->string('query'));
@@ -36,11 +37,15 @@ class SearchWeb implements Tool
             return 'No search query was provided.';
         }
 
-        $results = Cache::remember(
-            'tutor:web:'.sha1(Str::lower($query)),
-            now()->addHours(6),
-            fn (): array => $this->search($query),
-        );
+        try {
+            $results = Cache::remember(
+                'tutor:web:'.sha1(Str::lower($query)),
+                now()->addHours(6),
+                fn (): array => $this->search($query),
+            );
+        } catch (Throwable) {
+            return 'Web search is unavailable right now. Answer from the lesson material and say what is not covered.';
+        }
 
         if ($results === []) {
             return 'No web results were found. Answer from the lesson material and say what is not covered.';
@@ -49,7 +54,11 @@ class SearchWeb implements Tool
         return "Web results for \"{$query}\":\n\n".implode("\n\n", $results);
     }
 
-    /** @return list<string> */
+    /**
+     * Searches Wikipedia for a query over HTTP and returns formatted result text.
+     *
+     * @return list<string>
+     */
     private function search(string $query): array
     {
         $response = Http::withHeaders([
@@ -96,7 +105,11 @@ class SearchWeb implements Tool
         return $results;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Returns the input schema for this tool.
+     *
+     * @return array<string, mixed>
+     */
     public function schema(JsonSchema $schema): array
     {
         return [

@@ -21,14 +21,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
-/**
- * The three role assistants.
- *
- * Each one only ever sees its own scope: a student their enrolled courses,
- * an instructor their own courses, an administrator platform aggregates.
- * Tests run with the AI provider disabled, so answers are the deterministic
- * local fallbacks built from the same retrieved material.
- */
+/** Tests cover the student, instructor, and admin assistants with the AI provider disabled. */
 class AssistantTest extends TestCase
 {
     use RefreshDatabase;
@@ -139,7 +132,7 @@ class AssistantTest extends TestCase
         $this->assertStringContainsString('Draft questions', $answer);
         $this->assertStringContainsString('photosynthesis', mb_strtolower($answer));
         $this->assertStringNotContainsString('Titration', $answer);
-        $this->assertStringContainsString('nothing has been changed', $answer);
+        $this->assertStringContainsString('Nothing has been changed for you.', $answer);
     }
 
     public function test_admin_assistant_answers_from_live_aggregates_without_records(): void
@@ -165,7 +158,7 @@ class AssistantTest extends TestCase
         $answer = $response->json('data.answer');
         $this->assertStringContainsString('total: 4', $answer);
         $this->assertStringContainsString('students: 2', $answer);
-        // Aggregates only: no account email ever reaches the model or the page.
+        // The admin answer contains aggregate counts only and no email addresses.
         $this->assertStringNotContainsString('@', $answer);
         $this->assertSame(4, $response->json('data.context.snapshot.users.total'));
     }

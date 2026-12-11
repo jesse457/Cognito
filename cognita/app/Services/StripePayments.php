@@ -18,20 +18,19 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Card payments and instructor withdrawals through Stripe.
+ * Handles card payments and instructor withdrawals through Stripe.
  *
- * Checkout collects every sale on the Cognita Stripe account. The platform
- * keeps its fee and records the instructor's share; a withdrawal later sends
- * that share to the instructor's connected Stripe account with a Transfer.
+ * Stripe Checkout collects each sale in the platform Stripe account. The platform fee is recorded, and the instructor share is recorded in the instructor wallet. A withdrawal sends the instructor share to the instructor connected Stripe account as a transfer. This service makes HTTP requests to Stripe and writes payment records to the database.
  */
 class StripePayments
 {
+    /** Returns whether a Stripe secret key is configured. */
     public function configured(): bool
     {
         return filled(config('payments.stripe.secret'));
     }
 
-    /** Open a Checkout Session and return the URL the student should visit. */
+    /** Creates a pending payment transaction in the database and opens a Stripe Checkout Session over HTTP. Returns the Checkout URL for the student. Updates the transaction in the database with the Stripe session data. Throws an exception if Stripe is not configured, the course has no instructor or price, or Stripe returns an error. */
     public function start(Enrollment $enrollment): string
     {
         $this->assertConfigured();
@@ -94,9 +93,11 @@ class StripePayments
             /** @var array<string, mixed> $data */
             $data = $response->json();
         } catch (Throwable $exception) {
+            report($exception);
+
             $transaction->forceFill([
                 'status' => TransactionStatus::Failed,
-                'payload' => ['error' => $exception->getMessage()],
+                'payload' => ['error' => 'The payment provider returned an error.'],
             ])->save();
 
             throw $exception;
@@ -121,7 +122,7 @@ class StripePayments
         return $url;
     }
 
-    /** Verify and apply a Stripe webhook. */
+    /** Verifies a Stripe webhook request and applies it. Completed checkout sessions mark the payment and enrollment as paid in the database. Expired or failed checkout sessions mark the pending transaction as failed. Throws an exception if the webhook signature or payload is invalid. */
     public function webhook(Request $request): void
     {
         $this->assertConfigured();
@@ -137,7 +138,7 @@ class StripePayments
         };
     }
 
-    /** Fallback for browsers that return before the signed webhook arrives. */
+    /** Confirms a checkout session directly with Stripe over HTTP if the browser returned before the webhook arrived. If Stripe reports the session as paid, completes the payment in the database. */
     public function confirmCheckout(string $sessionId): void
     {
         $this->assertConfigured();
@@ -159,7 +160,7 @@ class StripePayments
         }
     }
 
-    /** Send an instructor's share to their connected Stripe account. */
+    /** Sends an amount to the instructor connected Stripe account over HTTP as a transfer. Returns the Stripe transfer reference. Throws an exception if the instructor has no connected account or Stripe returns an error or no reference. */
     public function transfer(User $instructor, int $amountCents, string $currency): string
     {
         $this->assertConfigured();
@@ -190,7 +191,7 @@ class StripePayments
         return $reference;
     }
 
-    /** Create the Express account if needed, then return its onboarding URL. */
+    /** Creates a Stripe Express account for the instructor if needed, then creates an onboarding link over HTTP and returns its URL. Saving a new account id writes to the database. */
     public function onboardingUrl(User $instructor): string
     {
         $this->assertConfigured();
@@ -222,7 +223,7 @@ class StripePayments
         return $url;
     }
 
-    /** Refresh the cached capability flags after an onboarding round trip. */
+    /** Refreshes the instructor Stripe capability flags from Stripe over HTTP after onboarding. Saves the flags to the database. Does nothing if the instructor has no connected account. */
     public function syncAccount(User $instructor): void
     {
         $this->assertConfigured();
@@ -250,6 +251,7 @@ class StripePayments
         ])->save();
     }
 
+    /** Marks a payment transaction as succeeded from a completed Stripe checkout session. Runs in a database transaction. Marks the enrollment as paid and deposits the instructor net amount into the instructor wallet. Does nothing if the transaction is missing, has no merchant reference, or is already succeeded. */
     private function completeCheckout(array $session): void
     {
         $merchantReference = (string) data_get($session, 'metadata.merchant_reference', '');
@@ -305,6 +307,7 @@ class StripePayments
         });
     }
 
+    /** Marks a pending payment transaction as failed from an expired or failed Stripe checkout session. This method updates the database. */
     private function failCheckout(array $session): void
     {
         $merchantReference = (string) data_get($session, 'metadata.merchant_reference', '');
@@ -322,6 +325,7 @@ class StripePayments
             ]);
     }
 
+    /** Returns the instructor Stripe account id. If none is stored, creates a Stripe Express account over HTTP, saves the account id to the database, and returns it. */
     private function createAccount(User $instructor): string
     {
         if (filled($instructor->stripe_account_id)) {
@@ -376,7 +380,11 @@ class StripePayments
         return $account;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Verifies the Stripe webhook signature and returns the decoded payload. Throws an exception if the secret is missing, the signature is invalid, or the payload is not an array.
+     *
+     * @return array<string, mixed>
+     */
     private function verifiedPayload(Request $request): array
     {
         $secret = (string) config('payments.stripe.webhook_secret');
@@ -397,6 +405,7 @@ class StripePayments
         return $payload;
     }
 
+    /** Returns whether a Stripe webhook signature header is valid for the request body and secret, and is within five minutes of the current time. */
     private function validSignature(string $header, string $body, string $secret): bool
     {
         $parts = [];
@@ -419,6 +428,7 @@ class StripePayments
         );
     }
 
+    /** Returns the platform fee for an amount, using the configured fee percentage. */
     private function fee(int $amountCents): int
     {
         $percent = max(0.0, min(100.0, (float) config('payments.platform_fee_percent', 5)));
@@ -426,6 +436,7 @@ class StripePayments
         return (int) round($amountCents * $percent / 100);
     }
 
+    /** Throws an exception if card payments are not configured. */
     private function assertConfigured(): void
     {
         if (! $this->configured()) {
@@ -433,6 +444,7 @@ class StripePayments
         }
     }
 
+    /** Throws an exception with the Stripe error message if an HTTP response is not successful. The action text is included in the exception message. */
     private function assertOk(Response $response, string $action): void
     {
         if ($response->successful()) {
@@ -444,6 +456,7 @@ class StripePayments
         throw new RuntimeException('Could not '.$action.': '.$message);
     }
 
+    /** Returns the full Stripe API URL for a path. */
     private function url(string $path): string
     {
         return rtrim((string) config('payments.stripe.base_url', 'https://api.stripe.com'), '/').$path;

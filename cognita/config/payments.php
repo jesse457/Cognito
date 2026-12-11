@@ -9,9 +9,10 @@ return [
     | Payments
     |--------------------------------------------------------------------------
     |
-    | Stripe Checkout collects every card payment on the Cognita account. The
-    | platform fee is recorded here, and the instructor's share stays in their
-    | platform balance until a withdrawal transfers it to their Stripe account.
+    | Stripe Checkout collects card payments on the Cognita Stripe account.
+    | The platform fee percent is set in this file. The instructor share
+    | remains in the instructor platform balance until a withdrawal sends
+    | it to the instructor Stripe account.
     |
     */
 

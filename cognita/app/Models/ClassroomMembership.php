@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** A student's membership of one class, for calls, boards and assignments. */
+/** Stores one student's membership in one classroom. Membership is used for call, board and assignment access. */
 class ClassroomMembership extends Model
 {
     /** @use HasFactory<ClassroomMembershipFactory> */
@@ -22,6 +22,11 @@ class ClassroomMembership extends Model
         'joined_at',
     ];
 
+    /**
+     * Returns the attribute casts for this model.
+     *
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
@@ -29,13 +34,13 @@ class ClassroomMembership extends Model
         ];
     }
 
-    /** @return BelongsTo<Classroom, $this> */
+    /** Returns the classroom relation for this classroom membership. @return BelongsTo<Classroom, $this> */
     public function classroom(): BelongsTo
     {
         return $this->belongsTo(Classroom::class);
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the student relation for this classroom membership. @return BelongsTo<User, $this> */
     public function student(): BelongsTo
     {
         return $this->belongsTo(User::class, 'student_id');

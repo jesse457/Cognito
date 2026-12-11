@@ -11,7 +11,22 @@ interface SectionCardProps {
     bodyClassName?: string;
 }
 
-/** A dashboard card with one consistent header: title, optional context, action. */
+/**
+ * A dashboard card with a standard header.
+ *
+ * The header shows a title, an optional subtitle, and an optional action.
+ * The body content is given as children.
+ *
+ * @param props - Card header content, body content, and classes.
+ * @param props.title - The card heading.
+ * @param props.subtitle - Optional text shown under the heading.
+ * @param props.action - Optional action shown at the right of the header.
+ * @param props.children - The card body content.
+ * @param props.className - Optional extra classes for the card.
+ * @param props.headerClassName - Optional extra classes for the header.
+ * @param props.bodyClassName - Optional classes for the body wrapper.
+ * @returns The card element.
+ */
 export default function SectionCard({
     title,
     subtitle,

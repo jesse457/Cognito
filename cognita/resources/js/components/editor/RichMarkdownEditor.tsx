@@ -30,23 +30,28 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 interface RichMarkdownEditorProps {
-    /** Markdown source — the lesson storage format. */
     value: string;
     onChange: (markdown: string) => void;
-    /** Uploads an image file and resolves the URL to embed. */
     onImageUpload?: (file: File) => Promise<string>;
     placeholder?: string;
     disabled?: boolean;
 }
 
 /**
- * The lesson editor: a textbook writing surface over plain Markdown.
+ * A rich text editor for lesson content stored as Markdown.
  *
- * Built on TiPTap with the official Markdown extension, so what the
- * teacher writes is stored as Markdown (the student renderer already
- * speaks it) while tables, images and lists behave like a document
- * editor. Images are uploaded through the course-materials endpoint and
- * embedded by URL; paste and drag-and-drop work the same way.
+ * The editor is built on TipTap with the Markdown extension. Content is
+ * stored as Markdown. Headings, lists, tables, images, and links are edited
+ * with the toolbar. When onImageUpload is provided, images selected,
+ * pasted, or dropped into the editor are uploaded and embedded by URL.
+ *
+ * @param props - Editor content and callbacks.
+ * @param props.value - The Markdown source code. Lessons are stored in this format.
+ * @param props.onChange - Called with the new Markdown source when the content changes.
+ * @param props.onImageUpload - Uploads an image file and resolves to the URL to embed. Optional. Image insertion is disabled when omitted.
+ * @param props.placeholder - The placeholder text shown when the editor is empty.
+ * @param props.disabled - Whether the editor is read only.
+ * @returns The editor toolbar and content area, or an empty placeholder while the editor is created.
  */
 export default function RichMarkdownEditor({
     value,
@@ -147,8 +152,8 @@ export default function RichMarkdownEditor({
         }
     }
 
-    // Reflect external changes (switching lessons, AI drafts loaded in)
-    // without echoing our own keystrokes back into the document.
+    // Apply external value changes, such as switching lessons or loading an
+    // AI draft. Do not apply the editor output again, because that would reset the cursor.
     useEffect(() => {
         if (editor === null || value === lastEmitted.current) {
             return;
@@ -399,7 +404,7 @@ export default function RichMarkdownEditor({
 
             {uploading ? (
                 <p className="border-t border-line px-4 py-2 text-[12.5px] text-ink-muted" role="status">
-                    Uploading image…
+                    An image is being uploaded.
                 </p>
             ) : null}
         </div>
@@ -416,9 +421,15 @@ function imageFiles(data: DataTransfer | null): File[] {
 
 
 /**
- * Persist resized widths through the Markdown title convention
- * (`![alt](src "400")`): marked parses the title back into the image
- * node's title attribute, and the student renderer reads it as width.
+ * Returns Markdown with resized image widths stored in the image title.
+ *
+ * Resized widths are saved in the Markdown image title, in the form
+ * `![alt](src "400")`. The Markdown parser reads the title back into the
+ * image node title attribute, and the student renderer reads it as the
+ * image width.
+ *
+ * @param editor - The editor instance to read image widths from.
+ * @returns The Markdown source with image widths stored in the image titles.
  */
 function withImageWidths(editor: NonNullable<ReturnType<typeof useEditor>>): string {
     const widths: number[] = [];
@@ -443,7 +454,12 @@ function withImageWidths(editor: NonNullable<ReturnType<typeof useEditor>>): str
     return markdown;
 }
 
-/** After loading Markdown, restore resized widths from image titles. */
+/**
+ * Restores resized image widths from image titles after Markdown is loaded.
+ *
+ * @param editor - The editor instance to update.
+ * @returns Nothing. Image widths are set on the editor document.
+ */
 function syncImageWidthsFromTitles(editor: NonNullable<ReturnType<typeof useEditor>>): void {
     const { state, view } = editor;
     const tr = state.tr;

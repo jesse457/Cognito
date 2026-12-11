@@ -33,7 +33,6 @@ class StudentDrawingTest extends TestCase
 
         app(BoardSessions::class)->open($classroom, $instructor);
 
-        // The instructor hands the pen to one student and takes it from another.
         $this->actingAs($instructor)
             ->patchJson("/instructor/classes/{$classroom->id}/students/{$allowed->id}/drawing", ['can_draw' => true])
             ->assertOk()
@@ -44,8 +43,8 @@ class StudentDrawingTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.can_draw', false);
 
-        // The list the browser gates drawing on: the selected student is in it,
-        // the revoked one is not. Drawings themselves never reach the server.
+        // The board state lists the student with drawing permission and excludes
+        // the student without it.
         $state = $this->actingAs($instructor)
             ->patchJson("/classes/{$classroom->id}/board", ['surface' => 'canvas'])
             ->assertOk()
@@ -69,8 +68,7 @@ class StudentDrawingTest extends TestCase
 
         $this->assertContains($student->id, $response->json('data.board.allowedDrawerIds'));
 
-        // Nothing about it is written down: no column holds it, so the next
-        // lesson starts without it.
+        // Drawing permission is not stored in a database column.
         $this->assertFalse(
             Schema::hasColumn('enrollments', 'can_draw'),
             'The draw permission must not be a column on the membership.',
@@ -121,7 +119,6 @@ class StudentDrawingTest extends TestCase
 
         app(BoardSessions::class)->end($session);
 
-        // The permission belonged to the lesson, so it died with it.
         $this->assertFalse(app(DrawPermissions::class)->permits((int) $classroom->id, (int) $student->id));
     }
 
@@ -132,8 +129,7 @@ class StudentDrawingTest extends TestCase
         $student = User::factory()->student()->create();
         $this->member($student, $classroom);
 
-        // The pen is handed over inside the room, so the class page has
-        // nothing to switch: it does not even report who may draw.
+        // Drawing permission is changed in the call, not on the class page.
         $this->actingAs($instructor)
             ->get("/instructor/classes/{$classroom->id}")
             ->assertOk()

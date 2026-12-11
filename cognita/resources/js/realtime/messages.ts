@@ -1,17 +1,24 @@
 /**
- * The sentences the call page shows when something fails.
+ * User-facing messages for call connection failures.
  *
- * They live away from the transports because they are about *this product*, not
- * about a vendor: the same wording is used no matter who serves the call.
+ * The messages are defined here instead of in a transport so that the wording
+ * does not depend on the call provider.
  */
 import type { JoinPhase } from './types';
 
+/** Labels shown while a call is joining, keyed by join phase. */
 export const JOIN_PHASE_LABEL: Record<JoinPhase, string> = {
-    permission: 'Waiting for microphone permission…',
-    signal: 'Contacting the call server…',
-    media: 'Negotiating the audio connection…',
+    permission: 'Waiting for microphone permission.',
+    signal: 'Contacting the call server.',
+    media: 'Negotiating the audio connection.',
 };
 
+/**
+ * Returns a user-facing message for a microphone error.
+ *
+ * @param caught - The caught error.
+ * @returns A message that describes the failure.
+ */
 export function microphoneError(caught: unknown): string {
     if (caught instanceof DOMException) {
         if (['NotAllowedError', 'PermissionDeniedError', 'SecurityError'].includes(caught.name)) {
@@ -23,13 +30,19 @@ export function microphoneError(caught: unknown): string {
         }
 
         if (['NotReadableError', 'TrackStartError'].includes(caught.name)) {
-            return 'The microphone is busy in another app.';
+            return 'The microphone is being used by another application.';
         }
     }
 
     return 'The microphone could not be started.';
 }
 
+/**
+ * Returns a user-facing message for a screen sharing error.
+ *
+ * @param caught - The caught error.
+ * @returns A message that describes the failure.
+ */
 export function screenShareError(caught: unknown): string {
     if (caught instanceof DOMException) {
         if (caught.name === 'NotAllowedError' || caught.name === 'PermissionDeniedError') {
@@ -41,13 +54,20 @@ export function screenShareError(caught: unknown): string {
         }
 
         if (caught.name === 'NotReadableError' || caught.name === 'TrackStartError') {
-            return 'The screen is busy in another app.';
+            return 'The screen is being used by another application.';
         }
     }
 
     return 'Screen sharing could not be started.';
 }
 
+/**
+ * Returns a user-facing message for a call join failure.
+ *
+ * @param caught - The caught error.
+ * @param signalUrl - The call server URL that was contacted.
+ * @returns A message that describes the failure.
+ */
 export function joinError(caught: unknown, signalUrl: string): string {
     const raw = caught instanceof Error ? caught.message : String(caught);
 
@@ -58,10 +78,15 @@ export function joinError(caught: unknown, signalUrl: string): string {
         );
     }
 
-    return raw === '' ? 'Could not join the call.' : raw;
+    return raw === '' ? 'You could not join the call.' : raw;
 }
 
-/** LiveKit's disconnect reasons, said in plain language. */
+/**
+ * Returns a user-facing message for a call disconnect reason.
+ *
+ * @param reason - The disconnect reason code, or undefined.
+ * @returns A message for the reason, or null when no message is defined.
+ */
 export function disconnectReasonMessage(reason: string | undefined): string | null {
     switch (reason) {
         case 'DUPLICATE_IDENTITY':

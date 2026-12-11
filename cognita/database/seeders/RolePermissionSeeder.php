@@ -10,8 +10,8 @@ use Illuminate\Database\Seeder;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
- * Provisions the Spatie roles/permissions from the enums and backfills the
- * assignment for every existing account from its mirrored `role` column.
+ * This seeder creates roles and permissions from the UserRole enum. It also
+ * assigns the matching role to each existing user from the role column.
  */
 class RolePermissionSeeder extends Seeder
 {

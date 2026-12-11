@@ -12,13 +12,14 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 | Admin routes (prefix: /admin, middleware: auth + role:admin)
 |--------------------------------------------------------------------------
-| Account administration plus a read-only inventory of courses and classes.
+| These routes manage user accounts and list courses and classes in a
+| read-only inventory.
 |
 */
 
 Route::get('/', DashboardController::class)->name('dashboard');
 
-// System informant: read-only answers from live platform aggregates.
+// This assistant gives read-only answers based on current platform totals.
 Route::get('assistant', [AssistantController::class, 'index'])->name('assistant.index');
 Route::post('assistant/chat', [AssistantController::class, 'store'])->middleware('throttle:20,1')->name('assistant.chat');
 

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Instructor;
 
+use App\Enums\AssignmentSubmissionStatus;
 use App\Http\Controllers\Controller;
+use App\Models\AssignmentSubmission;
 use App\Models\AttendanceRecord;
 use App\Models\CallSession;
 use App\Models\Classroom;
@@ -21,19 +23,23 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Instructor home: the teaching dashboard.
- *
- * It answers three questions in the order an instructor asks them as they open
- * the app: *is anything live right now*, *what do I teach* (courses, classes,
- * keys, rosters), and *what happened lately* (who joined, who turned up). Every
- * card links into the page that continues the job — the call, the register, the
- * class record — so the dashboard is a place to start, never a dead end.
- *
- * Nothing here is computed per card: one query feeds the live flags, one feeds
- * the "in the call" counts, one feeds the activity feed.
+ * Shows the instructor dashboard, including live classes, courses,
+ * classrooms, statistics, and recent activity.
  */
 class DashboardController extends Controller
 {
+    /**
+     * Shows the instructor dashboard with live classes, course and classroom
+     * lists, statistics, and recent activity.
+     *
+     * No database records are written.
+     *
+     * @param  ClassroomAccess  $access  Service that returns the instructor classrooms.
+     * @param  BoardSessions  $rooms  Service that reports live and upcoming sessions.
+     * @param  AttendanceTracker  $attendance  Service that counts students currently in calls.
+     * @param  LearningOverview  $learning  Service that returns learning overview data.
+     * @return Response Inertia response rendering `Instructor/Dashboard` with payload keys `learning`, `stats`, `courses`, `classrooms`, and `activity`.
+     */
     public function __invoke(
         ClassroomAccess $access,
         BoardSessions $rooms,
@@ -67,6 +73,9 @@ class DashboardController extends Controller
                 'students' => (int) $classrooms->sum('memberships_count'),
                 'unassigned' => $classrooms->whereNull('course_id')->count(),
                 'rooms_this_week' => $this->roomsThisWeek($classroomIds),
+                'minutes_taught_this_week' => $this->minutesTaughtThisWeek($classroomIds),
+                'new_students_this_week' => $this->newStudentsThisWeek($classroomIds),
+                'assignments_to_grade' => $this->assignmentsToGrade($classroomIds),
             ],
             'courses' => $courses
                 ->map(fn ($course): array => [
@@ -97,11 +106,6 @@ class DashboardController extends Controller
                     'in_call' => (int) ($inCall[(int) $classroom->getKey()] ?? 0),
                     'last_session' => $this->lastSessionLabel($classroom, $liveIds, $history),
                     'next_session' => $this->nextSession($nextSessions->get((int) $classroom->getKey())),
-                    'call_url' => route('call.show', ['classroom' => $classroom->getKey()]),
-                    'class_url' => route('instructor.classes.show', ['classroom' => $classroom->getKey()]),
-                    'attendance_url' => route('instructor.classes.attendance', [
-                        'classroom' => $classroom->getKey(),
-                    ]),
                 ])
                 ->values()
                 ->all(),
@@ -110,9 +114,10 @@ class DashboardController extends Controller
     }
 
     /**
-     * The next session the instructor announced for this class, if any.
+     * Formats the next announced session for one classroom, when one exists.
      *
-     * @return array{when: string, until: string, state: string}|null
+     * @param  CallSession|null  $session  Next announced session for the classroom.
+     * @return array{when: string, until: string, state: string, materials: list<array{id: int, name: string, pages: int, size: int, url: string}>}|null
      */
     private function nextSession(?CallSession $session): ?array
     {
@@ -129,12 +134,11 @@ class DashboardController extends Controller
     }
 
     /**
-     * The last time each class had a room open, and how many rooms it has held.
+     * Returns the last time each classroom had a call open and how many rooms
+     * it has held, keyed by classroom ID. Uses one grouped query for all
+     * classrooms.
      *
-     * One grouped query instead of one lookup per card: the dashboard shows the
-     * answer on every class tile.
-     *
-     * @param  list<int>  $classroomIds
+     * @param  list<int>  $classroomIds  Classroom IDs to include.
      * @return Collection<int, object{classroom_id: int, last_seen_at: string, rooms: int}>
      */
     private function roomHistory(array $classroomIds): Collection
@@ -152,7 +156,12 @@ class DashboardController extends Controller
             ->keyBy(static fn (object $row): int => (int) $row->classroom_id);
     }
 
-    /** @param  list<int>  $classroomIds */
+    /**
+     * Returns how many call rooms were created for these classrooms in the
+     * last seven days.
+     *
+     * @param  list<int>  $classroomIds  Classroom IDs to include.
+     */
     private function roomsThisWeek(array $classroomIds): int
     {
         if ($classroomIds === []) {
@@ -166,8 +175,69 @@ class DashboardController extends Controller
     }
 
     /**
-     * @param  list<int>  $liveIds
-     * @param  Collection<int, object{classroom_id: int, last_seen_at: string, rooms: int}>  $history
+     * Returns the total minutes students spent in these classrooms in the last
+     * seven days, summed from attendance records.
+     *
+     * @param  list<int>  $classroomIds  Classroom IDs to include.
+     */
+    private function minutesTaughtThisWeek(array $classroomIds): int
+    {
+        if ($classroomIds === []) {
+            return 0;
+        }
+
+        $row = AttendanceRecord::query()
+            ->whereIn('classroom_id', $classroomIds)
+            ->whereNotNull('left_at')
+            ->where('attended_on', '>=', now()->subDays(6)->toDateString())
+            ->selectRaw('coalesce(sum(extract(epoch from (left_at - joined_at))), 0) as total_seconds')
+            ->first();
+
+        return (int) round(((float) ($row->total_seconds ?? 0)) / 60);
+    }
+
+    /**
+     * Returns how many students joined any of these classrooms in the last
+     * seven days.
+     *
+     * @param  list<int>  $classroomIds  Classroom IDs to include.
+     */
+    private function newStudentsThisWeek(array $classroomIds): int
+    {
+        if ($classroomIds === []) {
+            return 0;
+        }
+
+        return ClassroomMembership::query()
+            ->whereIn('classroom_id', $classroomIds)
+            ->where('joined_at', '>=', now()->subDays(7))
+            ->count();
+    }
+
+    /**
+     * Returns how many submitted assignment answers in these classrooms have
+     * not been graded yet.
+     *
+     * @param  list<int>  $classroomIds  Classroom IDs to include.
+     */
+    private function assignmentsToGrade(array $classroomIds): int
+    {
+        if ($classroomIds === []) {
+            return 0;
+        }
+
+        return AssignmentSubmission::query()
+            ->where('status', AssignmentSubmissionStatus::Submitted->value)
+            ->whereHas('assignment', fn ($query) => $query->whereIn('classroom_id', $classroomIds))
+            ->count();
+    }
+
+    /**
+     * Returns a short label for the last time a classroom had a call open.
+     *
+     * @param  Classroom  $classroom  Classroom to describe.
+     * @param  list<int>  $liveIds  IDs of classrooms that are currently live.
+     * @param  Collection<int, object{classroom_id: int, last_seen_at: string, rooms: int}>  $history  Room history keyed by classroom ID.
      */
     private function lastSessionLabel(Classroom $classroom, array $liveIds, Collection $history): string
     {
@@ -180,10 +250,10 @@ class DashboardController extends Controller
     }
 
     /**
-     * A short feed of what actually happened in these classes: students joining
-     * a call, and students joining a class with a key.
+     * Returns a short activity feed for these classrooms, combining students
+     * who joined a call and students who joined a classroom with a key.
      *
-     * @param  list<int>  $classroomIds
+     * @param  list<int>  $classroomIds  Classroom IDs to include.
      * @return list<array{id: string, kind: string, title: string, meta: string, at: string, href: string}>
      */
     private function activity(array $classroomIds): array
@@ -204,10 +274,8 @@ class DashboardController extends Controller
                 'title' => ($record->student?->name ?? 'A student').' joined a call',
                 'meta' => (string) $record->classroom?->name,
                 'at' => HumanTime::ago($record->joined_at),
-                'href' => route('instructor.classes.attendance', [
-                    'classroom' => $record->classroom_id,
-                    'date' => $record->attended_on?->toDateString(),
-                ]),
+                'classroom_id' => (int) $record->classroom_id,
+                'date' => $record->attended_on?->toDateString(),
                 'weight' => $record->joined_at->getTimestamp(),
             ]);
 
@@ -220,12 +288,11 @@ class DashboardController extends Controller
             ->map(fn (ClassroomMembership $membership): array => [
                 'id' => 'membership-'.$membership->getKey(),
                 'kind' => 'enrolment',
-                'title' => ($membership->student?->name ?? 'A student').' joined with a class key',
+                'title' => ($membership->student?->name ?? 'A student').' joined the class with a class key',
                 'meta' => (string) $membership->classroom?->name,
                 'at' => HumanTime::ago($membership->joined_at),
-                'href' => route('instructor.classes.show', [
-                    'classroom' => $membership->classroom_id,
-                ]),
+                'classroom_id' => (int) $membership->classroom_id,
+                'date' => null,
                 'weight' => $membership->joined_at->getTimestamp(),
             ]);
 

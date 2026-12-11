@@ -8,18 +8,29 @@ use App\Enums\BoardSurface;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
+/**
+ * Validates board surface and page settings submitted for a classroom
+ * board.
+ */
 class UpdateBoardRequest extends FormRequest
 {
+    /**
+     * Returns whether the request is allowed to proceed. Authorization for the
+     * target record is checked in the controller.
+     *
+     * @return bool Always true.
+     */
     public function authorize(): bool
     {
         return true;
     }
 
     /**
-     * Board settings only. Ink is never sent here — it stays in the room, so a
-     * `strokes` field is refused by the controller rather than validated.
+     * Returns the validation rules for board settings. This request only
+     * changes the surface and page. Drawing strokes are submitted separately
+     * and are rejected by the controller.
      *
-     * @return array<string, mixed>
+     * @return array<string, mixed> Validation rules keyed by field name.
      */
     public function rules(): array
     {

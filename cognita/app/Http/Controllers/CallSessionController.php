@@ -20,13 +20,9 @@ use Illuminate\Validation\Rule;
 use Throwable;
 
 /**
- * The class session's lifetime, driven by the browser.
- *
- * The instructor opens it on join; students only attach to the open session.
- * The call page touches the session while it stays open, which keeps the board
- * alive and gives a waiting student their attendance row once the instructor
- * arrives. A network drop, a closed tab or a rejoin leaves the session alone:
- * only the explicit End class action closes it.
+ * Manages the scheduled and live call sessions for a classroom. Only the
+ * instructor can schedule, start, end, or restart a session. Students join
+ * sessions that the instructor has started.
  */
 class CallSessionController extends Controller
 {
@@ -39,10 +35,16 @@ class CallSessionController extends Controller
     ) {}
 
     /**
-     * Announce a session for the class.
+     * Schedules a class session for a classroom and optionally attaches
+     * documents to it.
      *
-     * Only the instructor can do this. Once announced, students may enter the
-     * room and wait for it to open; a student can never announce or start one.
+     * Creates the session record in the database and syncs its materials when
+     * document IDs are submitted. Returns the session as JSON for JSON
+     * requests, or redirects back with a success flash message.
+     *
+     * @param  Request  $request  Request with optional title, description, lesson, start time, end time, and document IDs.
+     * @param  Classroom  $classroom  Classroom that owns the session.
+     * @return JsonResponse|RedirectResponse JSON responses contain a `data` key with the session payload from payload().
      */
     public function schedule(Request $request, Classroom $classroom): JsonResponse|RedirectResponse
     {
@@ -87,13 +89,19 @@ class CallSessionController extends Controller
             ]);
         }
 
-        return back()->with('success', 'Session scheduled. Students can wait in the room from '.$startsAt->format('D j M, H:i').'.');
+        return back()->with('success', 'The session is scheduled. Students can wait in the room from '.$startsAt->format('D j M, H:i').'.');
     }
 
     /**
-     * Start the announced session now.
+     * Starts the scheduled session for a classroom now.
      *
-     * Everyone waiting for it sees the room open and joins it.
+     * Updates the session record in the database. Returns the session as JSON
+     * with `live` set to true for JSON requests, or redirects back with a
+     * success flash message.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Classroom  $classroom  Classroom that owns the session.
+     * @return JsonResponse|RedirectResponse JSON responses contain a `data` key with the session payload plus `live`.
      */
     public function start(Request $request, Classroom $classroom): JsonResponse|RedirectResponse
     {
@@ -113,10 +121,22 @@ class CallSessionController extends Controller
             ]);
         }
 
-        return back()->with('success', 'Session started. The room is open.');
+        return back()->with('success', 'The session has started. The room is now open.');
     }
 
-    /** Join the room, or keep it warm. Called on connect and on a timer. */
+    /**
+     * Opens or refreshes the live session for the caller and returns the
+     * current session state.
+     *
+     * For the host this opens the session if needed. For a student this
+     * refreshes the live session, claims a call seat, and attaches or returns
+     * the student's attendance record. Writes session, seat, and attendance data
+     * as applicable.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Classroom  $classroom  Classroom that owns the session.
+     * @return JsonResponse JSON body contains `data` with `session`, `live`, `state`, `starts_at`, `title`, `board`, and `attendance`.
+     */
     public function touch(Request $request, Classroom $classroom): JsonResponse
     {
         /** @var User $user */
@@ -154,11 +174,14 @@ class CallSessionController extends Controller
     }
 
     /**
-     * Leave the call page.
+     * Releases the caller call seat when they leave the call page.
      *
-     * A student leaving stops their heartbeats; an instructor leaving stops
-     * theirs. Neither ends the class session, so both can come back to the same
-     * lesson after a network problem. Only {@see self::end} does that.
+     * The class session is not ended. Writes the seat release in the call seat
+     * store.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Classroom  $classroom  Classroom that owns the session.
+     * @return JsonResponse JSON body contains `data` with `live`.
      */
     public function leave(Request $request, Classroom $classroom): JsonResponse
     {
@@ -176,11 +199,16 @@ class CallSessionController extends Controller
     }
 
     /**
-     * The instructor's deliberate end of the lesson.
+     * Ends the live class session for a classroom.
      *
-     * This is the only path that closes the class session. It also closes every
-     * open attendance row and asks the call server to disconnect everybody.
-     * After this, the session is behind the students and cannot be rejoined.
+     * Closes the session and open attendance records in the database, clears
+     * call seats and drawing permissions, and asks the realtime provider to
+     * end the room. Errors from the realtime provider are reported and do not
+     * change the response.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Classroom  $classroom  Classroom that owns the session.
+     * @return JsonResponse JSON body contains `data` with `live` false and `ended_at`.
      */
     public function end(Request $request, Classroom $classroom): JsonResponse
     {
@@ -198,8 +226,8 @@ class CallSessionController extends Controller
             try {
                 $this->realtime->endRoom($classroom, $request);
             } catch (Throwable $error) {
-                // The session and attendance are already closed. Failing to
-                // reach the SFU must not resurrect either of them.
+                // The session and attendance records are already closed.
+                // Report the error and continue.
                 report($error);
             }
         }
@@ -213,8 +241,15 @@ class CallSessionController extends Controller
     }
 
     /**
-     * Clear the board into a new room without dropping anyone from the call or
-     * ending the class session: the host's "fresh page" control.
+     * Starts a new live session token for the classroom without ending the
+     * current call for participants.
+     *
+     * Updates the session record in the database. Participants stay connected
+     * and receive the new board state in the response.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Classroom  $classroom  Classroom that owns the session.
+     * @return JsonResponse JSON body contains `data` with `session`, `live`, `board`, and `attendance`.
      */
     public function restart(Request $request, Classroom $classroom): JsonResponse
     {
@@ -235,7 +270,12 @@ class CallSessionController extends Controller
         ]);
     }
 
-    /** @return array{id: int, title: string|null, description: string|null, lesson_id: int|null, state: string, starts_at: string|null, ends_at: string|null, materials: list<array{id: int, name: string, pages: int, size: int, url: string}>} */
+    /**
+     * Formats one call session for a JSON response.
+     *
+     * @param  CallSession  $session  Session to format.
+     * @return array{id: int, title: string|null, description: string|null, lesson_id: int|null, state: string, starts_at: string|null, ends_at: string|null, materials: list<array{id: int, name: string, pages: int, size: int, url: string}>}
+     */
     private function payload(CallSession $session): array
     {
         return [

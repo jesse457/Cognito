@@ -19,6 +19,9 @@ import {
 import { formatClock } from '@/lib/recording';
 import { cn } from '@/lib/utils';
 
+/**
+ * The side panel that is open in the call, or null when no panel is open.
+ */
 export type Panel = 'people' | 'comments' | 'polls' | 'assignments' | null;
 
 interface CallControlsProps {
@@ -34,11 +37,9 @@ interface CallControlsProps {
     commentCount: number;
     pollCount: number;
     assignmentCount: number;
-    /** Instructor only: set work for the class from inside the call. */
     canAssign: boolean;
     recording: boolean;
     recordingSeconds: number;
-    /** Instructor only: this browser can record the lesson locally. */
     canRecord: boolean;
     onToggleRecording: () => void;
     onToggleMic: () => void;
@@ -48,13 +49,45 @@ interface CallControlsProps {
     onPanel: (panel: Panel) => void;
     onEnableAudio: () => void;
     onLeave: () => void;
-    /** Instructor only: close the class session for everyone. */
     onEndClass?: () => void;
-    /** Fullscreen only: fold the call controls away and leave the board. */
     onHideControls?: () => void;
 }
 
-/** The bottom bar: the things anyone does during a lesson. */
+/**
+ * The control bar shown at the bottom of the call screen.
+ *
+ * The bar contains the microphone, screen share, hand, board, recording,
+ * panel, and leave controls for the current participant.
+ *
+ * @param props - Call state, counts, permissions, and callbacks.
+ * @param props.micEnabled - Whether the local microphone is on.
+ * @param props.canTalk - Whether the participant is allowed to publish audio.
+ * @param props.screenShareEnabled - Whether the local screen is being shared.
+ * @param props.canShareScreen - Whether the participant is allowed to share their screen.
+ * @param props.handRaised - Whether the local participant has a raised hand.
+ * @param props.boardOpen - Whether the shared board is open.
+ * @param props.panel - The side panel that is currently open, or null.
+ * @param props.audioBlocked - Whether the browser is holding audio playback until the user allows it.
+ * @param props.participantCount - The number of participants in the call.
+ * @param props.commentCount - The number of comments posted in the call.
+ * @param props.pollCount - The number of polls in the call.
+ * @param props.assignmentCount - The number of assignments set during the call.
+ * @param props.canAssign - Instructor only. Whether the current user can set assignments from the call.
+ * @param props.recording - Whether the lesson is being recorded on this device.
+ * @param props.recordingSeconds - The elapsed recording time in seconds.
+ * @param props.canRecord - Instructor only. Whether this browser can record the lesson on this device.
+ * @param props.onToggleRecording - Called to start or stop recording.
+ * @param props.onToggleMic - Called to mute or unmute the microphone, or to raise or lower the hand when talking is not allowed.
+ * @param props.onToggleScreenShare - Called to start or stop sharing the screen.
+ * @param props.onToggleHand - Called to raise or lower the hand.
+ * @param props.onToggleBoard - Called to show or hide the shared board.
+ * @param props.onPanel - Called with the panel to open, or null to close the open panel.
+ * @param props.onEnableAudio - Called when the user allows audio playback.
+ * @param props.onLeave - Called when the participant leaves the call.
+ * @param props.onEndClass - Instructor only. Called to end the class session for everyone.
+ * @param props.onHideControls - Called in fullscreen view to hide the call controls. Shown only in fullscreen view.
+ * @returns The call control bar element.
+ */
 export default function CallControls({
     micEnabled,
     canTalk,
@@ -175,7 +208,7 @@ export default function CallControls({
                         title={
                             recording
                                 ? 'Stop recording and download the file to this device'
-                                : 'Record this lesson to this device — nothing is uploaded'
+                                : 'Record this lesson on this device. The recording is not uploaded.'
                         }
                     >
                         {recording ? (

@@ -33,7 +33,32 @@ interface PeoplePanelProps {
     onRemove: (participant: CallParticipant) => void;
 }
 
-/** Who is in the call, and — for the host — who is allowed to draw. */
+/**
+ * The participants panel for the call.
+ *
+ * The panel lists the participants in the call. The host can allow
+ * students to draw on the board and can allow or revoke microphone access
+ * for students who have raised a hand.
+ *
+ * @param props - Panel state, participants, students, and callbacks.
+ * @param props.open - Whether the panel is open.
+ * @param props.participants - The participants currently in the call.
+ * @param props.hands - The identities of participants who have a raised hand.
+ * @param props.students - The students in the class, used for the drawing access list.
+ * @param props.canManage - Whether the current user can manage the board and participants.
+ * @param props.canManageAudio - Whether the current user can allow or revoke microphone access.
+ * @param props.selectedDrawers - The number of students currently allowed to draw.
+ * @param props.boardSurface - The current board surface, shown at the bottom of the panel.
+ * @param props.drawBusy - The identifier of the student whose drawing access is being changed, or null.
+ * @param props.kicking - The identity of the participant being removed from the call, or null.
+ * @param props.permissionBusy - The identity of the participant whose microphone permission is being changed, or null.
+ * @param props.mediaPath - The media path selected by this browser, or null while it is being negotiated.
+ * @param props.onClose - Called when the panel closes.
+ * @param props.onToggleStudentDrawing - Called to allow or revoke drawing access for a student.
+ * @param props.onSetTalkPermission - Called to allow or revoke microphone access for a participant.
+ * @param props.onRemove - Called to remove a participant from the call.
+ * @returns The participants panel, or null when closed.
+ */
 export default function PeoplePanel({
     open,
     participants,
@@ -201,20 +226,20 @@ export default function PeoplePanel({
                         </div>
 
                         <p className="mt-2 text-[10px] leading-relaxed text-stage-ink/35">
-                            Tick a student to hand them the pen. It lasts for this lesson only and is
-                            never written down.
+                            Select a student to allow them to draw. The permission lasts for this lesson only and is
+                            not saved.
                         </p>
                     </div>
                 ) : null}
 
                 <div className="border-t border-stage-line p-2 text-[11px] leading-relaxed text-stage-ink/45">
                     Board: <span className="text-stage-ink/70">{SURFACE_LABEL[boardSurface]}</span>
-                    {selectedDrawers > 0 ? ` · ${selectedDrawers} may draw` : ' · view only for students'}
+                    {selectedDrawers > 0 ? ` · ${selectedDrawers} may draw` : ' · Students can only view the board.'}
                     <span className="mt-1 block text-[10px] text-stage-ink/35">
                         Microphone access lasts for this call only and is never saved.
                     </span>
-                    <span className="mt-1 block font-mono text-[10px] text-stage-ink/30" title="The media path this browser actually chose">
-                        {mediaPath ?? 'Media: negotiating…'}
+                    <span className="mt-1 block font-mono text-[10px] text-stage-ink/30" title="The media path selected by this browser.">
+                        {mediaPath ?? 'The media connection is being negotiated.'}
                     </span>
                 </div>
             </div>

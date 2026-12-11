@@ -15,19 +15,19 @@ use App\Models\User;
 use Illuminate\Support\Collection;
 
 /**
- * The one place that answers "can this student open this lesson?".
+ * Determines whether a student can access course lessons.
  *
- * Access is course enrollment first, then a strict sequence: the first
- * published lesson is open, and every later lesson waits for all earlier
- * published lessons to be completed.
+ * Access requires a course enrollment that grants access. Lessons must then be completed in order. The first published lesson is open. Each later published lesson is open only after all earlier published lessons are completed.
  */
 class CourseAccess
 {
+    /** Returns the enrollment of the student in the course, or null if there is none. */
     public function enrollmentFor(User $student, Course $course): ?Enrollment
     {
         return $course->enrollmentFor($student);
     }
 
+    /** Returns whether the student may access the course. Admins and the course instructor may always access it. Other students must be enrolled with access. */
     public function canAccess(User $student, Course $course): bool
     {
         if ($student->isAdmin() || (int) $course->instructor_id === (int) $student->getKey()) {
@@ -37,7 +37,11 @@ class CourseAccess
         return $course->isEnrolledBy($student);
     }
 
-    /** @return Collection<int, Lesson> */
+    /**
+     * Returns the published lessons of the course in curriculum order.
+     *
+     * @return Collection<int, Lesson>
+     */
     public function orderedLessons(Course $course): Collection
     {
         $course->loadMissing([
@@ -47,7 +51,11 @@ class CourseAccess
         return $course->sections->flatMap->lessons->values();
     }
 
-    /** @return Collection<int, int> */
+    /**
+     * Returns the ids of the published lessons in the course that the student has completed.
+     *
+     * @return Collection<int, int>
+     */
     public function completedLessonIds(User $student, Course $course): Collection
     {
         $lessonIds = $this->orderedLessons($course)->pluck('id');
@@ -64,6 +72,7 @@ class CourseAccess
             ->map(static fn ($id): int => (int) $id);
     }
 
+    /** Returns whether the student may open the lesson now. The student must have course access, and all earlier published lessons must be completed. */
     public function isUnlocked(User $student, Course $course, Lesson $lesson): bool
     {
         if (! $this->canAccess($student, $course)) {
@@ -86,6 +95,7 @@ class CourseAccess
         return false;
     }
 
+    /** Returns the first published lesson in the course that the student has not completed, or null if all lessons are completed. */
     public function nextLesson(User $student, Course $course): ?Lesson
     {
         $completed = $this->completedLessonIds($student, $course)
@@ -95,6 +105,7 @@ class CourseAccess
             ->first(fn (Lesson $lesson): bool => ! $completed->has((int) $lesson->getKey()));
     }
 
+    /** Returns whether the student has completed every published lesson in the course. Returns false if the course has no published lessons. */
     public function courseCompleted(User $student, Course $course): bool
     {
         $lessons = $this->orderedLessons($course);
@@ -106,7 +117,11 @@ class CourseAccess
         return $this->completedLessonIds($student, $course)->count() >= $lessons->count();
     }
 
-    /** @return array{completed: int, total: int, percent: int} */
+    /**
+     * Returns the number of completed published lessons, the total number of published lessons, and the percentage completed.
+     *
+     * @return array{completed: int, total: int, percent: int}
+     */
     public function progress(User $student, Course $course): array
     {
         $total = $this->orderedLessons($course)->count();
@@ -119,6 +134,7 @@ class CourseAccess
         ];
     }
 
+    /** Marks the enrollment as completed in the database if the student has completed the course and the enrollment is not already completed. */
     public function completeEnrollment(User $student, Course $course): void
     {
         $enrollment = $this->enrollmentFor($student, $course);

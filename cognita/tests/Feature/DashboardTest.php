@@ -12,13 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
-/**
- * The two dashboards: what they count, and what they refuse to show.
- *
- * These assert the props the pages read — live rooms, people in calls, the
- * student's own history — so the numbers on the cards cannot silently stop
- * matching the database.
- */
+/** Tests cover the props sent to the instructor and student dashboards. */
 class DashboardTest extends TestCase
 {
     use RefreshDatabase;
@@ -36,8 +30,7 @@ class DashboardTest extends TestCase
         $student = User::factory()->student()->create();
         $this->enroll($student, $classroom);
 
-        // Five minutes after the key was accepted, the instructor opens the
-        // session and the student joins it.
+        // Travel forward five minutes, then open the session and join as the student.
         $this->travel(5)->minutes();
         $this->actingAs($instructor)->postJson("/classes/{$classroom->id}/call/session/touch")->assertOk();
         $this->actingAs($student)->postJson("/classes/{$classroom->id}/call/token")->assertOk();
@@ -55,7 +48,7 @@ class DashboardTest extends TestCase
                 ->where('classrooms.0.name', 'Physics Cohort A')
                 ->where('classrooms.0.live', true)
                 ->where('classrooms.0.in_call', 1)
-                ->where('classrooms.0.last_session', 'Room is open')
+                ->where('classrooms.0.last_session', 'The room is currently open.')
                 ->where('courses.0.students', 1)
                 ->where('courses.0.classrooms_count', 1)
                 ->has('activity', 2)
@@ -79,7 +72,7 @@ class DashboardTest extends TestCase
                 ->where('stats.rooms_this_week', 0)
                 ->where('stats.unassigned', 1)
                 ->where('classrooms.0.live', false)
-                ->where('classrooms.0.last_session', 'Not opened yet')
+                ->where('classrooms.0.last_session', 'The room has not been opened yet.')
                 ->has('activity', 0)
             );
     }
@@ -100,7 +93,7 @@ class DashboardTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('stats.live_classes', 0)
                 ->where('classrooms.0.live', false)
-                ->where('classrooms.0.last_session', 'Last open just now')
+                ->where('classrooms.0.last_session', 'The room was last opened just now.')
             );
     }
 
@@ -115,7 +108,7 @@ class DashboardTest extends TestCase
         $this->enroll($student, $quiet);
         $this->enroll($student, $classroom);
 
-        // Somebody else's class must never reach this student's dashboard.
+        // Another student's class is created to check dashboard isolation.
         $this->enroll(User::factory()->student()->create(), Classroom::factory()->create());
 
         $this->actingAs($instructor)->postJson("/classes/{$classroom->id}/call/session/touch")->assertOk();
@@ -146,10 +139,10 @@ class DashboardTest extends TestCase
                 ->has('classrooms', 2)
                 ->where('classrooms.0.name', 'Physics Cohort A')
                 ->where('classrooms.0.live', true)
-                ->where('classrooms.0.last_attended', 'Not in a call yet')
+                ->where('classrooms.0.last_attended', 'You have not joined a call yet.')
                 ->where('classrooms.1.name', 'Physics Cohort B')
                 ->where('classrooms.1.live', false)
-                ->where('classrooms.1.last_attended', 'Last in class yesterday')
+                ->where('classrooms.1.last_attended', 'You were last in class yesterday.')
                 ->has('recent', 1)
                 ->where('recent.0.classroom', 'Physics Cohort B')
                 ->where('recent.0.when', 'Yesterday · 09:00')

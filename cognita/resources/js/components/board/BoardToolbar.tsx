@@ -61,7 +61,6 @@ interface BoardToolbarProps {
     onUndo: () => void;
     onRedo: () => void;
     onToggleFullscreen: () => void;
-    /** Host only: clear the board into a new room. */
     onNewRoom?: () => void;
 }
 
@@ -82,7 +81,46 @@ const TOOL_ICON = {
     text: TextAa,
 } as const;
 
-/** Board controls, in two rows: what is on the sheet, then what draws on it. */
+/**
+ * The board toolbar.
+ *
+ * The first row controls what is on the sheet. It includes the surface
+ * selector, zoom, page navigation, and fullscreen. The second row controls
+ * the drawing tools, ink color, and stroke width.
+ *
+ * @param props - Board state, tool settings, and callbacks.
+ * @param props.surface - The current surface, either the blank canvas or a PDF document.
+ * @param props.page - The current page number.
+ * @param props.pages - The total number of pages in the current document or surface.
+ * @param props.canManage - Whether the current user can manage the board surface and documents.
+ * @param props.canDraw - Whether the current user can draw on the board.
+ * @param props.canUndo - Whether there is a stroke that can be undone.
+ * @param props.canRedo - Whether there is a stroke that can be redone.
+ * @param props.hasDocument - Whether a PDF document is currently open.
+ * @param props.documents - The PDF documents attached to the class.
+ * @param props.uploading - Whether a PDF upload is in progress.
+ * @param props.tool - The current drawing tool.
+ * @param props.color - The current ink color.
+ * @param props.width - The current stroke width.
+ * @param props.eraserWidth - The current eraser width.
+ * @param props.zoom - The current zoom level.
+ * @param props.fullscreen - Whether the board is shown in fullscreen view.
+ * @param props.onSurface - Called when the user selects a surface.
+ * @param props.onPage - Called with the page number to show.
+ * @param props.onUpload - Called with a PDF file selected for upload.
+ * @param props.onSelectDocument - Called when the user selects a PDF document from the library.
+ * @param props.onClear - Called to clear the current page.
+ * @param props.onTool - Called when the user selects a drawing tool.
+ * @param props.onColor - Called when the user selects an ink color.
+ * @param props.onWidth - Called when the user selects a stroke width.
+ * @param props.onEraserWidth - Called when the user selects an eraser width.
+ * @param props.onZoom - Called with the new zoom level.
+ * @param props.onUndo - Called to undo the last stroke.
+ * @param props.onRedo - Called to redo the last undone stroke.
+ * @param props.onToggleFullscreen - Called to enter or leave fullscreen view.
+ * @param props.onNewRoom - Host only. Called to clear the board and start a new room.
+ * @returns The board toolbar element.
+ */
 export default function BoardToolbar(props: BoardToolbarProps) {
     const {
         surface,
@@ -106,7 +144,7 @@ export default function BoardToolbar(props: BoardToolbarProps) {
     const fileInput = useRef<HTMLInputElement | null>(null);
     const [libraryOpen, setLibraryOpen] = useState(false);
 
-    /** "PDF" means the deck that is already up; otherwise pick or upload one. */
+    /** Switches to the open document. If no document is open, opens the document library or the file picker. */
     function choosePdf(): void {
         if (hasDocument) {
             props.onSurface('pdf');
@@ -225,7 +263,7 @@ export default function BoardToolbar(props: BoardToolbarProps) {
 
                             {props.onNewRoom ? (
                                 <ControlButton
-                                    label="Start a fresh room (clears every drawing)"
+                                    label="Start a new room. This clears every drawing."
                                     onClick={props.onNewRoom}
                                 >
                                     <Sparkle size={15} weight="fill" aria-hidden="true" />
@@ -394,6 +432,17 @@ export default function BoardToolbar(props: BoardToolbarProps) {
     );
 }
 
+/**
+ * A single icon button in the board toolbar.
+ *
+ * @param props - Button label, state, and content.
+ * @param props.label - The tooltip and accessible label for the button.
+ * @param props.disabled - Whether the button is disabled.
+ * @param props.onClick - Called when the button is clicked.
+ * @param props.className - Optional extra classes for the button.
+ * @param props.children - The icon shown in the button.
+ * @returns The toolbar button element.
+ */
 function ControlButton({
     label,
     disabled = false,

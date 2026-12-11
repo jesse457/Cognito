@@ -35,6 +35,16 @@ import type {
     StudentSectionView as SectionRow,
 } from '@/types';
 
+/**
+ * Props for the student lesson page.
+ *
+ * @property lesson - The lesson shown on the page.
+ * @property previous - The previous lesson in the course, or null at the start.
+ * @property next - The next lesson in the course, or null at the end.
+ * @property sections - Course sections with their lessons.
+ * @property course_progress - Completed, total, and percent progress for the course.
+ * @property assessment - Lesson check state for this lesson.
+ */
 interface LessonProps {
     lesson: LessonPayload;
     previous: NeighbourLesson | null;
@@ -42,11 +52,20 @@ interface LessonProps {
     sections: SectionRow[];
     course_progress: { completed: number; total: number; percent: number };
     assessment: LessonAssessmentSummary;
-    tutor_url: string;
 }
 
+/** Tabs available on the lesson page. */
 type LessonTab = 'lesson' | 'resources' | 'notes';
 
+/**
+ * A playable media item on the lesson page.
+ *
+ * @property key - A unique key for the item.
+ * @property title - The item title.
+ * @property kind - Whether the item is embedded, external, or a course material.
+ * @property url - The media URL.
+ * @property material - The course material, when the item is a material.
+ */
 interface MediaItem {
     key: string;
     title: string;
@@ -55,18 +74,26 @@ interface MediaItem {
     material?: MaterialRow;
 }
 
+/** Icons shown for each lesson type value. */
 const LESSON_ICONS: Record<string, typeof PlayCircle> = {
     video: PlayCircle,
     article: Article,
     quiz: Exam,
 };
 
+/** Tab definitions shown on the lesson page. */
 const TABS: Array<{ id: LessonTab; label: string; icon: typeof Article }> = [
     { id: 'lesson', label: 'Lesson', icon: Article },
     { id: 'resources', label: 'Resources', icon: FolderOpen },
     { id: 'notes', label: 'Notes', icon: NotePencil },
 ];
 
+/**
+ * Returns the display label for a material kind.
+ *
+ * @param kind - The material kind.
+ * @returns The label shown to the user.
+ */
 function materialKindLabel(kind: MaterialRow['kind']): string {
     if (kind === 'video') {
         return 'Video';
@@ -83,6 +110,21 @@ function materialKindLabel(kind: MaterialRow['kind']): string {
     return 'File';
 }
 
+/**
+ * The student lesson page.
+ *
+ * This page shows the lesson content, videos, files, and notes. It also
+ * shows the lesson check, the course outline, and previous and next
+ * lesson links.
+ *
+ * @param props.lesson - The lesson shown on the page.
+ * @param props.previous - The previous lesson in the course, or null.
+ * @param props.next - The next lesson in the course, or null.
+ * @param props.sections - Course sections with their lessons.
+ * @param props.course_progress - Course progress counts and percent.
+ * @param props.assessment - Lesson check state for this lesson.
+ * @returns The lesson page.
+ */
 export default function StudentLesson({
     lesson,
     previous,
@@ -90,7 +132,6 @@ export default function StudentLesson({
     sections,
     course_progress: courseProgress,
     assessment,
-    tutor_url: tutorUrl,
 }: LessonProps) {
     const [viewing, setViewing] = useState<MaterialRow | null>(null);
     const [tab, setTab] = useState<LessonTab>('lesson');
@@ -135,7 +176,7 @@ export default function StudentLesson({
             key: `material-${video.id}`,
             title: video.title,
             kind: 'material',
-            url: video.url,
+            url: routes.courseMaterial(video.id),
             material: video,
         })),
     ];
@@ -159,7 +200,7 @@ export default function StudentLesson({
             <nav className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
                 <Link href={routes.student.courses} className="hover:text-ink">Courses</Link>
                 <span aria-hidden="true">/</span>
-                <Link href={lesson.course.url} className="hover:text-ink">{lesson.course.title}</Link>
+                <Link href={routes.student.course(lesson.course.id)} className="hover:text-ink">{lesson.course.title}</Link>
                 {lesson.section ? (
                     <>
                         <span aria-hidden="true">/</span>
@@ -184,7 +225,7 @@ export default function StudentLesson({
                             <h1 className="page-title mt-1.5 text-balance">{lesson.title}</h1>
                             <p className="page-sub">
                                 {lesson.completed
-                                    ? 'You passed this lesson. Revisit the ideas any time, or keep moving through the course.'
+                                    ? 'You passed this lesson. You can review the ideas at any time, or continue with the next lesson in the course.'
                                     : 'Read the lesson, review the key terms, then pass the short check to unlock the next one.'}
                             </p>
                             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -468,7 +509,7 @@ export default function StudentLesson({
                                             <p className="eyebrow">Lesson resources</p>
                                             <h2 className="section-title mt-1">Videos and files</h2>
                                             <p className="mt-1.5 max-w-[62ch] text-[12.5px] leading-relaxed text-ink-muted">
-                                                Everything attached to this lesson in one place.
+                                                This lists everything attached to this lesson.
                                             </p>
                                         </div>
                                         <span className="chip chip-neutral">
@@ -525,7 +566,7 @@ export default function StudentLesson({
                                                             </button>
                                                         )}
                                                         <a
-                                                            href={material.download_url}
+                                                            href={routes.courseMaterialDownload(material.id)}
                                                             className="btn btn-quiet btn-sm"
                                                         >
                                                             Download
@@ -548,7 +589,7 @@ export default function StudentLesson({
 
                     <section className="grid gap-3 sm:grid-cols-2" aria-label="Lesson navigation">
                         <Link
-                            href={previous?.url ?? lesson.course.url}
+                            href={previous !== null ? routes.student.lesson(previous.id) : routes.student.course(lesson.course.id)}
                             className="card group flex items-center gap-3 p-4 transition hover:border-line-strong hover:bg-surface-sunken/40"
                         >
                             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-ink-muted transition group-hover:text-ink">
@@ -566,7 +607,7 @@ export default function StudentLesson({
 
                         {next ? (
                             <Link
-                                href={next.url}
+                                href={routes.student.lesson(next.id)}
                                 className="card group flex items-center gap-3 p-4 transition hover:border-line-strong hover:bg-surface-sunken/40"
                             >
                                 <span className="min-w-0 flex-1">
@@ -615,7 +656,7 @@ export default function StudentLesson({
                     className="min-w-0 scroll-mt-20 xl:sticky xl:top-[72px] xl:col-start-2 xl:row-span-2 xl:row-start-1"
                 >
                     <TutorPanel
-                        url={tutorUrl}
+                        url={routes.student.lessonTutor(lesson.id)}
                         lessonTitle={lesson.title}
                         className="xl:h-[calc(100dvh-88px)] xl:min-h-0"
                     />
@@ -629,7 +670,7 @@ export default function StudentLesson({
                 sections={sections}
                 currentLessonId={lesson.id}
                 courseTitle={lesson.course.title}
-                courseUrl={lesson.course.url}
+                courseUrl={routes.student.course(lesson.course.id)}
                 progress={courseProgress}
             />
         </>

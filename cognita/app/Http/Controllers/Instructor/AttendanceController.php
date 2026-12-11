@@ -17,15 +17,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The attendance register for one class and one day.
- *
- * It is its own page rather than a card on the class screen because this is where
- * an instructor goes *after* a lesson: one row per enrolled student, who turned up,
- * how long they stayed, and the two downloads the office asks for.
- *
- * Nothing here is marked by hand. {@see AttendanceTracker} opens a record when a
- * student's call token is issued, keeps it warm while their browser is in the
- * call, and closes it when they leave — so this page only ever reads.
+ * Shows attendance for all of an instructor's classes and for one classroom
+ * on one day. Attendance records are created automatically during calls.
+ * This controller only reads them.
  */
 class AttendanceController extends Controller
 {
@@ -35,10 +29,14 @@ class AttendanceController extends Controller
     ) {}
 
     /**
-     * Attendance across every class for one day, plus a seven-day trend.
+     * Shows attendance totals for every classroom owned by the instructor on
+     * one day, plus a seven day trend.
      *
-     * This is the "was anybody there?" view; the per-class register remains the
-     * place to see names, first joined, last seen and the downloads.
+     * No database records are written.
+     *
+     * @param  Request  $request  Request with an optional `date` query value.
+     * @param  BoardSessions  $rooms  Service that reports which classrooms are live.
+     * @return Response Inertia response rendering `Instructor/AttendanceOverview` with payload keys `filters`, `stats`, and `report`. `stats` contains classes, students, present, absent, and rate. `report` contains date, date_label, today, rows, and trend.
      */
     public function index(Request $request, BoardSessions $rooms): Response
     {
@@ -74,12 +72,7 @@ class AttendanceController extends Controller
                     'absent' => $absent,
                     'rate' => $members > 0 ? (int) round($present / $members * 100) : null,
                     'live' => in_array($id, $liveIds, true),
-                    'class_url' => route('instructor.classes.show', ['classroom' => $id]),
-                    'attendance_url' => route('instructor.classes.attendance', [
-                        'classroom' => $id,
-                        'date' => $date,
-                    ]),
-                    'call_url' => route('call.show', ['classroom' => $id]),
+                    'date' => $date,
                 ];
             })
             ->sortByDesc('present')
@@ -109,6 +102,16 @@ class AttendanceController extends Controller
         ]);
     }
 
+    /**
+     * Shows the attendance register for one classroom on one day, with
+     * spreadsheet and PDF export links.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Request with an optional `date` query value.
+     * @param  Classroom  $classroom  Classroom to report on.
+     * @return Response Inertia response rendering `Instructor/Attendance` with payload keys `classroom`, `report`, and `today`. `report` contains date, date_label, present, absent, total, rows, and exports with `xlsx` and `pdf` URLs.
+     */
     public function show(Request $request, Classroom $classroom): Response
     {
         /** @var User $instructor */
@@ -127,8 +130,6 @@ class AttendanceController extends Controller
                 'name' => (string) $classroom->name,
                 'join_code' => (string) $classroom->join_code,
                 'course' => $classroom->course?->title,
-                'classUrl' => route('instructor.classes.show', ['classroom' => $classroom]),
-                'callUrl' => route('call.show', ['classroom' => $classroom]),
             ],
             'report' => [
                 'date' => $report['date'],
@@ -137,28 +138,18 @@ class AttendanceController extends Controller
                 'absent' => $report['absent'],
                 'total' => count($report['rows']),
                 'rows' => $report['rows'],
-                'exports' => [
-                    'xlsx' => route('instructor.classes.attendance.export', [
-                        'classroom' => $classroom,
-                        'format' => 'xlsx',
-                        'date' => $report['date'],
-                    ]),
-                    'pdf' => route('instructor.classes.attendance.export', [
-                        'classroom' => $classroom,
-                        'format' => 'pdf',
-                        'date' => $report['date'],
-                    ]),
-                ],
             ],
             'today' => now()->toDateString(),
         ]);
     }
 
     /**
-     * Seven days ending on the selected date, with the number of distinct
-     * students present each day.
+     * Returns the number of distinct students present for each of the seven
+     * days ending on the selected date.
      *
-     * @param  list<int>  $classroomIds
+     * @param  list<int>  $classroomIds  Classroom IDs to include.
+     * @param  string  $date  Selected date in Y-m-d format, used as the last day.
+     * @param  int  $total  Total student count used as the denominator for rates.
      * @return list<array{date: string, label: string, day: string, present: int, total: int, rate: int|null}>
      */
     private function trend(array $classroomIds, string $date, int $total): array

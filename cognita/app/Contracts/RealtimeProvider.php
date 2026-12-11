@@ -9,39 +9,34 @@ use App\Models\User;
 use Illuminate\Http\Request;
 
 /**
- * Everything the classroom asks of a realtime backend.
+ * Defines the operations required from a realtime call provider.
  *
- * The app talks to "the call server" through this contract only. No controller,
- * no Inertia prop and no browser component names a vendor: the page is handed a
- * driver name plus a token URL, and the browser picks the adapter that matches.
+ * The application accesses the call server only through this contract. Controllers, Inertia props and browser components do not name a specific provider. The page receives a driver name and a token, and the browser selects the matching client adapter.
  *
- * Swapping LiveKit for Jitsi, Daily, a WebRTC SFU of your own or a plain
- * BroadcastChannel in development is then two steps:
- *
- *   1. write a class that implements this interface (see app/Services),
- *   2. name it in config/services.php, under services.realtime.drivers.
+ * To use another provider, implement this interface in a class under app/Services and configure the class under services.realtime.drivers in config/services.php.
  */
 interface RealtimeProvider
 {
-    /** Short name the browser uses to choose its client adapter. */
+    /** Returns the short driver name that the browser uses to choose its client adapter. */
     public function driver(): string;
 
-    /** Whether this provider has the credentials it needs to mint a token. */
+    /** Returns whether this provider has the credentials it needs to create a token. */
     public function configured(): bool;
 
+    /** Throws an exception or aborts the request if this provider is not configured. */
     public function assertConfigured(): void;
 
-    /** The address a browser dials to reach the call server for this request. */
+    /** Returns the address that a browser must use to reach the call server for the given request. If no request is given, the configured address is used. */
     public function signalUrl(?Request $request = null): string;
 
-    /** A secure address to offer a visitor whose plain-HTTP page cannot use a microphone. */
+    /** Returns a secure address to offer a visitor whose page was loaded over plain HTTP and therefore cannot use the microphone. Returns null if no secure address is available. */
     public function secureUrl(Request $request, ?string $path = null): ?string;
 
-    /** The room identifier that holds one class call. */
+    /** Returns the room name for the given classroom. */
     public function room(Classroom $classroom): string;
 
     /**
-     * A short-lived grant for one participant of one class call.
+     * Returns a short-lived access grant for one participant in one classroom call. The grant includes the server address, the signed token and the room identity.
      *
      * @return array{url: string, token: string, room: string, identity: string, role: string, expires_at: string}
      */
@@ -53,17 +48,14 @@ interface RealtimeProvider
         ?Request $request = null,
     ): array;
 
-    /** Remove one participant session from a room using the server API. */
+    /** Removes one participant session from a room through the provider server API. */
     public function removeParticipant(Classroom $classroom, string $identity, ?Request $request = null): void;
 
-    /** Close the call server's room, disconnecting everyone in it. */
+    /** Closes the provider room for the classroom, disconnecting all participants. */
     public function endRoom(Classroom $classroom, ?Request $request = null): void;
 
     /**
-     * Open or close one participant's microphone for the current call only.
-     *
-     * This is runtime state at the provider, never something the app stores:
-     * the next time that person joins, they start with the role default again.
+     * Allows or denies microphone publishing for one participant in the current call. The permission is kept by the provider for this call only and is not stored by the application. When the participant joins again, the role default applies.
      */
     public function setMicrophonePermission(
         Classroom $classroom,
@@ -73,8 +65,7 @@ interface RealtimeProvider
     ): void;
 
     /**
-     * A plain-language health report, in layers: configuration, signal,
-     * credentials, media.
+     * Returns a health report for the provider. The report checks configuration, the signal address, credentials and media connectivity, in that order.
      *
      * @return array{url: string, secure_url: string|null, checks: list<array{key: string, label: string, ok: bool, detail: string}>}
      */

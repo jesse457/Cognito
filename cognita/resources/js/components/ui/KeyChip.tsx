@@ -3,8 +3,16 @@ import { useState } from 'react';
 import { copyText } from '@/lib/utils';
 
 /**
- * The class key as an object: monospace, spaced out, and one click to copy.
- * Instructors read it aloud, students type it, so it gets its own control.
+ * Shows a class key with a button to copy it.
+ *
+ * The key is shown in monospace type. Instructors read the key aloud and
+ * students type the key, so the key is shown on its own. The button copies
+ * the key to the clipboard.
+ *
+ * @param props - The class key and display size.
+ * @param props.code - The class key code to show and copy.
+ * @param props.compact - Whether to show the key at a smaller size. Defaults to false.
+ * @returns The class key element with a copy button.
  */
 export default function KeyChip({ code, compact = false }: { code: string; compact?: boolean }) {
     const [copied, setCopied] = useState(false);

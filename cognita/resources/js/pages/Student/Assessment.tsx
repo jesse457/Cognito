@@ -15,15 +15,29 @@ import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
 import type { AssessmentQuestionView, AssessmentView } from '@/types';
 
+/**
+ * Props for the student assessment page.
+ *
+ * @property lesson - The lesson this check belongs to.
+ * @property course - The course this check belongs to.
+ * @property assessment - The check questions, pass mark, and attempt state.
+ */
 interface AssessmentPageProps {
     lesson: { id: number; title: string; url: string };
     course: { id: number; title: string; url: string };
     assessment: AssessmentView;
-    submit_url: string;
 }
 
+/** One answer value. A number is a selected option index. A string is essay text. Null means no answer. */
 type AssessmentAnswer = number | string | null;
 
+/**
+ * Shows the attempt score as a percentage in a ring.
+ *
+ * @param props.percent - The score as a percentage.
+ * @param props.passed - Whether the attempt passed.
+ * @returns The score ring.
+ */
 function ScoreRing({ percent, passed }: { percent: number; passed: boolean }) {
     return (
         <div
@@ -42,6 +56,15 @@ function ScoreRing({ percent, passed }: { percent: number; passed: boolean }) {
     );
 }
 
+/**
+ * Shows one answer option for a multiple choice question.
+ *
+ * @param props.question - The question the option belongs to.
+ * @param props.index - The option index within the question.
+ * @param props.selected - Whether this option is selected.
+ * @param props.onSelect - Called when the option is selected.
+ * @returns The option row.
+ */
 function OptionRow({
     question,
     index,
@@ -77,6 +100,13 @@ function OptionRow({
     );
 }
 
+/**
+ * Shows a reviewed essay answer.
+ *
+ * @param props.question - The essay question and the submitted answer.
+ * @param props.answerKeyVisible - Whether the model answer and feedback can be shown.
+ * @returns The essay review card.
+ */
 function EssayReview({ question, answerKeyVisible }: { question: AssessmentQuestionView; answerKeyVisible: boolean }) {
     return (
         <div className="card overflow-hidden">
@@ -139,6 +169,13 @@ function EssayReview({ question, answerKeyVisible }: { question: AssessmentQuest
     );
 }
 
+/**
+ * Shows a reviewed multiple choice answer.
+ *
+ * @param props.question - The question and the submitted answer.
+ * @param props.answerKeyVisible - Whether correct answers and explanations can be shown.
+ * @returns The multiple choice review card.
+ */
 function ChoiceReview({ question, answerKeyVisible }: { question: AssessmentQuestionView; answerKeyVisible: boolean }) {
     const chosen = question.chosen_index ?? null;
     const correct = question.correct_index ?? 0;
@@ -212,6 +249,13 @@ function ChoiceReview({ question, answerKeyVisible }: { question: AssessmentQues
     );
 }
 
+/**
+ * Shows the review card for one question, essay or multiple choice.
+ *
+ * @param props.question - The question being reviewed.
+ * @param props.answerKeyVisible - Whether correct answers and explanations can be shown.
+ * @returns The review card for the question type.
+ */
 function ReviewQuestion({ question, answerKeyVisible }: { question: AssessmentQuestionView; answerKeyVisible: boolean }) {
     return question.type === 'essay' ? (
         <EssayReview question={question} answerKeyVisible={answerKeyVisible} />
@@ -220,7 +264,19 @@ function ReviewQuestion({ question, answerKeyVisible }: { question: AssessmentQu
     );
 }
 
-export default function StudentAssessment({ lesson, course, assessment, submit_url: submitUrl }: AssessmentPageProps) {
+/**
+ * The student lesson check page.
+ *
+ * The student answers the lesson check questions. After submitting, the
+ * student reviews each answer. Correct answers and explanations stay
+ * hidden until the student passes the check.
+ *
+ * @param props.lesson - The lesson this check belongs to.
+ * @param props.course - The course this check belongs to.
+ * @param props.assessment - The check questions, pass mark, and attempt state.
+ * @returns The lesson check page.
+ */
+export default function StudentAssessment({ lesson, course, assessment }: AssessmentPageProps) {
     const [reviewing, setReviewing] = useState(assessment.attempt !== null);
     const form = useForm<{ answers: Record<number, AssessmentAnswer> }>({ answers: {} });
     const total = assessment.questions.length;
@@ -254,7 +310,7 @@ export default function StudentAssessment({ lesson, course, assessment, submit_u
             return;
         }
 
-        form.post(submitUrl, {
+        form.post(routes.student.assessment.submit(lesson.id), {
             preserveScroll: true,
             onSuccess: () => setReviewing(true),
         });
@@ -277,9 +333,9 @@ export default function StudentAssessment({ lesson, course, assessment, submit_u
             <nav className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
                 <Link href={routes.student.courses} className="hover:text-ink">Courses</Link>
                 <span aria-hidden="true">/</span>
-                <Link href={course.url} className="hover:text-ink">{course.title}</Link>
+                <Link href={routes.student.course(course.id)} className="hover:text-ink">{course.title}</Link>
                 <span aria-hidden="true">/</span>
-                <Link href={lesson.url} className="hover:text-ink">{lesson.title}</Link>
+                <Link href={routes.student.lesson(lesson.id)} className="hover:text-ink">{lesson.title}</Link>
                 <span aria-hidden="true">/</span>
                 <span className="text-ink">Check</span>
             </nav>
@@ -296,7 +352,7 @@ export default function StudentAssessment({ lesson, course, assessment, submit_u
                             ? 'The AI is writing this check in the background. You can keep reading the lesson; this page refreshes when it is ready.'
                             : reviewing
                               ? attempt?.passed
-                                  ? 'Review your answers. A pass opens the next lesson; a miss becomes a note for your tutor.'
+                                  ? 'Review your answers. If you pass, the next lesson opens. If you do not pass, the missed concepts are recorded for your tutor.'
                                   : 'Your score is below the pass mark, so correct answers and explanations stay hidden. Review the lesson and try again.'
                               : `Answer all ${total} questions. You need ${assessment.pass_percent}% to pass.`}
                     </p>
@@ -325,10 +381,10 @@ export default function StudentAssessment({ lesson, course, assessment, submit_u
                         <div className="min-w-0">
                             <h2 className="section-title">Writing your check</h2>
                             <p className="mt-1 max-w-[58ch] text-[13px] leading-relaxed text-ink-muted">
-                                Large lessons can take a little longer because the check may include an essay question.
+                                Large lessons can take longer because the check may include an essay question.
                                 This page updates automatically, so you can stay here or return to the lesson.
                             </p>
-                            <Link href={lesson.url} className="btn btn-outline mt-4">
+                            <Link href={routes.student.lesson(lesson.id)} className="btn btn-outline mt-4">
                                 <ArrowLeft size={15} aria-hidden="true" />
                                 Back to the lesson
                             </Link>
@@ -348,7 +404,7 @@ export default function StudentAssessment({ lesson, course, assessment, submit_u
                             ))}
                         </ol>
                         <div className="flex flex-wrap gap-2">
-                            <Link href={lesson.url} className="btn btn-primary">
+                            <Link href={routes.student.lesson(lesson.id)} className="btn btn-primary">
                                 Back to the lesson
                                 <ArrowRight size={15} weight="bold" aria-hidden="true" />
                             </Link>
@@ -451,7 +507,7 @@ export default function StudentAssessment({ lesson, course, assessment, submit_u
                             <span className="meta">
                                 {answered} of {total} answered
                             </span>
-                            <Link href={lesson.url} className="btn btn-quiet">
+                            <Link href={routes.student.lesson(lesson.id)} className="btn btn-quiet">
                                 <ArrowLeft size={15} aria-hidden="true" />
                                 Back to lesson
                             </Link>
@@ -462,7 +518,7 @@ export default function StudentAssessment({ lesson, course, assessment, submit_u
                         <p className="eyebrow">Pass mark</p>
                         <p className="mt-1 text-[28px] leading-none font-semibold tabular-nums">{assessment.pass_percent}%</p>
                         <p className="mt-3 text-[12.5px] leading-relaxed text-ink-muted">
-                            Each check can be retaken. Missed concepts are stored for the AI tutor, so the next attempt can be more focused.
+                            Each check can be retaken. Missed concepts are recorded for the AI tutor. The next attempt can then focus on those concepts.
                         </p>
                     </aside>
                 </form>

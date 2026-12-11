@@ -9,6 +9,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Spatie\Permission\Middleware\RoleMiddleware;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -17,27 +18,30 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Record every controller action with its actor, outcome and duration.
+        // This middleware records every controller action with its actor,
+        // outcome, and duration.
         $middleware->append(LogAction::class);
 
         $middleware->alias([
-            // Spatie role gate: `role:admin` or `role:student|instructor`.
+            // This alias registers the Spatie role middleware. It is used as
+            // role:admin or role:student|instructor.
             'role' => RoleMiddleware::class,
         ]);
 
-        // Inertia shares the signed-in actor and one-shot flash messages with
-        // every page.
+        // This middleware shares the signed-in user and flash messages with
+        // every Inertia page.
         $middleware->web(append: [HandleInertiaRequests::class]);
 
-        // Payment webhooks authenticate with their provider's signature.
+        // Payment webhook routes are exempt from CSRF token validation.
+        // Requests to these routes are authenticated by the provider
+        // signature.
         $middleware->validateCsrfTokens(except: ['webhooks/*']);
 
-        // .dev/lan-forward serves the app over HTTPS so a phone on the LAN gets a
-        // secure origin (no secure origin, no microphone). Without this the app
-        // reads the proxy's plain-HTTP hop and hands the browser http:// asset
-        // and WebSocket URLs on an https page, which the browser then refuses.
-        // Trusting the private ranges keeps a spoofed header from a public
-        // client out of the forwarded values.
+        // Forwarded headers are trusted only from the local proxy and the
+        // private network ranges listed here. The local HTTPS forwarder
+        // serves the app to phones on the local network. Without this
+        // setting, the app would read the first plain HTTP hop and generate
+        // http asset and WebSocket URLs on an HTTPS page.
         $middleware->trustProxies(at: [
             '127.0.0.1',
             '::1',
@@ -55,7 +59,35 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->expectsJson(),
         );
 
-        // The call page fetches the board over JSON; keep validation errors in
-        // the same shape as the rest of the app.
+        // The strokes field is not flashed back on validation errors. The
+        // call page fetches board data as JSON.
         $exceptions->dontFlash(['strokes']);
+
+        // Server errors do not show system details to non admin users.
+        // Unless debug mode is on or the signed-in user is an administrator,
+        // a 5xx response contains only a generic message. The framework
+        // still writes the real exception to the log.
+        $exceptions->renderable(function (Throwable $exception, Request $request) {
+            $status = $exception instanceof HttpExceptionInterface
+                ? $exception->getStatusCode()
+                : 500;
+
+            if ($status < 500) {
+                return null;
+            }
+
+            $user = $request->user();
+
+            if (config('app.debug') || ($user !== null && $user->isAdmin())) {
+                return null;
+            }
+
+            $message = 'Something went wrong on our side. Please try again in a moment. If the problem keeps happening, contact support.';
+
+            if ($request->expectsJson() || $request->header('X-Inertia') !== null) {
+                return response()->json(['message' => $message], 500);
+            }
+
+            return response($message, 500);
+        });
     })->create();

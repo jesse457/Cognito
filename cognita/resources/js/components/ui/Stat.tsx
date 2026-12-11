@@ -3,34 +3,46 @@ import type { Icon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
+/**
+ * Props for Stat.
+ *
+ * @property label - The short label that says what the value counts.
+ * @property value - The value to show. Durations are formatted by the server before they are passed in.
+ * @property hint - Optional line of context under the value, such as the time window it covers or what the value is made of.
+ * @property icon - Optional icon shown at the top right of the tile.
+ * @property tone - When set to live, the value is shown in the live color. Use this only for rooms that are open now. Defaults to neutral.
+ * @property href - Optional URL. When set, the whole tile links to the page for the value.
+ * @property labelClassName - Optional extra classes for the label element, replacing its default color.
+ * @property progress - Optional share of a known total, from 0 to 100. Shown as a bar under the value.
+ */
 interface StatProps {
-    /** What the number counts — read first, so keep it short. */
     label: string;
-    /** The number itself, already formatted by the server when it is a duration. */
     value: ReactNode;
-    /** One line of context: the window it covers, or what it is made of. */
     hint?: ReactNode;
     icon?: Icon;
-    /** `live` tints the number and is reserved for rooms open right now. */
     tone?: 'neutral' | 'live';
-    /** Makes the whole tile a link to the page that explains the number. */
     href?: string;
-    /** Replaces the label colour, for a tile that means something special. */
     labelClassName?: string;
-    /** Optional share of a known total, shown as a hairline bar under the value. */
     progress?: number;
 }
 
 /**
- * One number on a dashboard.
+ * One statistic on a dashboard.
  *
- * The anatomy is fixed so four of these read as one row rather than four
- * unrelated cards: label, value, context, icon. The value is the only element
- * that changes size, and the hint always says what the number is measuring —
- * a count with no window ("12 sessions") is not a metric anyone can act on.
+ * The tile shows a label, a value, an optional progress bar, an optional
+ * hint, and an optional icon, in that order. The tile has no border of its
+ * own. The surrounding row draws the dividers between tiles.
  *
- * The tile carries no border of its own; the `.kpi-row` around it draws the
- * rules, so the row reads as one instrument rather than four boxes.
+ * @param props - Statistic label, value, hint, and link.
+ * @param props.label - The short label that says what the value counts.
+ * @param props.value - The value to show.
+ * @param props.hint - Optional line of context under the value.
+ * @param props.icon - Optional icon shown at the top right of the tile.
+ * @param props.tone - When set to live, the value is shown in the live color. Defaults to neutral.
+ * @param props.href - Optional URL. When set, the whole tile links to the page for the value.
+ * @param props.labelClassName - Optional extra classes for the label element.
+ * @param props.progress - Optional share of a known total, from 0 to 100, shown as a bar under the value.
+ * @returns The statistic tile, wrapped in a link when href is set.
  */
 export default function Stat({
     label,

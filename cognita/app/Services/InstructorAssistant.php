@@ -14,23 +14,23 @@ use Illuminate\Support\Collection;
 use Throwable;
 
 /**
- * The instructor's subject-matter assistant.
+ * Provides the instructor assistant for courses owned by the instructor.
  *
- * Scope is the courses this instructor owns. It drafts outlines, lesson
- * material and questions from that material ({@see CourseKnowledge}); drafts
- * are returned as text for the instructor to review in the curriculum
- * screens — this service never writes a course.
+ * The assistant drafts outlines, lesson material and assessment questions from the instructor's own courses using {@see CourseKnowledge}. Drafts are returned as text for review in the curriculum screens. This service does not write course data.
  */
 class InstructorAssistant
 {
     use AssistantPrompts;
 
+    /** Creates the assistant with the learning AI service and the course knowledge service. */
     public function __construct(
         private LearningAi $ai,
         private CourseKnowledge $knowledge,
     ) {}
 
     /**
+     * Answers an instructor question. Uses the AI provider if it is enabled and available. Otherwise, returns a local draft from material retrieved from the instructor's courses. Reads course data from the database and files through CourseKnowledge.
+     *
      * @param  list<array{role: string, text: string}>  $history
      * @return array{answer: string, source: 'ai'|'local', context: array<string, mixed>, notice: string|null}
      */
@@ -40,6 +40,8 @@ class InstructorAssistant
     }
 
     /**
+     * Streams an answer to an instructor question as a sequence of events. The events have the types start, delta, notice and done.
+     *
      * @param  list<array{role: string, text: string}>  $history
      * @return Generator<int, array<string, mixed>>
      */
@@ -60,7 +62,11 @@ class InstructorAssistant
         yield ['type' => 'done', 'source' => $result['source'], 'context' => $result['context']];
     }
 
-    /** @return Collection<int, Course> */
+    /**
+     * Returns the courses owned by the instructor, with their sections, lessons and materials loaded. This method reads from the database.
+     *
+     * @return Collection<int, Course>
+     */
     public function ownedCourses(User $instructor): Collection
     {
         return $instructor->courses()
@@ -70,6 +76,8 @@ class InstructorAssistant
     }
 
     /**
+     * Resolves an answer for an instructor question. Retrieves material from the instructor's courses. Calls the AI provider over HTTP if it is enabled. If the provider is unavailable or returns no answer, returns a local draft.
+     *
      * @param  list<array{role: string, text: string}>  $history
      * @return array{answer: string, source: 'ai'|'local', context: array<string, mixed>, notice: string|null}
      */
@@ -118,6 +126,8 @@ class InstructorAssistant
     }
 
     /**
+     * Formats the course outline and retrieved passages as context for the AI model.
+     *
      * @param  Collection<int, Course>  $courses
      * @param  list<array{source: string, text: string, kind: string}>  $passages
      */
@@ -137,6 +147,8 @@ class InstructorAssistant
     }
 
     /**
+     * Returns a local draft answer without calling the AI provider.
+     *
      * @param  Collection<int, Course>  $courses
      * @param  list<array{source: string, text: string, kind: string}>  $passages
      */
@@ -152,7 +164,7 @@ class InstructorAssistant
         $parts = [];
 
         if ($wantsQuestions) {
-            $parts[] = '**Draft questions** (offline draft — review them in the lesson assessment screens before use):';
+            $parts[] = '**Draft questions** (offline draft. Review them in the lesson assessment screens before use):';
 
             if ($passages === []) {
                 $parts[] = 'No lesson material matched that request yet. Add lesson text or a file to one of your lessons, then ask again so the questions stay grounded in your material.';
@@ -166,7 +178,7 @@ class InstructorAssistant
                 }
             }
         } elseif ($wantsOutline) {
-            $parts[] = '**Your current course structure** (ask me to draft changes against this):';
+            $parts[] = '**Your current course structure**. Ask me to draft changes against this structure.';
             $parts[] = $this->knowledge->outline($courses);
         } else {
             if ($passages !== []) {
@@ -176,15 +188,17 @@ class InstructorAssistant
                 $parts[] = 'Nothing in your courses matched that closely. Naming a course, section or lesson title will ground the draft better.';
             }
 
-            $parts[] = 'I can turn this into a lesson draft, a revised outline, or assessment questions — say which you would like.';
+            $parts[] = 'I can turn this into a lesson draft, a revised outline, or assessment questions. Please say which you would like.';
         }
 
-        $parts[] = 'Draft only — review and save it from the curriculum screens; nothing has been changed for you.';
+        $parts[] = 'This is a draft only. Review it and save it from the curriculum screens. Nothing has been changed for you.';
 
         return implode("\n\n", $parts);
     }
 
     /**
+     * Returns course and resource data for display with the assistant answer.
+     *
      * @param  Collection<int, Course>  $courses
      * @param  list<array{source: string, text: string, kind: string}>  $passages
      * @return array<string, mixed>
@@ -202,6 +216,7 @@ class InstructorAssistant
         ];
     }
 
+    /** Returns the configured timeout for AI provider requests, in seconds. */
     private function timeout(): int
     {
         return max(5, (int) config('services.study.tutor.timeout', 30));

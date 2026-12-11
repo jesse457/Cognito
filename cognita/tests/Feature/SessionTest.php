@@ -10,14 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/**
- * The life of a class session.
- *
- * Three rules are enforced here, because the whole waiting room depends on
- * them: only the instructor may announce or start a session, a student may
- * only enter a session that exists, and a session that has passed cannot be
- * entered again.
- */
+/** Tests cover scheduling, starting, entering, and ending class sessions. */
 class SessionTest extends TestCase
 {
     use RefreshDatabase;
@@ -78,8 +71,7 @@ class SessionTest extends TestCase
             'title' => 'Momentum problem set',
         ]);
 
-        // The student is in the waiting room: the session exists, but nothing
-        // is live yet.
+        // The scheduled session is waiting and is not live yet.
         $this->actingAs($student)
             ->get("/classes/{$classroom->id}/call")
             ->assertOk()

@@ -16,16 +16,16 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 /**
- * A class is the unit students join with a key, and the unit that owns a live
- * group call plus one shared board. The key is generated once and never
- * changes unless the instructor rotates it.
+ * Stores one classroom that students join with a join code.
+ *
+ * Each classroom has one shared board and can have live call sessions. The join code is generated when the classroom is created and changes only when the instructor rotates it.
  */
 class Classroom extends Model
 {
     /** @use HasFactory<ClassroomFactory> */
     use HasFactory;
 
-    /** Characters that are hard to confuse when a key is read aloud. */
+    /** Characters used to generate a join code. Characters that are easy to confuse when read aloud are excluded. */
     private const KEY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
     private const KEY_LENGTH = 6;
@@ -38,6 +38,7 @@ class Classroom extends Model
         'join_code',
     ];
 
+    /** Registers model event handlers. A join code is generated when a classroom is created, and a board is created after the classroom is created. */
     protected static function booted(): void
     {
         static::creating(function (self $classroom): void {
@@ -52,6 +53,7 @@ class Classroom extends Model
         });
     }
 
+    /** Returns a new join code that is not already used by another classroom. The lookup reads from the database. */
     public static function generateJoinCode(): string
     {
         do {
@@ -65,31 +67,31 @@ class Classroom extends Model
         return $code;
     }
 
-    /** Normalise whatever the student typed before the key is looked up. */
+    /** Returns the normalized form of a join code entered by a student. The code is converted to upper case and non-alphanumeric characters are removed before lookup. */
     public static function normalizeJoinCode(string $code): string
     {
         return preg_replace('/[^A-Z0-9]/', '', Str::upper($code)) ?? '';
     }
 
-    /** @return BelongsTo<Course, $this> */
+    /** Returns the course relation for this classroom. @return BelongsTo<Course, $this> */
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the instructor relation for this classroom. @return BelongsTo<User, $this> */
     public function instructor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'instructor_id');
     }
 
-    /** @return HasMany<ClassroomMembership, $this> */
+    /** Returns the memberships relation for this classroom. @return HasMany<ClassroomMembership, $this> */
     public function memberships(): HasMany
     {
         return $this->hasMany(ClassroomMembership::class);
     }
 
-    /** @return BelongsToMany<User, $this> */
+    /** Returns the students relation for this classroom. @return BelongsToMany<User, $this> */
     public function students(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'classroom_memberships', 'classroom_id', 'student_id')
@@ -97,23 +99,20 @@ class Classroom extends Model
             ->withTimestamps();
     }
 
-    /** Work set for this class. @return HasMany<Assignment, $this> */
+    /** Returns the assignments set for this classroom. @return HasMany<Assignment, $this> */
     public function assignments(): HasMany
     {
         return $this->hasMany(Assignment::class);
     }
 
-    /** @return HasOne<ClassBoard, $this> */
+    /** Returns the board relation for this classroom. @return HasOne<ClassBoard, $this> */
     public function board(): HasOne
     {
         return $this->hasOne(ClassBoard::class);
     }
 
     /**
-     * The board of this class.
-     *
-     * Every class is created with its board, so this is a plain lookup; the
-     * create is the safety net for a class that somehow lost one.
+     * Returns the board for this classroom. If the classroom has no board, a board is created and saved to the database, and that board is returned.
      */
     public function boardOrCreate(): ClassBoard
     {
@@ -123,36 +122,40 @@ class Classroom extends Model
         ]);
     }
 
-    /** The rooms of this class; only one is normally live. @return HasMany<CallSession, $this> */
+    /** Returns the call sessions for this classroom. @return HasMany<CallSession, $this> */
     public function callSessions(): HasMany
     {
         return $this->hasMany(CallSession::class);
     }
 
-    /** PDFs that have ever been attached to this class. @return HasMany<ClassDocument, $this> */
+    /** Returns the documents uploaded to this classroom. @return HasMany<ClassDocument, $this> */
     public function documents(): HasMany
     {
         return $this->hasMany(ClassDocument::class);
     }
 
-    /** Automatic call attendance rows. @return HasMany<AttendanceRecord, $this> */
+    /** Returns the attendance records for this classroom. @return HasMany<AttendanceRecord, $this> */
     public function attendanceRecords(): HasMany
     {
         return $this->hasMany(AttendanceRecord::class);
     }
 
-    /** Live polls opened in this class. @return HasMany<Poll, $this> */
+    /** Returns the polls created for this classroom. @return HasMany<Poll, $this> */
     public function polls(): HasMany
     {
         return $this->hasMany(Poll::class);
     }
 
-    /** @param  Builder<Classroom>  $query */
+    /** Limits the query to classrooms owned by the given instructor.
+     *
+     * @param  Builder<Classroom>  $query
+     */
     public function scopeOwnedBy(Builder $query, User $instructor): void
     {
         $query->where('instructor_id', $instructor->getKey());
     }
 
+    /** Returns whether the given student is a member of this classroom. */
     public function hasMember(User $student): bool
     {
         if (
@@ -167,7 +170,7 @@ class Classroom extends Model
         return $this->memberships()->where('student_id', $student->getKey())->exists();
     }
 
-    /** The student's membership row, if they have joined this class. */
+    /** Returns the membership record for the given student, or null if the student has not joined this classroom. */
     public function membershipFor(User $student): ?ClassroomMembership
     {
         if ($this->relationLoaded('memberships')) {
@@ -181,13 +184,13 @@ class Classroom extends Model
         return $this->memberships()->where('student_id', $student->getKey())->first();
     }
 
-    /** Whether this class belongs to a course that charges for access. */
+    /** Returns whether this classroom belongs to a paid course. */
     public function requiresPayment(): bool
     {
         return $this->course?->requiresPayment() ?? false;
     }
 
-    /** Whether this student can enter the live room right now. */
+    /** Returns whether the given student can enter the live room for this classroom at this time. The student must be a member and must have paid access where payment is required. */
     public function hasPaidAccess(User $student): bool
     {
         if (! $this->hasMember($student)) {
@@ -197,7 +200,7 @@ class Classroom extends Model
         return $this->course?->enrollmentFor($student)?->grantsAccess() ?? true;
     }
 
-    /** The LiveKit room name. Stable for the lifetime of the class. */
+    /** Returns the LiveKit room name for this classroom. The name is stable for the lifetime of the classroom. */
     public function roomName(): string
     {
         return sprintf('%s-%d', (string) config('services.livekit.room_prefix', 'cognita-class'), $this->getKey());

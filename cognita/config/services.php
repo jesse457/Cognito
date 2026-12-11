@@ -9,10 +9,8 @@ return [
     | Third Party Services
     |--------------------------------------------------------------------------
     |
-    | This file is for storing the credentials for third party services such
-    | as Resend, Postmark, AWS, and more. This file provides the de facto
-    | location for this type of information, allowing packages to have
-    | a conventional file to locate the various service credentials.
+    | This file stores credentials for third party services such as Resend,
+    | Postmark, and AWS. Packages read service credentials from this file.
     |
     */
 
@@ -39,30 +37,29 @@ return [
 
     'livekit' => [
         /*
-         * Where the browser is told to connect.
-         *
-         * "auto" is the default and the reason a laptop, a phone on the same
-         * Wi-Fi and a tunnelled visitor all work without editing anything: the
-         * host comes from the address the page was opened on, so a device that
-         * can load the app can always reach the call server next to it. Set
-         * url_mode=fixed (plus an explicit url) only when the browser must be
-         * sent somewhere the page host cannot describe, such as a hosted
-         * LiveKit Cloud project.
+         * These values set the LiveKit URL that the browser uses to connect.
+         * In auto mode, the host is taken from the page URL that the user
+         * opened. Set url_mode to fixed and set an explicit url when the
+         * browser must connect to a different host, such as a hosted LiveKit
+         * Cloud project.
          */
         'url' => env('LIVEKIT_URL'),
         'url_mode' => env('LIVEKIT_URL_MODE', 'auto'),
 
-        // Port the browser dials over ws://. With a TLS front the page is https
-        // and the signal travels as wss:// on the page's own port instead.
+        // This value sets the port the browser uses for the ws:// connection.
+        // When the page uses HTTPS through a TLS front, the connection uses
+        // wss:// on the page port.
         'port' => (int) env('LIVEKIT_PORT', 7880),
         'secure_port' => (int) env('LIVEKIT_SECURE_PORT', 0),
 
-        // Port the local TLS front listens on, for telling a phone that reached
-        // the app over plain HTTP where to go for a working microphone.
+        // This value sets the port used by the local TLS front. It is used
+        // to direct a phone that opened the app over plain HTTP to the HTTPS
+        // address for microphone access.
         'tls_port' => (int) env('LIVEKIT_TLS_PORT', 0),
 
-        // TURN (UDP) answers an unauthenticated STUN binding request, so the
-        // health check can prove the media path end to end.
+        // This value sets the TURN port over UDP. The health check sends an
+        // unauthenticated STUN binding request to this port to test the
+        // media path.
         'turn_port' => (int) env('LIVEKIT_TURN_PORT', 3478),
 
         'api_key' => env('LIVEKIT_API_KEY'),
@@ -76,16 +73,12 @@ return [
     | Realtime provider
     |--------------------------------------------------------------------------
     |
-    | The group call is served by whichever provider class is named here.
-    | Everything the app needs from that class is declared in
-    | App\Contracts\RealtimeProvider, so replacing LiveKit with another SFU is
-    | a new adapter plus one line.
-    |
-    | The browser makes the same choice from the `driver` prop: each driver has
-    | a client adapter in resources/js/realtime.
-    |
-    |   livekit  - the bundled adapter, served by .dev/livekit.sh in development
-    |   local    - browser-only fallback: board over BroadcastChannel, no voice
+    | This setting selects the realtime provider class for group calls.
+    | The provider class must implement App\Contracts\RealtimeProvider.
+    | The browser reads the same driver value and loads the matching client
+    | adapter from resources/js/realtime. The livekit driver uses the bundled
+    | adapter. The local driver uses a browser only fallback with the board
+    | over BroadcastChannel and no voice.
     |
     */
     'realtime' => [
@@ -102,10 +95,10 @@ return [
         | Study AI
         |--------------------------------------------------------------------------
         |
-        | The tutor and the per-lesson assessments both use the Laravel AI SDK.
-        | Leave the provider blank to use the SDK's default text provider. When no
-        | provider key is configured the app falls back to deterministic local
-        | questions and answers, so lessons and tests still work offline.
+        | The tutor and the per lesson assessments use the Laravel AI SDK.
+        | Leave the provider value blank to use the default SDK text provider.
+        | When no provider key is configured, the app uses local deterministic
+        | questions and answers. Lessons and tests work offline in this mode.
         |
         */
 
@@ -117,18 +110,21 @@ return [
 
         'timeout' => (int) env('STUDY_AI_TIMEOUT', 30),
 
-        // Provider-specific request options, keyed by AI provider name. The
-        // default keeps NVIDIA NIM's reasoning models in answer mode instead of
-        // spending the token budget on hidden chain-of-thought.
+        // These values set provider specific request options by AI provider
+        // name. The default value sets options for the openai-compatible
+        // provider.
         'provider_options' => [
             'openai-compatible' => json_decode((string) env('STUDY_AI_OPENAI_COMPATIBLE_OPTIONS', '[]'), true) ?: [],
         ],
 
         'assessment' => [
-            // How many multiple-choice questions a standard lesson assessment asks.
+            // This value sets how many multiple-choice questions a standard
+            // lesson assessment asks.
             'questions_per_lesson' => (int) env('STUDY_ASSESSMENT_QUESTIONS_PER_LESSON', 5),
 
-            // A lesson that takes a large share of the course also gets an essay.
+            // A lesson meets the major lesson limits when it reaches the
+            // minimum word count and course share below. Major lessons also
+            // receive an essay question.
             'major_lesson' => [
                 'min_words' => (int) env('STUDY_ASSESSMENT_MAJOR_MIN_WORDS', 350),
                 'average_multiple' => (float) env('STUDY_ASSESSMENT_MAJOR_AVERAGE_MULTIPLE', 1.5),
@@ -137,13 +133,16 @@ return [
                 'essay_questions' => (int) env('STUDY_ASSESSMENT_MAJOR_ESSAY_QUESTIONS', 1),
             ],
 
-            // Local essay grading is used when the AI provider is unavailable.
+            // These values set the minimum essay length and the keyword
+            // threshold for local essay grading. Local essay grading is used
+            // when the AI provider is unavailable.
             'essay' => [
                 'min_words' => (int) env('STUDY_ASSESSMENT_ESSAY_MIN_WORDS', 20),
                 'keyword_threshold' => (float) env('STUDY_ASSESSMENT_ESSAY_KEYWORD_THRESHOLD', 0.35),
             ],
 
-            // How much of each lesson body is sent to the assessment model.
+            // This value sets how much of each lesson body is sent to the
+            // assessment model.
             'excerpt_characters' => (int) env('STUDY_ASSESSMENT_EXCERPT', 1600),
 
             // A score at or above this percentage is a pass.
@@ -154,10 +153,12 @@ return [
             // A video is complete once this share of its stated duration is watched.
             'video_ratio' => (float) env('STUDY_VIDEO_COMPLETE_RATIO', 0.9),
 
-            // A quiz lesson uses the same idea against its estimated duration.
+            // This value sets the share of the estimated duration that a
+            // student must spend on a quiz lesson for completion.
             'quiz_ratio' => (float) env('STUDY_QUIZ_COMPLETE_RATIO', 0.8),
 
-            // No lesson completes instantly, even a very short one.
+            // This value sets the minimum seconds a lesson must be open
+            // before it can be completed.
             'min_seconds' => (int) env('STUDY_MIN_COMPLETE_SECONDS', 20),
 
             'reading_words_per_minute' => (int) env('STUDY_READING_WPM', 200),
@@ -166,17 +167,21 @@ return [
         ],
 
         'tutor' => [
-            // How many recent weak concepts are sent to the tutor model.
+            // This value sets how many recent weak concepts are sent to the
+            // tutor model.
             'context_nodes' => (int) env('STUDY_TUTOR_CONTEXT_NODES', 6),
 
-            // The tutor streams, so a long timeout only delays the fallback when
-            // the provider is unreachable. Override per deployment if needed.
+            // This value sets the tutor request timeout in seconds. The tutor
+            // streams responses, so a long timeout delays the fallback
+            // response when the provider is unreachable.
             'timeout' => (int) env('STUDY_TUTOR_TIMEOUT', 30),
 
-            // How many retrieved lesson passages are sent to the model.
+            // This value sets how many retrieved lesson passages are sent to
+            // the tutor model.
             'context_passages' => (int) env('STUDY_TUTOR_CONTEXT_PASSAGES', 3),
 
-            // Attached files larger than this are listed but not read into text.
+            // Files larger than this size are listed in the tutor context
+            // but are not read as text.
             'resource_bytes' => (int) env('STUDY_TUTOR_RESOURCE_BYTES', 2_000_000),
         ],
 
@@ -185,16 +190,18 @@ return [
         | Role assistants (student, instructor, admin)
         |--------------------------------------------------------------------------
         |
-        | The three workspace assistants share one retrieval budget. Passage
-        | ranking is keyword overlap over lesson bodies and attached files;
-        | the passage count is what the model (or the offline fallback) sees.
+        | These values set the shared search limits for the student,
+        | instructor, and admin assistants. Passages are ranked by keyword
+        | overlap over lesson bodies and attached files.
         |
         */
         'assistant' => [
-            // Lessons searched per question, across all in-scope courses.
+            // This value sets how many lessons are searched for each
+            // assistant question, across the courses in scope.
             'max_lessons' => (int) env('ASSISTANT_MAX_LESSONS', 60),
 
-            // Passages handed to the model after ranking.
+            // This value sets how many ranked passages are sent to the
+            // model.
             'context_passages' => (int) env('ASSISTANT_CONTEXT_PASSAGES', 6),
         ],
     ],
@@ -205,10 +212,11 @@ return [
         | Live call seats
         |--------------------------------------------------------------------------
         |
-        | A browser session gets one seat per class while it is in the call. The
-        | seat is refreshed by the heartbeat and released on leave; a crashed
-        | browser is allowed to be replaced after the stale grace period. Tests
-        | that do not model persistent browser cookies can turn enforcement off.
+        | These values control live call seats. A browser session has one
+        | seat per class during a call. The heartbeat refreshes the seat, and
+        | leaving the call releases the seat. A stale seat can be replaced
+        | after the stale period. Tests without persistent browser cookies
+        | can disable seat enforcement.
         |
         */
         'enforce_seats' => env('CALL_SEATS_ENFORCE', true),

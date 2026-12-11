@@ -9,11 +9,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * One withdrawal from an instructor's platform balance.
+ * Stores one withdrawal from an instructor's platform balance.
  *
- * The money from a card sale is collected on the Cognita Stripe account. This
- * row records the transfer that carried the instructor's share to their own
- * connected Stripe account.
+ * Card sale proceeds are collected in the platform Stripe account. This model records the transfer of the instructor's share to the instructor's connected Stripe account.
  */
 class Payout extends Model
 {
@@ -27,7 +25,11 @@ class Payout extends Model
         'paid_at',
     ];
 
-    /** @return array<string, string> */
+    /**
+     * Returns the attribute casts for this model.
+     *
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
@@ -37,12 +39,13 @@ class Payout extends Model
         ];
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the instructor relation for this payout. @return BelongsTo<User, $this> */
     public function instructor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'instructor_id');
     }
 
+    /** Returns whether funds have been committed from the instructor's balance for this payout. */
     public function isCommitted(): bool
     {
         return $this->status->isCommitted();

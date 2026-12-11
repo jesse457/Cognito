@@ -15,21 +15,21 @@ use Stringable;
 use Throwable;
 
 /**
- * Finds a free image for the tutor and stores it locally.
+ * Finds a freely licensed image for the tutor and stores it locally.
  *
- * The image is downloaded once, cached under public/images/tutor and served by
- * the app, so the student gets it quickly instead of waiting on a third party.
- * The returned Markdown block includes the attribution the licence requires.
+ * The image is downloaded once and stored under public/images/tutor. The application serves the local copy. The returned Markdown block includes the credit required by the image licence. This tool makes HTTP requests to the image search service and downloads the selected image. It uses the cache for search results.
  */
 class FindImage implements Tool
 {
     private const ENDPOINT = 'https://api.openverse.org/v1/images/';
 
+    /** Returns the description of this tool for the AI model. */
     public function description(): Stringable|string
     {
         return 'Find a free image on the web for a topic such as a course, a robot or AI, code, science or maths. Downloads it once and returns a fast local Markdown image to embed, with its credit line.';
     }
 
+    /** Handles an image search request from the AI model. Searches for a suitable image, downloads it if needed, and returns Markdown with a credit line. If no image is found, returns an instruction to answer without an image. Uses the cache and makes HTTP requests. */
     public function handle(Request $request): Stringable|string
     {
         $query = trim((string) $request->string('query'));
@@ -65,7 +65,11 @@ class FindImage implements Tool
         ]);
     }
 
-    /** @return array{path: string, alt: string, credit: string}|null */
+    /**
+     * Searches for images for a query and downloads the first suitable image found. Returns the local path, alt text and credit, or null if no image could be downloaded.
+     *
+     * @return array{path: string, alt: string, credit: string}|null
+     */
     private function find(string $query): ?array
     {
         $startedAt = microtime(true);
@@ -101,7 +105,11 @@ class FindImage implements Tool
         return null;
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * Searches the image service for a query and returns the raw results. Makes an HTTP request.
+     *
+     * @return list<array<string, mixed>>
+     */
     private function search(string $query, ?string $source = null): array
     {
         try {
@@ -132,6 +140,7 @@ class FindImage implements Tool
         return array_values(array_filter($results, 'is_array'));
     }
 
+    /** Downloads an image over HTTP and writes it under public/images/tutor. Returns the public path, or null if the download fails or the content is not an image. */
     private function download(string $url, string $title): ?string
     {
         try {
@@ -178,7 +187,11 @@ class FindImage implements Tool
         return '/images/tutor/'.$filename;
     }
 
-    /** @param array<string, mixed> $image */
+    /**
+     * Returns the credit line for an image result, with the creator name and licence label.
+     *
+     * @param  array<string, mixed>  $image
+     */
     private function credit(array $image): string
     {
         $creator = trim((string) ($image['creator'] ?? '')) ?: 'Unknown creator';
@@ -194,7 +207,11 @@ class FindImage implements Tool
         return "{$creator} · {$label}";
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Returns the input schema for this tool.
+     *
+     * @return array<string, mixed>
+     */
     public function schema(JsonSchema $schema): array
     {
         return [

@@ -9,9 +9,8 @@ return [
     | Default Cache Store
     |--------------------------------------------------------------------------
     |
-    | This option controls the default cache store that will be used by the
-    | framework. This connection is utilized if another isn't explicitly
-    | specified when running a cache operation inside the application.
+    | This value sets the default cache store.
+    | Cache operations use this store when no other store is named.
     |
     */
 
@@ -22,9 +21,8 @@ return [
     | Cache Stores
     |--------------------------------------------------------------------------
     |
-    | Here you may define all of the cache "stores" for your application as
-    | well as their drivers. You may even define multiple stores for the
-    | same cache driver to group types of items stored in your caches.
+    | This array defines the cache stores for the application.
+    | Each store uses the driver set in its configuration.
     |
     | Supported drivers: "array", "database", "file", "memcached",
     |                    "redis", "dynamodb", "storage", "octane",
@@ -112,9 +110,9 @@ return [
     | Cache Key Prefix
     |--------------------------------------------------------------------------
     |
-    | When utilizing the APC, database, memcached, Redis, and DynamoDB cache
-    | stores, there might be other applications using the same cache. For
-    | that reason, you may prefix every cache key to avoid collisions.
+    | This value prefixes every cache key.
+    | The prefix prevents key collisions with other applications that use
+    | the same cache store.
     |
     */
 
@@ -125,9 +123,9 @@ return [
     | Serializable Classes
     |--------------------------------------------------------------------------
     |
-    | This value determines the classes that can be unserialized from cache
-    | storage. By default, no PHP classes will be unserialized from your
-    | cache to prevent gadget chain attacks if your APP_KEY is leaked.
+    | This value controls whether PHP classes can be unserialized from cache
+    | storage. The default value is false. This setting prevents gadget
+    | chain attacks if the application key is leaked.
     |
     */
 

@@ -2,26 +2,31 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { canvasPixelRatio, isRenderCancellation } from './ink';
 
+/**
+ * The state and rendering function returned by usePdfPage.
+ *
+ * @property ratio - The width divided by the height of the first page. Null until the document opens.
+ * @property loading - Whether the document is still loading.
+ * @property error - The error message to show the user, or null when there is no error.
+ * @property paint - Draws one page of the document into a canvas at the given CSS width.
+ */
 export interface PdfStage {
-    /** width / height of the first page; null until the document opens. */
     ratio: number | null;
     loading: boolean;
     error: string | null;
-    /** Paint one page of the document into a canvas at the given CSS width. */
     paint: (canvas: HTMLCanvasElement, page: number, cssWidth: number) => void;
 }
 
 /**
- * PDF.js, kept in one hook.
+ * Loads a PDF document and renders its pages into a canvas.
  *
- * Two behaviours matter and are easy to get wrong:
+ * Only the page being shown is rendered, and the PDF worker is told not to
+ * download pages in advance. When a resize or a page change starts a new
+ * render, any render still in progress is cancelled first.
  *
- *   - only the page being shown is rendered, and the worker is told not to
- *     prefetch, so a student on a phone downloads the pages they look at;
- *   - a resize or a page flip starts a newer render while an older one is still
- *     painting, so the old one is cancelled explicitly. Without that, PDF.js
- *     rejects the new render and the board shows an error over a page that is
- *     loading perfectly well.
+ * @param url - The URL of the PDF document, or null when no document is open.
+ * @param onPageCount - Called with the total number of pages after the document loads.
+ * @returns The document ratio, loading state, error message, and paint function.
  */
 export function usePdfPage(url: string | null, onPageCount: (pages: number) => void): PdfStage {
     const document = useRef<PDFDocumentProxy | null>(null);
@@ -66,8 +71,8 @@ export function usePdfPage(url: string | null, onPageCount: (pages: number) => v
             };
         }
 
-        // Drop the previous proxy now: a failed load must never paint the old
-        // PDF under the new URL.
+        // Destroy the previous document before loading the new one. A failed
+        // load must not show the previous document under the new URL.
         const previous = document.current;
         document.current = null;
         loadedUrl.current = null;
@@ -127,15 +132,14 @@ export function usePdfPage(url: string | null, onPageCount: (pages: number) => v
         return () => {
             cancelled = true;
 
-            // Abort a download still in flight: the browser should not keep
-            // pulling bytes for a document nobody is looking at.
+            // Cancel the download if the hook unmounts before loading finishes.
             if (!completed) {
                 void loadingTask?.destroy();
             }
         };
     }, [url]);
 
-    // Release the document and any in-flight render when the board closes.
+    // Cancel any active render and destroy the document when the hook unmounts.
     useEffect(() => {
         return () => {
             renderTask.current?.cancel();

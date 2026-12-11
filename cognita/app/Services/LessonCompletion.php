@@ -11,17 +11,18 @@ use App\Models\LessonProgress;
 use App\Models\User;
 
 /**
- * Records lesson activity.
+ * Records lesson viewing activity.
  *
- * A lesson is only completed by passing its assessment; opening it simply
- * marks it in progress so the dashboard can offer a sensible "continue" link.
+ * A lesson is completed only by passing its assessment. Opening a lesson marks it as in progress, so the dashboard can link to the lesson as the next lesson to continue.
  */
 class LessonCompletion
 {
+    /** Creates the service with the course access service. */
     public function __construct(
         private CourseAccess $access,
     ) {}
 
+    /** Marks a lesson as in progress for the student and updates the last viewed time. Creates the progress record if one does not exist. Writes to the database. Does not change a completed progress record. */
     public function viewed(User $student, Lesson $lesson): LessonProgress
     {
         $progress = LessonProgress::query()->firstOrCreate(
@@ -45,6 +46,7 @@ class LessonCompletion
         return $progress;
     }
 
+    /** Returns whether the student has completed the lesson. This method reads from the database. */
     public function completed(User $student, Lesson $lesson): bool
     {
         return LessonProgress::query()
@@ -54,7 +56,11 @@ class LessonCompletion
             ->exists();
     }
 
-    /** @return array{completed: int, total: int, percent: int} */
+    /**
+     * Returns completed lesson count, total lesson count and completion percentage for the student in the course.
+     *
+     * @return array{completed: int, total: int, percent: int}
+     */
     public function courseProgress(User $student, Course $course): array
     {
         return $this->access->progress($student, $course);

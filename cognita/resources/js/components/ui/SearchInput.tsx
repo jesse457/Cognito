@@ -1,10 +1,18 @@
 import { MagnifyingGlass } from '@phosphor-icons/react';
 
 /**
- * A search field with a magnifier in it.
+ * A search input with a search icon.
  *
- * Six pages had this block written out longhand; they all wanted the same
- * thing, so it lives here now.
+ * An optional label is shown above the input.
+ *
+ * @param props - Search value, change callback, and labels.
+ * @param props.value - The current search text.
+ * @param props.onChange - Called with the new search text when the input changes.
+ * @param props.label - Optional label shown above the input.
+ * @param props.placeholder - The placeholder text shown in the input when it is empty.
+ * @param props.ariaLabel - The accessible label for the input. The label or placeholder is used when omitted.
+ * @param props.className - Optional extra classes for the wrapper element.
+ * @returns The search input element.
  */
 export default function SearchInput({
     value,
@@ -16,7 +24,6 @@ export default function SearchInput({
 }: {
     value: string;
     onChange: (value: string) => void;
-    /** An optional field label above the input. */
     label?: string;
     placeholder?: string;
     ariaLabel?: string;

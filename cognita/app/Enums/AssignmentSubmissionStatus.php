@@ -5,17 +5,16 @@ declare(strict_types=1);
 namespace App\Enums;
 
 /**
- * The life of one student's answer to a class assignment.
+ * Defines the status of one student's submission for a class assignment.
  *
- * Submitted → Graded. Nothing else may follow a submission.
- *
- * @see canTransitionTo() for the only legal move between states.
+ * A submission starts as Submitted and can then move to Graded. No other transitions are allowed. See canTransitionTo() for the allowed transitions.
  */
 enum AssignmentSubmissionStatus: string
 {
     case Submitted = 'submitted';
     case Graded = 'graded';
 
+    /** Returns the display label for this case. */
     public function label(): string
     {
         return match ($this) {
@@ -24,12 +23,17 @@ enum AssignmentSubmissionStatus: string
         };
     }
 
+    /** Returns whether this status is Graded. */
     public function isGraded(): bool
     {
         return $this === self::Graded;
     }
 
-    /** @return list<self> */
+    /**
+     * Returns the statuses that this case can transition to.
+     *
+     * @return list<self>
+     */
     public function transitions(): array
     {
         return match ($this) {
@@ -38,12 +42,13 @@ enum AssignmentSubmissionStatus: string
         };
     }
 
+    /** Returns whether this case can transition to the given target status. */
     public function canTransitionTo(self $target): bool
     {
         return in_array($target, $this->transitions(), true);
     }
 
-    /** Values stored in the status column. */
+    /** Returns all values that are stored in the status column. */
     public static function values(): array
     {
         return array_map(static fn (self $status): string => $status->value, self::cases());

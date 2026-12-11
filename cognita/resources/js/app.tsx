@@ -1,18 +1,18 @@
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, router } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ToastProvider } from '@/components/ui/Toast';
 import { ThemeProvider } from '@/hooks/useTheme';
+import { notify } from '@/lib/alerts';
 import DashboardShell from '@/layouts/DashboardShell';
 import EditorShell from '@/layouts/EditorShell';
 import GuestShell from '@/layouts/GuestShell';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Cognita';
 
-/** Pages that bring their own chrome. */
+/** Pages rendered without a shell. */
 const BARE_PAGES = ['LiveCall/Room'];
 
-/** Guest pages share the split brand/auth layout. */
+/** Pages rendered inside the guest shell. */
 const GUEST_PAGES = ['Welcome', 'Auth/SignIn', 'Auth/Register'];
 
 const withBare = (page: ReactNode) => page;
@@ -24,11 +24,13 @@ const withDashboard = (page: ReactNode) => <DashboardShell>{page}</DashboardShel
 const withEditor = (page: ReactNode) => <EditorShell>{page}</EditorShell>;
 
 /**
- * Which shell a page wears.
+ * Returns the layout wrapper for a page.
  *
- * These wrappers are defined once at module scope so the layout identity is
- * stable — a fresh arrow function per visit would remount the shell on every
- * navigation.
+ * The wrappers are defined once at module scope so that their identity does
+ * not change. A new wrapper on every navigation would remount the layout.
+ *
+ * @param name - The Inertia page name.
+ * @returns A function that renders the page inside the selected layout.
  */
 function shellFor(name: string): (page: ReactNode) => ReactNode {
     if (BARE_PAGES.includes(name)) {
@@ -67,16 +69,41 @@ createInertiaApp({
         return page;
     },
     setup({ el, App, props }) {
-        // Theme and toasts sit above the page shell so any page can use them.
+        // Show a generic alert for server errors. Do not show the response
+        // body, because it can contain internal details.
+        router.on('httpException', (event) => {
+            const status = (event.detail.response as { status?: number }).status ?? 500;
+
+            if (status >= 500) {
+                void notify({
+                    title: 'That page could not be loaded',
+                    text: 'Something went wrong on our side. Please try again in a moment, or go back and open the page again.',
+                    tone: 'error',
+                    duration: 7_000,
+                });
+            }
+        });
+
+        router.on('networkError', () => {
+            void notify({
+                title: 'No connection',
+                text: 'We could not reach the server. Check your connection and try again.',
+                tone: 'error',
+                duration: 7_000,
+            });
+        });
+
         createRoot(el).render(
             <ThemeProvider>
-                <ToastProvider>
-                    <App {...props} />
-                </ToastProvider>
+                <App {...props} />
             </ThemeProvider>,
         );
     },
-    // No top progress bar: create/update/delete actions show their own
-    // loading state on the button that triggered them instead.
-    progress: false,
+    // Show navigation progress after a short delay, so fast visits do not
+    // flash the progress bar.
+    progress: {
+        delay: 150,
+        color: '#00a87c',
+        showSpinner: true,
+    },
 });

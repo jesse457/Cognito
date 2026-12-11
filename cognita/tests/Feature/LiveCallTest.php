@@ -55,8 +55,7 @@ class LiveCallTest extends TestCase
                 ->where('canEditBoard', false)
             );
 
-        // The instructor hands the pen to one student; the room's list of
-        // drawers is what the browser gates drawing on.
+        // Set drawing permission for the student. The call page lists allowed drawer IDs.
         app(DrawPermissions::class)->set((int) $classroom->id, (int) $student->id, true);
 
         $this->actingAs($student)
@@ -98,8 +97,7 @@ class LiveCallTest extends TestCase
         $classroom = Classroom::factory()->create();
         $this->membership($student, $classroom);
 
-        // The instructor opens the room; only then may a student be given a
-        // voice token for it.
+        // Open the session before requesting the student token.
         $this->actingAs($classroom->instructor()->firstOrFail())
             ->postJson("/classes/{$classroom->id}/call/session/touch")
             ->assertOk();
@@ -133,8 +131,7 @@ class LiveCallTest extends TestCase
             ->assertOk()
             ->json('data.identity');
 
-        // A shared identity makes LiveKit kick the older session, which shows up
-        // as a call that connects and then drops.
+        // Different identities prevent a new tab from replacing the older LiveKit session.
         $this->assertNotSame($first, $second);
         $this->assertStringStartsWith('user-'.$instructor->id, (string) $first);
     }
@@ -167,11 +164,7 @@ class LiveCallTest extends TestCase
         $this->get("/classes/{$classroom->id}/call")->assertRedirect(route('login'));
     }
 
-    /**
-     * The address must follow whoever opened the page: a laptop, a phone on the
-     * LAN and a tunnel all get a URL they can actually reach. This is the check
-     * that fails when someone hard-codes ws://192.168.x.x in .env.
-     */
+    /** The call URL uses the host from the request when the URL mode is auto. */
     public function test_the_call_address_follows_the_request_host(): void
     {
         config([
@@ -194,11 +187,7 @@ class LiveCallTest extends TestCase
             ->assertJsonPath('data.url', 'ws://10.4.4.9:7880');
     }
 
-    /**
-     * Behind the local TLS front the browser loads https, so it must be handed
-     * wss:// on the same origin. Anything else is blocked as mixed content and
-     * the call never connects.
-     */
+    /** An HTTPS request receives a wss URL on the same host. */
     public function test_a_secure_page_gets_a_secure_address_on_its_own_origin(): void
     {
         config([
@@ -256,7 +245,6 @@ class LiveCallTest extends TestCase
             );
     }
 
-    /** A pinned address is for hosted LiveKit; it must survive a different host. */
     public function test_a_fixed_address_wins_over_the_request_host(): void
     {
         config([
@@ -273,7 +261,6 @@ class LiveCallTest extends TestCase
             ->assertJsonPath('data.url', 'wss://livekit.example.com');
     }
 
-    /** Without keys the page still renders; it just says calls are off. */
     public function test_the_page_reports_missing_credentials_instead_of_crashing(): void
     {
         config([
@@ -290,7 +277,6 @@ class LiveCallTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('realtime.configured', false));
     }
 
-    /** The health endpoint answers the same question the browser asks. */
     public function test_the_doctor_endpoint_reports_every_layer(): void
     {
         config([
@@ -298,8 +284,7 @@ class LiveCallTest extends TestCase
             'services.livekit.tls_port' => 8443,
         ]);
 
-        // LiveKit answers a rejected token with 401; faking it keeps the test
-        // off the network and about the report shape.
+        // Fake a 401 response for the LiveKit request.
         Http::fake(['*' => Http::response(null, 401)]);
 
         $instructor = User::factory()->instructor()->create();

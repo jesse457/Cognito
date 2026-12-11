@@ -1,9 +1,20 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
+/** Theme mode selected by the user. */
 export type ThemeMode = 'system' | 'light' | 'dark';
+
+/** Theme applied after resolving the system mode. */
 type ResolvedTheme = 'light' | 'dark';
 
+/**
+ * Theme state provided by ThemeProvider.
+ *
+ * @property mode - The selected theme mode.
+ * @property resolved - The theme currently applied.
+ * @property setMode - Sets the theme mode and saves it.
+ * @property cycle - Selects the next theme mode in the order system, light, dark.
+ */
 interface ThemeContextValue {
     mode: ThemeMode;
     resolved: ResolvedTheme;
@@ -52,9 +63,15 @@ function applyTheme(theme: ResolvedTheme): void {
 }
 
 /**
- * The app follows the operating system until someone makes a deliberate
- * choice. The live call reads the same class on `<html>`, so it is never dark
- * unless the rest of the product is dark too.
+ * Provides the theme mode and applies the resolved theme to the document.
+ *
+ * The theme follows the operating system until the user selects a mode.
+ * The live call page reads the dark class on the html element, so both use
+ * the same resolved theme.
+ *
+ * @param props - Provider props.
+ * @param props.children - The components that receive the theme context.
+ * @returns The provider element.
  */
 export function ThemeProvider({ children }: { children: ReactNode }) {
     const [mode, setModeState] = useState<ThemeMode>(storedMode);
@@ -85,7 +102,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         try {
             window.localStorage.setItem(STORAGE_KEY, next);
         } catch {
-            // Private browsing can deny storage; the choice still applies for this visit.
+            // Storage can be unavailable in private browsing. The selected
+            // mode still applies for this visit.
         }
     }, []);
 
@@ -99,6 +117,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
+/**
+ * Returns the theme context.
+ *
+ * @returns The current theme mode, resolved theme, and theme actions.
+ * @throws {Error} When used outside ThemeProvider.
+ */
 export function useTheme(): ThemeContextValue {
     const context = useContext(ThemeContext);
 

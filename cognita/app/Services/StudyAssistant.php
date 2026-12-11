@@ -17,20 +17,21 @@ use Laravel\Ai\Streaming\Events\TextDelta;
 use Throwable;
 
 /**
- * Answers a student's question with their own weakness history in the prompt.
+ * Answers a student's question in the context of one course and lesson.
  *
- * The weakness rows say which concepts the student has missed before; the
- * current lesson says what they are looking at now. When no AI provider is
- * configured the same context becomes a grounded local study note.
+ * The context includes concepts that the student has missed before and concepts that the student has mastered. When no AI provider is configured, the same context is used to build a local answer from the lesson material.
  */
 class StudyAssistant
 {
+    /** Creates the tutor with the learning AI service and the lesson resources service. */
     public function __construct(
         private LearningAi $ai,
         private LessonResources $resources,
     ) {}
 
     /**
+     * Answers a student question for a course and optional lesson. Uses the AI provider if it is enabled and available. Otherwise, returns a local answer from retrieved lesson material. Reads weakness records from the database and lesson material through LessonResources.
+     *
      * @param  list<array{role: string, text: string}>  $history
      * @return array{
      *     answer: string,
@@ -90,10 +91,7 @@ class StudyAssistant
     }
 
     /**
-     * Stream the tutor's answer as compact events for the browser.
-     *
-     * Each event is one of: start, delta, notice, done. If the provider fails
-     * before producing text, the same grounded local answer is streamed instead.
+     * Streams a tutor answer as a sequence of events for the browser. Each event has one of the types start, delta, notice or done. If the AI provider fails before producing text, a local answer built from the lesson material is streamed instead.
      *
      * @param  list<array{role: string, text: string}>  $history
      * @return Generator<int, array<string, mixed>>
@@ -128,7 +126,7 @@ class StudyAssistant
 
                         yield ['type' => 'delta', 'text' => $event->delta];
                     } elseif ($event instanceof StreamError) {
-                        $notice = $event->message;
+                        $notice = 'The tutor could not finish that answer. Please try again.';
                     }
                 }
             } catch (Throwable $exception) {
@@ -164,7 +162,11 @@ class StudyAssistant
         ];
     }
 
-    /** @param array<string, mixed> $context */
+    /**
+     * Returns counts, current lesson, concept lists and resource titles for display with a tutor answer.
+     *
+     * @param  array<string, mixed>  $context
+     */
     private function viewContext(array $context): array
     {
         return [
@@ -176,7 +178,11 @@ class StudyAssistant
         ];
     }
 
-    /** @param  list<array{role: string, text: string}>  $history */
+    /**
+     * Builds the tutor context for a student, course and optional lesson. Reads weakness records from the database. Retrieves lesson passages and materials through LessonResources if a lesson is given.
+     *
+     * @param  list<array{role: string, text: string}>  $history
+     */
     private function contextFor(User $student, Course $course, ?Lesson $lesson, string $question, array $history): array
     {
         $rows = StudentWeakness::query()
@@ -231,7 +237,11 @@ class StudyAssistant
         ];
     }
 
-    /** @param array<string, mixed> $context */
+    /**
+     * Formats the tutor context as text for the AI model.
+     *
+     * @param  array<string, mixed>  $context
+     */
     private function formatContext(array $context): string
     {
         $lines = ['Course: '.$context['course']['title']];
@@ -268,7 +278,11 @@ class StudyAssistant
         return implode("\n", $lines);
     }
 
-    /** @param list<array<string, mixed>> $rows */
+    /**
+     * Formats concept rows as a comma-separated list with mastery percentages. Returns a statement that no concepts are recorded yet if the list is empty.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     */
     private function names(array $rows): string
     {
         if ($rows === []) {
@@ -282,6 +296,8 @@ class StudyAssistant
     }
 
     /**
+     * Returns a local tutor answer without calling the AI provider. Uses retrieved lesson passages when available and otherwise uses the lesson summary or a prompt to open a lesson.
+     *
      * @param  array<string, mixed>  $context
      * @param  list<array{role: string, text: string}>  $history
      */
@@ -309,7 +325,7 @@ class StudyAssistant
             } elseif ($intent === 'example') {
                 $example = $passages[1] ?? $passage;
                 $prefix = $previousQuestion === null ? '' : 'Following up on "'.$previousQuestion.'": ';
-                $parts[] = $prefix.'here is another way to look at it. '.$example['text'];
+                $parts[] = $prefix.'Here is another way to look at it. '.$example['text'];
                 $parts[] = 'Try applying it to a small case you can draw or write down.';
             } elseif ($intent === 'quiz') {
                 $terms = LessonText::keywords($text, 2);
@@ -357,6 +373,7 @@ class StudyAssistant
         return implode("\n\n", $parts);
     }
 
+    /** Returns the intent of a student question for the local fallback answer. Possible values are quiz, simpler, example, review and answer. */
     private function intent(string $question): string
     {
         $text = mb_strtolower($question);
@@ -370,7 +387,11 @@ class StudyAssistant
         };
     }
 
-    /** @param  list<array{role: string, text: string}>  $history */
+    /**
+     * Returns the most recent student question in the history, or null if there is none.
+     *
+     * @param  list<array{role: string, text: string}>  $history
+     */
     private function previousQuestion(array $history): ?string
     {
         foreach (array_reverse($history) as $message) {
@@ -382,7 +403,11 @@ class StudyAssistant
         return null;
     }
 
-    /** @param  list<array{role: string, text: string}>  $history */
+    /**
+     * Formats recent conversation history as text for the AI model.
+     *
+     * @param  list<array{role: string, text: string}>  $history
+     */
     private function conversation(array $history): string
     {
         if ($history === []) {
@@ -399,6 +424,7 @@ class StudyAssistant
         ));
     }
 
+    /** Returns the first sentence of the text, limited to 240 characters, for a simpler explanation. */
     private function simplify(string $text): string
     {
         $sentences = LessonText::sentences($text);
@@ -406,11 +432,13 @@ class StudyAssistant
         return Str::limit($sentences[0] ?? $text, 240);
     }
 
+    /** Returns the configured timeout for AI provider requests, in seconds. */
     private function timeout(): int
     {
         return max(5, (int) config('services.study.tutor.timeout', 30));
     }
 
+    /** Returns the notice shown to the user when the AI tutor is unavailable and the answer comes from local lesson material. */
     private function offlineNotice(): string
     {
         return 'The AI tutor is unavailable right now, so this answer comes from the lesson and its resources.';

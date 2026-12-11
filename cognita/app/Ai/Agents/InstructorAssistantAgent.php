@@ -15,25 +15,27 @@ use Laravel\Ai\Promptable;
 use Stringable;
 
 /**
- * The instructor's subject-matter expert.
+ * Drafts course material for an instructor from the instructor's own courses.
  *
- * It drafts course outlines, lesson material and assessment questions from
- * the instructor's own courses (assembled by the application into $context).
- * Drafts only: nothing here saves, publishes or changes a course — the
- * instructor reviews every suggestion in the curriculum screens first.
+ * The application provides the relevant course material in the context property. The agent drafts outlines, lesson material and assessment questions. It does not save, publish or change course data. The instructor reviews drafts in the curriculum screens.
  */
 #[MaxTokens(4096)]
 class InstructorAssistantAgent implements Agent, HasProviderOptions, HasTools
 {
     use Promptable;
 
+    /** Creates the agent with the instructor name, course context and an optional conversation history. */
     public function __construct(
         public string $instructorName,
         public string $context,
         public string $conversation = '',
     ) {}
 
-    /** @return array<string, mixed> */
+    /**
+     * Returns provider options for the given provider from configuration.
+     *
+     * @return array<string, mixed>
+     */
     public function providerOptions(Lab|string $provider): array
     {
         $name = $provider instanceof Lab ? $provider->value : $provider;
@@ -42,12 +44,17 @@ class InstructorAssistantAgent implements Agent, HasProviderOptions, HasTools
         return is_array($options) ? $options : [];
     }
 
-    /** @return list<Tool> */
+    /**
+     * Returns the tools available to this agent.
+     *
+     * @return list<Tool>
+     */
     public function tools(): iterable
     {
         return [app(SearchWeb::class)];
     }
 
+    /** Returns the system instructions for this agent, including the context provided to the constructor. */
     public function instructions(): Stringable|string
     {
         return <<<PROMPT

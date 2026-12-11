@@ -16,7 +16,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
-/** Work an instructor sets for one class, and the student who hands it in. */
+/** Tests cover assignments for classes and courses, student submissions, and instructor grading. */
 class AssignmentTest extends TestCase
 {
     use RefreshDatabase;
@@ -104,9 +104,7 @@ class AssignmentTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('assignment.file_name', 'worksheet.pdf')
-                ->where('assignment.file_url', route('student.assignments.brief', [
-                    'assignment' => $assignment->getKey(),
-                ]))
+                ->where('assignment.has_file', true)
             );
 
         $this->actingAs($student)
@@ -130,9 +128,7 @@ class AssignmentTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.title', 'Exit ticket')
             ->assertJsonPath('data.classroom', $classroom->name)
-            ->assertJsonPath('data.url', route('instructor.assignments.show', [
-                'assignment' => Assignment::query()->value('id'),
-            ]));
+            ->assertJsonPath('data.id', Assignment::query()->value('id'));
 
         $this->assertDatabaseHas('assignments', [
             'classroom_id' => $classroom->getKey(),
@@ -212,6 +208,26 @@ class AssignmentTest extends TestCase
             'assignment_id' => $assignment->getKey(),
             'student_id' => $student->getKey(),
             'body' => 'My reflection.',
+        ]);
+    }
+
+    public function test_a_student_cannot_submit_after_the_due_date(): void
+    {
+        $classroom = Classroom::factory()->create();
+        $student = User::factory()->student()->create();
+        $this->membershipFor($student, $classroom);
+        $assignment = $this->assignmentFor($classroom);
+        $assignment->forceFill(['due_at' => now()->subMinute()])->save();
+
+        $this->actingAs($student)
+            ->post(route('student.assignments.submit', ['assignment' => $assignment]), [
+                'body' => 'Too late.',
+            ])
+            ->assertSessionHasErrors('body');
+
+        $this->assertDatabaseMissing('assignment_submissions', [
+            'assignment_id' => $assignment->getKey(),
+            'student_id' => $student->getKey(),
         ]);
     }
 
@@ -393,27 +409,28 @@ class AssignmentTest extends TestCase
         $this->assertSame(AssignmentSubmissionStatus::Submitted, $submission->fresh()->status);
     }
 
-    public function test_the_create_assignment_page_is_scoped_to_the_class(): void
+    public function test_assignment_creation_happens_in_a_modal_not_a_page(): void
     {
         $instructor = User::factory()->instructor()->create();
-        $other = User::factory()->instructor()->create();
         $classroom = Classroom::factory()->create([
             'instructor_id' => $instructor->getKey(),
             'course_id' => null,
         ]);
 
+        // Assignment creation uses a modal on the assignments index and class page.
+        // The old create page route returns 404.
         $this->actingAs($instructor)
-            ->get(route('instructor.classes.assignments.create', ['classroom' => $classroom->getKey()]))
+            ->get("/instructor/classes/{$classroom->getKey()}/assignments/new")
+            ->assertNotFound();
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.assignments.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->component('Instructor/AssignmentCreate')
-                ->where('classroom.id', $classroom->getKey())
-                ->where('classroom.course_id', null),
+                ->component('Instructor/Assignments')
+                ->has('classrooms', 1)
+                ->where('classrooms.0.id', $classroom->getKey()),
             );
-
-        $this->actingAs($other)
-            ->get(route('instructor.classes.assignments.create', ['classroom' => $classroom->getKey()]))
-            ->assertForbidden();
     }
 
     public function test_the_assignments_index_filters_by_class_and_due_state(): void

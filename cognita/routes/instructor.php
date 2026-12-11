@@ -23,22 +23,23 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 | Instructor routes (prefix: /instructor, middleware: auth + role:instructor)
 |--------------------------------------------------------------------------
-| Courses and classes only. Each class owns one live group call and one board.
+| These routes manage instructor courses, classes, assignments, payouts,
+| and attendance. Each class has one live group call and one board.
 |
 */
 
 Route::get('/', DashboardController::class)->name('dashboard');
 
-// Subject-matter assistant: drafts from the instructor's own courses.
+// This assistant drafts answers from the instructor's own courses.
 Route::get('assistant', [AssistantController::class, 'index'])->name('assistant.index');
 Route::post('assistant/chat', [AssistantController::class, 'store'])->middleware('throttle:20,1')->name('assistant.chat');
 
-// Earnings and withdrawals ---------------------------------------------------
+// These routes list payouts and handle withdrawals and Stripe onboarding.
 Route::get('payouts', [PayoutController::class, 'index'])->name('payouts');
 Route::post('payouts/withdraw', [PayoutController::class, 'withdraw'])->name('payouts.withdraw');
 Route::post('payouts/onboarding', [PayoutController::class, 'onboarding'])->name('payouts.onboarding');
 
-// Courses -------------------------------------------------------------------
+// These routes list, create, edit, reorder, and delete courses.
 Route::get('courses', [CourseController::class, 'index'])->name('courses.index');
 Route::post('courses', [CourseController::class, 'store'])->name('courses.store');
 Route::get('courses/{course}/edit', [CurriculumController::class, 'edit'])->whereNumber('course')->name('courses.edit');
@@ -47,7 +48,8 @@ Route::patch('courses/{course}', [CourseController::class, 'update'])->whereNumb
 Route::post('courses/{course}/reorder', [CurriculumController::class, 'reorder'])->whereNumber('course')->name('courses.reorder');
 Route::delete('courses/{course}', [CourseController::class, 'destroy'])->whereNumber('course')->name('courses.destroy');
 
-// Curriculum: modules, lessons and course files.
+// These routes manage course sections, lessons, assessments, and course
+// files.
 Route::post('courses/{course}/sections', [CurriculumController::class, 'storeSection'])
     ->whereNumber('course')
     ->name('courses.sections.store');
@@ -88,10 +90,7 @@ Route::delete('courses/{course}/materials/{material}', [CourseMaterialController
     ->whereNumber(['course', 'material'])
     ->name('courses.materials.destroy');
 
-// Assignments ---------------------------------------------------------------
-Route::get('classes/{classroom}/assignments/new', [AssignmentController::class, 'create'])
-    ->whereNumber('classroom')
-    ->name('classes.assignments.create');
+// These routes manage class assignments and assignment submissions.
 Route::get('assignments', [AssignmentController::class, 'index'])->name('assignments.index');
 Route::post('assignments', [AssignmentController::class, 'store'])->name('assignments.store');
 Route::get('assignments/{assignment}', [AssignmentController::class, 'show'])
@@ -113,14 +112,15 @@ Route::patch('assignments/{assignment}/submissions/{submission}', [AssignmentCon
     ->whereNumber(['assignment', 'submission'])
     ->name('assignments.submissions.grade');
 
-// Classes -------------------------------------------------------------------
+// These routes list, create, show, update, and delete classes.
 Route::get('classes', [ClassroomController::class, 'index'])->name('classes.index');
 Route::post('classes', [ClassroomController::class, 'store'])->name('classes.store');
 Route::get('classes/{classroom}', [ClassroomController::class, 'show'])
     ->whereNumber('classroom')
     ->name('classes.show');
 
-// The people and the register across every class, not one class at a time.
+// These routes list students and attendance across all classes. The
+// routes after this comment manage individual classes.
 Route::get('students', [StudentController::class, 'index'])->name('students.index');
 Route::get('attendance', [AttendanceController::class, 'index'])->name('attendance.index');
 Route::patch('classes/{classroom}', [ClassroomController::class, 'update'])
@@ -142,11 +142,13 @@ Route::patch('classes/{classroom}/students/{student}/drawing', [ClassroomControl
     ->whereNumber(['classroom', 'student'])
     ->name('classes.students.drawing');
 
-// Paid courses: the instructor confirms the payment that unlocks the live room.
+// This route confirms student payment for a paid course. Confirmed
+// payment allows access to the live class room.
 Route::patch('classes/{classroom}/students/{student}/payment', [PaymentController::class, 'update'])
     ->whereNumber(['classroom', 'student'])
     ->name('classes.students.payment');
-// The register: who turned up on a given day, and the two downloads.
+// These routes show attendance for one class on one day. The export route
+// downloads the register as a spreadsheet or PDF file.
 Route::get('classes/{classroom}/attendance', [AttendanceController::class, 'show'])
     ->whereNumber('classroom')
     ->name('classes.attendance');

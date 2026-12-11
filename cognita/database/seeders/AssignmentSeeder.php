@@ -13,11 +13,12 @@ use App\Models\User;
 use Illuminate\Database\Seeder;
 
 /**
- * One graded submission and one piece of work still to do, so both the
- * student and instructor assignment screens have something real to show.
+ * This seeder creates assignments and submissions for the student and
+ * instructor assignment screens.
  *
- * Idempotent: assignments are matched on class and title, submissions on
- * assignment and student.
+ * This seeder can run more than once without creating duplicates.
+ * Assignments are matched by classroom and title. Submissions are matched
+ * by assignment and student.
  */
 class AssignmentSeeder extends Seeder
 {

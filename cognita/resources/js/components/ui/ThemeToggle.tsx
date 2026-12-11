@@ -17,8 +17,15 @@ const LABELS: Record<ThemeMode, string> = {
 };
 
 /**
- * A three-state switch, not a binary one: System is the default and keeps the
- * product in step with the device. Clicking cycles System → Light → Dark.
+ * A button that cycles the appearance setting.
+ *
+ * The settings cycle in the order System, Light, Dark. System follows the
+ * device setting and is the default.
+ *
+ * @param props - Button classes and label display.
+ * @param props.className - Optional extra classes for the button.
+ * @param props.showLabel - Whether to show text labels beside the icon. Defaults to false.
+ * @returns The appearance toggle button.
  */
 export default function ThemeToggle({
     className,

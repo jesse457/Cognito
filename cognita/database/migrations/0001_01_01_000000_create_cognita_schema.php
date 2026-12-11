@@ -9,16 +9,10 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * The whole Cognita schema, written once.
+ * This migration creates the full Cognita database schema.
  *
- * Cognita is a new system, not an update of an older one. There is no earlier
- * shape to carry data over from, so this file builds the finished schema from
- * nothing: every table, every column and every key the product uses, in one
- * place, with no follow-up migrations and no data being moved between shapes.
- *
- * The install path is therefore always the same — `migrate` on an empty
- * database — and there is never a question of what a half-updated database
- * looks like.
+ * It creates every table, column, and key used by the application. Run
+ * migrate on an empty database to create the schema.
  */
 return new class extends Migration
 {
@@ -76,7 +70,7 @@ return new class extends Migration
         Schema::dropIfExists('users');
     }
 
-    /** The people who use Cognito, and the sessions they are signed in with. */
+    /** This method creates the users and sessions tables. */
     private function users(): void
     {
         Schema::create('users', function (Blueprint $table): void {
@@ -104,7 +98,7 @@ return new class extends Migration
         });
     }
 
-    /** A course a teacher owns; the classes hang off it. */
+    /** This method creates the courses table. Each course belongs to an instructor. Classes belong to a course. */
     private function courses(): void
     {
         Schema::create('courses', function (Blueprint $table): void {
@@ -123,7 +117,7 @@ return new class extends Migration
         });
     }
 
-    /** Sections and lessons: the self-paced part of a course. */
+    /** This method creates the sections, lessons, and lesson progress tables. These tables store the self-paced course content. */
     private function curriculum(): void
     {
         Schema::create('sections', function (Blueprint $table): void {
@@ -166,7 +160,7 @@ return new class extends Migration
         });
     }
 
-    /** Files attached to one lesson; the course id is kept for scoped access. */
+    /** This method creates the course materials table. Files are attached to one lesson. The course id is stored for scoped access checks. */
     private function courseMaterials(): void
     {
         Schema::create('course_materials', function (Blueprint $table): void {
@@ -186,7 +180,7 @@ return new class extends Migration
         });
     }
 
-    /** A class: one teacher, a join code and the students inside it. */
+    /** This method creates the classrooms table. Each class has one instructor and one join code. Students join a class through a separate membership table. */
     private function classrooms(): void
     {
         Schema::create('classrooms', function (Blueprint $table): void {
@@ -200,12 +194,11 @@ return new class extends Migration
     }
 
     /**
-     * A student's place in a course.
-     *
-     * This is the access decision for the whole learning platform: no lesson
-     * opens without an active row here. A free course starts `free`; a paid
-     * course starts `unpaid` and only becomes `paid` when the instructor or
-     * Stripe confirms the money.
+     * This method creates the enrollments table. An active enrollment is
+     * required for course access. Free course enrollments start with payment
+     * status free. Paid course enrollments start with payment status unpaid.
+     * Payment status changes to paid after the instructor or Stripe confirms
+     * payment.
      */
     private function courseEnrollments(): void
     {
@@ -227,7 +220,7 @@ return new class extends Migration
         });
     }
 
-    /** A student's membership of one class, for calls, boards and assignments. */
+    /** This method creates the classroom memberships table. It records which students belong to each class. */
     private function classroomMemberships(): void
     {
         Schema::create('classroom_memberships', function (Blueprint $table): void {
@@ -242,10 +235,10 @@ return new class extends Migration
     }
 
     /**
-     * One assessment per lesson.
-     *
-     * The instructor can author it; when they do not, the AI writes it from the
-     * lesson body. `source` records who wrote the paper so the UI can say so.
+     * This method creates the lesson assessments, assessment questions, and
+     * assessment attempts tables. An instructor can write an assessment. If
+     * no instructor assessment exists, the AI creates one from the lesson
+     * content. The source column records who created the assessment.
      */
     private function lessonAssessments(): void
     {
@@ -298,10 +291,9 @@ return new class extends Migration
     }
 
     /**
-     * What each student still finds hard, one row per concept.
-     *
-     * Written by every assessment attempt and read by the tutor, so the AI
-     * adapts to the actual student rather than a generic course level.
+     * This method creates the student weaknesses table. Each row stores one
+     * student's mastery of one concept. Assessment attempts update this
+     * table, and the tutor reads it.
      */
     private function studentWeaknesses(): void
     {
@@ -322,7 +314,7 @@ return new class extends Migration
         });
     }
 
-    /** Work an instructor sets for one class, with a due date and a score. */
+    /** This method creates the assignments and assignment submissions tables. */
     private function assignments(): void
     {
         Schema::create('assignments', function (Blueprint $table): void {
@@ -368,12 +360,9 @@ return new class extends Migration
     }
 
     /**
-     * Money that actually moved.
-     *
-     * A course enrolment is the access decision; this table is the money
-     * trail. A successful collection unlocks the course. Card money goes
-     * straight to the instructor's Stripe account; Stripe pays their bank out
-     * on its schedule, so the platform never holds a withdrawable balance.
+     * This method creates the payment transactions table. Each row records
+     * one course payment, its amount, fee, net amount, currency, status,
+     * and provider payload.
      */
     private function payments(): void
     {
@@ -398,11 +387,8 @@ return new class extends Migration
     }
 
     /**
-     * Money the platform has sent to an instructor.
-     *
-     * Card sales are collected on the platform account. A row here is one
-     * withdrawal transferred to the instructor's connected Stripe account, so
-     * the available balance is simply sales minus these rows.
+     * This method creates the payouts table. Each row records one payout to
+     * an instructor, its amount, currency, status, and payment reference.
      */
     private function payouts(): void
     {
@@ -421,10 +407,9 @@ return new class extends Migration
     }
 
     /**
-     * The PDFs a class keeps.
-     *
-     * The file itself lives on the media disk; this row is its name, its size
-     * and where the bytes are.
+     * This method creates the class documents table. The file is stored on
+     * the media disk. This table stores the document name, path, disk, page
+     * count, size, and checksum.
      */
     private function classDocuments(): void
     {
@@ -445,10 +430,9 @@ return new class extends Migration
     }
 
     /**
-     * The board a class shows.
-     *
-     * The board points at the PDF on it and remembers the page; ink is never
-     * written down, so there is nowhere here for a stroke to land.
+     * This method creates the class boards table. Each board belongs to one
+     * class and stores the current document, surface, title, and page.
+     * Board strokes are not stored in this table.
      */
     private function classBoards(): void
     {
@@ -463,7 +447,7 @@ return new class extends Migration
         });
     }
 
-    /** A room the teacher opened: a time, a token and who opened it. */
+    /** This method creates the call sessions table. Each row records one live class session, its token, status, times, and the user who opened it. */
     private function callSessions(): void
     {
         Schema::create('call_sessions', function (Blueprint $table): void {
@@ -489,10 +473,8 @@ return new class extends Migration
     }
 
     /**
-     * The PDFs the instructor attached to one session.
-     *
-     * A document lives in the class library; this pivot is what says which
-     * lesson it belongs to, so a student can download it before the room opens.
+     * This method creates the session materials table. It links class
+     * documents to call sessions.
      */
     private function sessionMaterials(): void
     {
@@ -506,7 +488,7 @@ return new class extends Migration
         });
     }
 
-    /** Who was in which room, for how long. */
+    /** This method creates the attendance records table. Each row records when a user joined a call, when the user was last seen, and how long the user was present. */
     private function attendanceRecords(): void
     {
         Schema::create('attendance_records', function (Blueprint $table): void {
@@ -527,6 +509,7 @@ return new class extends Migration
         });
     }
 
+    /** This method creates the polls, poll options, and poll responses tables. */
     private function polls(): void
     {
         Schema::create('polls', function (Blueprint $table): void {
@@ -566,6 +549,7 @@ return new class extends Migration
         });
     }
 
+    /** This method creates the call seats table. Each row records one user's seat in one classroom. */
     private function callSeats(): void
     {
         Schema::create('call_seats', function (Blueprint $table): void {

@@ -16,12 +16,19 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Course creation is deliberately tiny: a title, an optional description, a
- * visibility flag, and the instructor who owns it. Content is built in the
- * textbook editor (the curriculum); classes carry the live group call.
+ * Lists, creates, updates, and deletes courses owned by an instructor.
+ * Course content is managed in the curriculum controller.
  */
 class CourseController extends Controller
 {
+    /**
+     * Lists courses owned by the instructor with their classroom counts.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Current request.
+     * @return Response Inertia response rendering `Instructor/Courses` with payload key `courses`. Each course contains id, title, description, classrooms_count, created_at, status, status_label, and is_private.
+     */
     public function index(Request $request): Response
     {
         /** @var User $instructor */
@@ -49,6 +56,15 @@ class CourseController extends Controller
         ]);
     }
 
+    /**
+     * Creates a course owned by the instructor and redirects back with a
+     * success flash message.
+     *
+     * Creates the course record in the database.
+     *
+     * @param  StoreCourseRequest  $request  Validated course title, description, status, and privacy flag.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function store(StoreCourseRequest $request): RedirectResponse
     {
         /** @var User $instructor */
@@ -67,9 +83,18 @@ class CourseController extends Controller
             'is_private' => (bool) ($data['is_private'] ?? false),
         ]);
 
-        return back()->with('success', 'Course created. Open it to add sections and lessons.');
+        return back()->with('success', 'The course was created. Open it to add sections and lessons.');
     }
 
+    /**
+     * Updates one course and redirects back with a success flash message.
+     *
+     * Writes the course record in the database.
+     *
+     * @param  UpdateCourseRequest  $request  Validated course fields.
+     * @param  Course  $course  Course to update.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function update(UpdateCourseRequest $request, Course $course): RedirectResponse
     {
         $this->authorize('update', $course);
@@ -84,15 +109,24 @@ class CourseController extends Controller
             'is_private' => (bool) ($data['is_private'] ?? $course->is_private),
         ]);
 
-        return back()->with('success', 'Course updated.');
+        return back()->with('success', 'The course was updated.');
     }
 
+    /**
+     * Deletes one course and redirects back with a success flash message.
+     *
+     * Deletes the course record. Classrooms that used the course are kept.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Course  $course  Course to delete.
+     * @return RedirectResponse Redirects back with a `success` flash message.
+     */
     public function destroy(Request $request, Course $course): RedirectResponse
     {
         $this->authorize('delete', $course);
 
         $course->delete();
 
-        return back()->with('success', 'Course removed. Its classes were kept.');
+        return back()->with('success', 'The course was removed. Its classes were kept.');
     }
 }

@@ -53,7 +53,18 @@ function coverFor(text: string | null | undefined): string | undefined {
     return COVERS.find((cover) => cover.match.test(text))?.src;
 }
 
-/** A real photo for a course card, chosen from the course topic. */
+/**
+ * Shows a cover photo for a course card.
+ *
+ * The photo is chosen by matching keywords in the course title and then
+ * the course description. A default photo is used when no keyword matches.
+ *
+ * @param props - Course title, description, and image classes.
+ * @param props.title - The course title, searched for keywords first.
+ * @param props.description - The course description, searched for keywords when the title has no match.
+ * @param props.className - Optional extra classes for the image.
+ * @returns The cover photo image element.
+ */
 export default function CourseCover({ title, description, className }: CourseCoverProps) {
     const src =
         coverFor(title) ?? coverFor(description) ?? '/images/courses/default.jpg';

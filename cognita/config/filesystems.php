@@ -7,9 +7,8 @@ return [
     | Default Filesystem Disk
     |--------------------------------------------------------------------------
     |
-    | Here you may specify the default filesystem disk that should be used
-    | by the framework. The "local" disk, as well as a variety of cloud
-    | based disks are available to your application for file storage.
+    | This value sets the default filesystem disk.
+    | File operations use this disk when no other disk is named.
     |
     */
 
@@ -20,12 +19,10 @@ return [
     | Media Disk
     |--------------------------------------------------------------------------
     |
-    | Where every media file in the product lives: the PDFs attached to a
-    | class, the photos on a question and an answer. Defaults to the S3 driver
-    | (MinIO in development, real S3 in production), so nothing is written to
-    | the app disk and nothing is exposed under public/.
-    |
-    | Set MEDIA_DISK=local for file-based storage.
+    | This value sets the disk that stores media files.
+    | Media files include class PDFs and question and answer photos. The
+    | default disk is s3. Set MEDIA_DISK to local to store media files on
+    | the local disk.
     |
     */
 
@@ -36,9 +33,7 @@ return [
     | Filesystem Disks
     |--------------------------------------------------------------------------
     |
-    | Below you may configure as many filesystem disks as necessary, and you
-    | may even configure multiple disks for the same driver. Examples for
-    | most supported storage drivers are configured here for reference.
+    | This array defines the filesystem disks for the application.
     |
     | Supported drivers: "local", "ftp", "sftp", "s3"
     |
@@ -83,9 +78,9 @@ return [
     | Symbolic Links
     |--------------------------------------------------------------------------
     |
-    | Here you may configure the symbolic links that will be created when the
-    | `storage:link` Artisan command is executed. The array keys should be
-    | the locations of the links and the values should be their targets.
+    | This array defines the symbolic links created by the storage:link
+    | command. Each key is the link location. Each value is the link
+    | target.
     |
     */
 

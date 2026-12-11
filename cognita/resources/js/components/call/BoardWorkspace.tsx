@@ -6,6 +6,7 @@ import BoardToolbar from '@/components/board/BoardToolbar';
 import CallStage from '@/components/call/CallStage';
 import { useFullscreen } from '@/hooks/useFullscreen';
 import type { BoardApi } from '@/hooks/useBoard';
+import { routes } from '@/lib/routes';
 import { cn } from '@/lib/utils';
 import type { CallParticipant, PresenceFrame } from '@/realtime';
 
@@ -14,15 +15,12 @@ interface BoardWorkspaceProps {
     presence: PresenceFrame[];
     now: number;
     canManage: boolean;
-    /** A room is open, so drawing has somewhere to go. */
     live: boolean;
     participants: CallParticipant[];
     hands: Set<string>;
     onCursor: (point: [number, number] | null) => void;
     onNewRoom: () => void;
-    /** Escape and `F` reach the page; fullscreen wants the first one. */
     onFullscreenChange?: (active: boolean) => void;
-    /** The call bar is rendered inside the fullscreen board, not behind it. */
     fullscreenControls?: ReactNode;
     fullscreenPanel?: ReactNode;
     showFullscreenControls?: boolean;
@@ -30,13 +28,29 @@ interface BoardWorkspaceProps {
 }
 
 /**
- * The board and its controls, with the people in the call kept alongside.
+ * The board and its toolbar, with the call participants shown beside it.
  *
- * The sheet is sized by the stage box, so this component is also what decides how
- * much room the board gets: everything it can have on a desktop, and the whole
- * display in fullscreen. Fullscreen is native where the browser allows it and a
- * fixed overlay where it does not (iOS), which is why the class names here are
- * the same in both cases.
+ * The board stage is sized by the available space. In fullscreen view the
+ * board uses the full display. Fullscreen uses the browser fullscreen API
+ * where supported and a fixed overlay where it is not supported, such as on
+ * iOS.
+ *
+ * @param props - Board state, participants, and callbacks.
+ * @param props.board - The board state and actions from the board hook.
+ * @param props.presence - Presence frames from participants, shown as cursors on the board.
+ * @param props.now - The current time, used to check whether presence frames are stale.
+ * @param props.canManage - Whether the current user can manage the board.
+ * @param props.live - Whether a room is open. Drawing is allowed only when a room is open.
+ * @param props.participants - The participants in the call.
+ * @param props.hands - The identities of participants who have a raised hand.
+ * @param props.onCursor - Called with the local cursor position on the board, or null when it leaves the board.
+ * @param props.onNewRoom - Called to clear the board and start a new room.
+ * @param props.onFullscreenChange - Called when fullscreen view starts or ends. The board handles the Escape key and the F key. Escape is left to the browser fullscreen handling.
+ * @param props.fullscreenControls - The call controls shown inside the fullscreen board.
+ * @param props.fullscreenPanel - The panel shown beside the board in fullscreen view.
+ * @param props.showFullscreenControls - Whether the fullscreen controls are shown. Defaults to true.
+ * @param props.onShowFullscreenControls - Called when the user asks to show the fullscreen controls again.
+ * @returns The board workspace element.
  */
 export default function BoardWorkspace({
     board,
@@ -59,8 +73,7 @@ export default function BoardWorkspace({
     const shell = useRef<HTMLDivElement | null>(null);
     const fullscreen = useFullscreen(shell);
     const active = fullscreen.active;
-    // Drawing needs both permission and a room: ink with nowhere to go is a
-    // drawing nobody else can see, and it would look like a saved sketch.
+    // Drawing is allowed only when the board permits it and a room is open.
     const canDraw = board.canDraw && live;
 
     useEffect(() => {
@@ -73,7 +86,7 @@ export default function BoardWorkspace({
         };
     }, [active, onFullscreenChange]);
 
-    // `F` is fullscreen and `E` flips the eraser; both stay inside the board.
+    // Handle keyboard shortcuts for fullscreen and for the eraser, laser, and spotlight tools.
     useEffect(() => {
         function onKey(event: KeyboardEvent): void {
             if (event.metaKey || event.ctrlKey || event.altKey) {
@@ -171,7 +184,7 @@ export default function BoardWorkspace({
                 >
                     <BoardStage
                         surface={state.surface}
-                        documentUrl={state.document?.url ?? null}
+                        documentUrl={state.document === null ? null : routes.boardDocumentShow(state.document.classroom_id, state.document.id)}
                         page={state.page}
                         strokes={state.strokes}
                         canDraw={canDraw}
@@ -214,7 +227,7 @@ export default function BoardWorkspace({
                 )
             ) : null}
 
-            {/* Fullscreen belongs to the sheet: the strip would eat the space. */}
+            {/* Hide the participant strip in fullscreen view so the board uses the full space. */}
             {active ? null : <CallStage participants={participants} hands={hands} layout="strip" />}
         </div>
     );

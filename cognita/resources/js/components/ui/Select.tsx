@@ -4,6 +4,12 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 
+/**
+ * One option in a Select dropdown.
+ *
+ * @property value - The value sent when the option is selected.
+ * @property label - The text shown for the option in the menu.
+ */
 export interface SelectOption {
     value: string;
     label: string;
@@ -24,6 +30,13 @@ interface SelectProps {
     ariaLabel?: string;
 }
 
+/**
+ * The position of the Select menu on the page.
+ *
+ * @property top - The distance in pixels from the top of the page to the top of the menu.
+ * @property left - The distance in pixels from the left of the page to the left of the menu.
+ * @property minWidth - The minimum width of the menu in pixels.
+ */
 interface MenuPosition {
     top: number;
     left: number;
@@ -34,6 +47,28 @@ const EDGE = 8;
 const GAP = 6;
 const MIN_MENU_WIDTH = 168;
 
+/**
+ * A dropdown select control.
+ *
+ * The selected option is shown in a button. Opening the button shows the
+ * option list in a portal menu. Arrow keys, Home, End, Enter, Escape, and
+ * typeahead typing are supported while the menu is open.
+ *
+ * @param props - Selected value, options, and callbacks.
+ * @param props.value - The value of the selected option.
+ * @param props.onChange - Called with the value of the selected option when the selection changes.
+ * @param props.options - The options shown in the menu.
+ * @param props.id - The identifier for the trigger button. Generated when omitted.
+ * @param props.placeholder - The text shown when no option is selected. Defaults to "Select an option".
+ * @param props.invalid - Whether the value is invalid. The invalid style is shown when true.
+ * @param props.disabled - Whether the control is disabled.
+ * @param props.size - The size of the trigger button. Defaults to md.
+ * @param props.align - Whether the menu aligns to the start or the end of the trigger. Defaults to start.
+ * @param props.className - Optional extra classes for the trigger button.
+ * @param props.menuClassName - Optional extra classes for the menu.
+ * @param props.ariaLabel - The accessible label for the trigger button and menu.
+ * @returns The select trigger button and, when open, the option menu.
+ */
 export default function Select({
     value,
     onChange,

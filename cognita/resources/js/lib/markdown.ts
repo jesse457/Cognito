@@ -1,14 +1,20 @@
 /**
- * A small Markdown reader for AI answers.
+ * Parses a limited subset of Markdown for assistant answers.
  *
- * It covers the subset an assistant actually uses: headings, paragraphs, lists,
- * quotes, dividers, tables and fenced code blocks, plus bold, italics, inline
- * code, links and images. Nothing is turned into raw HTML, so an answer can
- * never inject markup into the page, links are limited to http, https and
- * mailto, and images must come from the tutor's local cache, an attached
- * course material, or an https URL.
+ * Supported blocks are headings, paragraphs, lists, quotes, dividers, tables,
+ * and fenced code blocks. Supported inline elements are bold, italics, inline
+ * code, links, and images. The output is structured data, not HTML. Link and
+ * image URLs are checked by isSafeHref and isSafeImageSrc.
  */
 
+/**
+ * A block element parsed from Markdown source.
+ *
+ * Each variant has a type property. Heading blocks include level and text.
+ * Paragraph and quote blocks include text. List blocks include ordered and
+ * items. Code blocks include language and code. Table blocks include header
+ * and rows. Divider blocks have no additional properties.
+ */
 export type MarkdownBlock =
     | { type: 'heading'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string }
     | { type: 'paragraph'; text: string }
@@ -18,6 +24,12 @@ export type MarkdownBlock =
     | { type: 'divider' }
     | { type: 'table'; header: string[]; rows: string[][] };
 
+/**
+ * An inline element parsed from Markdown text.
+ *
+ * Each variant has a type property and a value property. Link tokens also
+ * include href. Image tokens also include src and an optional width.
+ */
 export type InlineToken =
     | { type: 'text'; value: string }
     | { type: 'strong'; value: string }
@@ -36,7 +48,12 @@ const DIVIDER = /^(\*{3,}|_{3,}|-\s?-\s?-.*)$/;
 
 const INLINE = /(!\[[^\]]*\]\([^)\s]+(?:\s+"[^"]*")?\)|\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\n]+\*|_[^_\n]+_|\[[^\]]+\]\([^)\s]+\))/;
 
-/** Split an answer into the blocks the renderer knows how to draw. */
+/**
+ * Parses Markdown source into block elements.
+ *
+ * @param source - The Markdown source text.
+ * @returns The parsed blocks, in source order.
+ */
 export function parseMarkdown(source: string): MarkdownBlock[] {
     const lines = source.replace(/\r\n/g, '\n').split('\n');
     const blocks: MarkdownBlock[] = [];
@@ -173,7 +190,12 @@ export function parseMarkdown(source: string): MarkdownBlock[] {
     return blocks;
 }
 
-/** Split a line into the inline pieces the renderer knows how to draw. */
+/**
+ * Parses Markdown text into inline tokens.
+ *
+ * @param text - The Markdown text to parse.
+ * @returns The parsed inline tokens, in source order.
+ */
 export function parseInline(text: string): InlineToken[] {
     const tokens: InlineToken[] = [];
     let rest = text;
@@ -227,15 +249,23 @@ export function parseInline(text: string): InlineToken[] {
     return tokens;
 }
 
-/** Only ordinary web links are followed; anything else stays plain text. */
+/**
+ * Returns whether a link URL uses an allowed scheme.
+ *
+ * @param href - The link URL to check.
+ * @returns True for http, https, and mailto URLs. False for all other URLs.
+ */
 export function isSafeHref(href: string): boolean {
     return /^https?:\/\//i.test(href) || /^mailto:/i.test(href);
 }
 
 /**
- * Tutor images come from the local download cache; lesson images are
- * attached course materials served by an access-checked route, or plain
- * https images an instructor linked deliberately.
+ * Returns whether an image source is allowed.
+ *
+ * Allowed sources are tutor cache images, course material URLs, and https URLs.
+ *
+ * @param src - The image source to check.
+ * @returns True when the source is allowed. False otherwise.
  */
 export function isSafeImageSrc(src: string): boolean {
     return (

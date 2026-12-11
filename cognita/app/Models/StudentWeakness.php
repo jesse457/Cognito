@@ -9,10 +9,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * One concept a student finds difficult, with a running mastery score.
+ * Stores one concept that a student finds difficult, with a running mastery score.
  *
- * Every assessment answer updates the row, so the tutor can focus on the
- * concepts this student actually gets wrong.
+ * Each assessment answer updates this record. The tutor uses these records to focus on concepts that the student answers incorrectly.
  */
 class StudentWeakness extends Model
 {
@@ -28,6 +27,11 @@ class StudentWeakness extends Model
         'last_assessed_at',
     ];
 
+    /**
+     * Returns the attribute casts for this model.
+     *
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
@@ -38,30 +42,34 @@ class StudentWeakness extends Model
         ];
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the user relation for this student weakness. @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    /** @return BelongsTo<Course, $this> */
+    /** Returns the course relation for this student weakness. @return BelongsTo<Course, $this> */
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
     }
 
-    /** @return BelongsTo<Lesson, $this> */
+    /** Returns the lesson relation for this student weakness. @return BelongsTo<Lesson, $this> */
     public function lesson(): BelongsTo
     {
         return $this->belongsTo(Lesson::class);
     }
 
+    /** Returns whether the student mastery score for this concept is below 70. */
     public function isWeak(): bool
     {
         return $this->mastery < 70;
     }
 
-    /** @param  Builder<StudentWeakness>  $query */
+    /** Limits the query to concepts with a mastery score below 70.
+     *
+     * @param  Builder<StudentWeakness>  $query
+     */
     public function scopeWeak(Builder $query): void
     {
         $query->where('mastery', '<', 70);

@@ -3,9 +3,19 @@ import ScreenShareView from '@/components/call/ScreenShareView';
 import type { CallParticipant } from '@/realtime';
 
 /**
- * The people in the call: a responsive grid while nobody is presenting, and a
- * strip beside the board while somebody is. Both animate in, so a join is
- * something you notice rather than something that silently appears.
+ * Shows the participants in the call.
+ *
+ * When no participant is sharing a screen, participants are shown in a grid.
+ * When a participant is sharing a screen in grid layout, the shared screen
+ * is shown above a strip of participant tiles. In strip layout, participants
+ * are shown in a strip beside the board.
+ *
+ * @param props - Participants, raised hands, and layout.
+ * @param props.participants - The participants in the call.
+ * @param props.hands - The identities of participants who have a raised hand.
+ * @param props.layout - Whether to show participants in a grid or in a strip.
+ * @param props.onScreenShareSize - Called with the size in CSS pixels at which the shared screen is drawn, so the transport can request a suitable video size.
+ * @returns The participant area for the current layout.
  */
 export default function CallStage({
     participants,
@@ -16,7 +26,6 @@ export default function CallStage({
     participants: CallParticipant[];
     hands: Set<string>;
     layout: 'grid' | 'strip';
-    /** Reports how big the shared screen is drawn, so the share can be sized. */
     onScreenShareSize?: (width: number, height: number) => void;
 }) {
     const sharing = participants.find((participant) => participant.screenShare !== null) ?? null;

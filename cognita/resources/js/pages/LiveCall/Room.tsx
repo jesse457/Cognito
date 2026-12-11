@@ -12,12 +12,12 @@ import CommentsPanel from '@/components/call/CommentsPanel';
 import PeoplePanel from '@/components/call/PeoplePanel';
 import PollsPanel from '@/components/call/PollsPanel';
 import ConfirmDialog, { type ConfirmRequest } from '@/components/ui/ConfirmDialog';
-import { reportError, useToast } from '@/components/ui/Toast';
+import { friendlyErrorMessage, notify, notifyError, warnBeforeLeavingCall } from '@/lib/alerts';
 import { useBoard, type BoardApi } from '@/hooks/useBoard';
 import { useCall } from '@/hooks/useCall';
 import { usePolls } from '@/hooks/usePolls';
 import { usePresence, type PresenceApi } from '@/hooks/usePresence';
-import { ApiError, patchJson, postJson } from '@/lib/http';
+import { patchJson, postJson } from '@/lib/http';
 import type { RecordingResult } from '@/lib/recording';
 import { routes } from '@/lib/routes';
 import { muteSound, playCue, soundMuted } from '@/lib/sound';
@@ -35,6 +35,23 @@ import {
 } from '@/realtime';
 import type { BoardState, ClassAssignmentView, CommentEntry, PaymentState, RoomStudent, SessionState } from '@/types';
 
+/**
+ * Props for the live call room page.
+ *
+ * @property classroom - The class this room belongs to.
+ * @property role - The viewer's role in the call, host or participant.
+ * @property session - The session this room belongs to.
+ * @property payment - Whether the live room is unlocked for this viewer.
+ * @property viewerId - The viewer's user ID.
+ * @property viewerName - The viewer's display name.
+ * @property students - Students enrolled in the class.
+ * @property assignments - Assignments already set for this class.
+ * @property board - The initial board state.
+ * @property canManageBoard - Whether the viewer can manage the board.
+ * @property room - The realtime room identifier.
+ * @property realtime - Realtime connection configuration.
+ * @property canSeeAttendance - Whether the viewer can open the attendance register.
+ */
 interface RoomPageProps {
     classroom: { id: number; name: string; join_code: string; course: string | null; instructor: string | null };
     role: CallRole;
@@ -53,29 +70,44 @@ interface RoomPageProps {
     viewerId: number;
     viewerName: string;
     students: RoomStudent[];
-    /** Work already set for this class; the instructor can add more in-call. */
+    /** Assignments already set for this class. The instructor can add more during the call. */
     assignments: ClassAssignmentView[];
     board: BoardState;
     canManageBoard: boolean;
     room: string;
     realtime: RealtimeConfig;
-    boardUrl: string;
-    boardPdfUrl: string;
-    backUrl: string;
-    attendanceUrl: string | null;
+    canSeeAttendance: boolean;
 }
 
+/** The maximum number of comments kept in the room. */
 const MAX_COMMENTS = 200;
+/** How long copied feedback stays visible, in milliseconds. */
 const COPY_FEEDBACK_MS = 1_600;
 
 /**
- * The live classroom.
+ * The live classroom room page.
  *
- * This file composes; it does not implement. Connections live in useCall, ink in
- * useBoard, cursors in usePresence, and the pieces of the screen live in
- * components/call. What is left here is the part that is genuinely about this
- * page: who is here, what just happened, and what to tell the person looking at
- * it.
+ * This page combines the call, board, presence, polls, comments, and
+ * assignments for one class session. Connections are handled by useCall.
+ * Board drawings are handled by useBoard. Participant cursors and hand
+ * raises are handled by usePresence. Screen components are in
+ * components/call. This page handles participant changes, notices, and
+ * the actions available in the room.
+ *
+ * @param props.classroom - The class this room belongs to.
+ * @param props.role - The viewer's role in the call.
+ * @param props.session - The session this room belongs to.
+ * @param props.payment - Whether the live room is unlocked for this viewer.
+ * @param props.viewerId - The viewer's user ID.
+ * @param props.viewerName - The viewer's display name.
+ * @param props.students - Students enrolled in the class.
+ * @param props.assignments - Assignments already set for this class.
+ * @param props.board - The initial board state.
+ * @param props.canManageBoard - Whether the viewer can manage the board.
+ * @param props.room - The realtime room identifier.
+ * @param props.realtime - Realtime connection configuration.
+ * @param props.canSeeAttendance - Whether the viewer can open the attendance register.
+ * @returns The live call room page.
  */
 export default function LiveCallRoom({
     classroom,
@@ -89,12 +121,10 @@ export default function LiveCallRoom({
     board: initialBoard,
     canManageBoard,
     realtime,
-    boardUrl,
-    boardPdfUrl,
-    backUrl,
-    attendanceUrl,
+    canSeeAttendance,
 }: RoomPageProps) {
-    const toast = useToast();
+    const backUrl = role === 'host' ? routes.instructor.classroom(classroom.id) : routes.student.home;
+    const attendanceUrl = canSeeAttendance ? routes.instructor.classroomAttendance(classroom.id) : null;
 
     const [soundOn, setSoundOn] = useState(() => !soundMuted());
     const [boardOpen, setBoardOpen] = useState(false);
@@ -113,14 +143,14 @@ export default function LiveCallRoom({
     const [fullscreenBoard, setFullscreenBoard] = useState(false);
     const [fullscreenControlsVisible, setFullscreenControlsVisible] = useState(true);
 
-    // Bridges: the call hook needs the board and presence hooks, and both need
-    // the call hook. A ref each breaks the circle without re-creating them.
+    // The call hook needs the board and presence hooks. The board and presence
+    // hooks need the call hook. Refs hold the latest values and avoid recreating them.
     const boardRef = useRef<BoardApi | null>(null);
     const presenceRef = useRef<PresenceApi | null>(null);
     const panelRef = useRef<Panel>(null);
     panelRef.current = panel;
 
-    // What the last render saw, so transitions can be announced exactly once.
+    // Stores values from the previous render. Effects use it to announce each change only once.
     const seen = useRef({
         participants: new Map<string, string>(),
         hands: new Set<string>(),
@@ -165,15 +195,15 @@ export default function LiveCallRoom({
             playCue('message');
 
             if (panelRef.current !== 'comments') {
-                toast.push({
+                notify({
                     title: sender.name ?? 'Someone',
-                    description: message.body,
+                    text: message.body,
                     tone: 'info',
                     duration: 5_000,
                 });
             }
         },
-        [toast],
+        [],
     );
 
     const call = useCall({
@@ -204,20 +234,21 @@ export default function LiveCallRoom({
         initial: initialBoard,
         canManage: canManageBoard,
         viewerId,
-        saveUrl: boardUrl,
-        uploadUrl: boardPdfUrl,
+        saveUrl: routes.board(classroom.id),
+        inkUrl: routes.callBoardStrokes(classroom.id),
+        uploadUrl: routes.boardDocumentStore(classroom.id),
         identity: call.identity,
         send: call.send.board,
-        onNotice: (message) => toast.push({ title: 'The board was not saved', description: message, tone: 'error' }),
+        onNotice: (message) => notify({ title: 'The board was not saved', text: message, tone: 'error' }),
         onUploaded: (name) => {
-            toast.push({ title: `${name} is on the board`, tone: 'success' });
+            notify({ title: `${name} is on the board`, tone: 'success' });
             playCue('copy');
         },
     });
     boardRef.current = board;
 
-    // Whether this browser held the pen on the previous render, so a handover
-    // is announced once and only once.
+    // Stores whether this browser could draw on the previous render. The effect
+    // below uses it to announce a change in drawing permission only once.
     const penSeen = useRef(board.canDraw);
 
     const state = board.board;
@@ -259,9 +290,9 @@ export default function LiveCallRoom({
         }
 
         playCue('message');
-        toast.push({
+        notify({
             title: 'Live poll started',
-            description: poll.question,
+            text: poll.question,
             tone: 'info',
             duration: 8_000,
             action: {
@@ -269,9 +300,9 @@ export default function LiveCallRoom({
                 onClick: () => setPanel('polls'),
             },
         });
-    }, [call.inCall, polls.active, role, toast]);
+    }, [call.inCall, polls.active, role]);
 
-    // -- presence ----------------------------------------------------------
+    // Presence.
 
     useEffect(() => {
         if (!call.inCall) {
@@ -298,9 +329,9 @@ export default function LiveCallRoom({
         return () => document.removeEventListener('visibilitychange', onVisibility);
     }, []);
 
-    // The host's canvas is the room's ink. When the room changes — opened, or
-    // restarted with the sparkle — say so at once, so every browser blanks its
-    // own canvas at the same moment instead of waiting for a heartbeat.
+    // The host's board holds the drawings for the room. When the session token
+    // changes, the host sends the current board state at once. Other browsers
+    // replace their board with it instead of waiting for a regular update.
     const announcedRoom = useRef<string | null>(initialBoard.session);
 
     useEffect(() => {
@@ -314,9 +345,9 @@ export default function LiveCallRoom({
         call.send.board({ type: 'state', board: board.board });
     }, [call.inCall, canManageBoard, call.session, call.send, board.board]);
 
-    // Nobody stores the ink, so a late joiner has to ask for it. The host answers
-    // with the room as it stands; a few tries covers a join that races the
-    // host's own connection.
+    // Drawings are not stored on the server. A participant who joins late asks
+    // the host for the current board. The host replies with the current board.
+    // Three attempts are made because a join can happen before the host connects.
     const asked = useRef<string | null>(null);
 
     useEffect(() => {
@@ -339,9 +370,9 @@ export default function LiveCallRoom({
         return () => timers.forEach((timer) => window.clearTimeout(timer));
     }, [call.inCall, call.session, call.identity, call.send, canManageBoard]);
 
-    // -- announcements -----------------------------------------------------
+    // Announcements.
 
-    // The room the page was rendered with can end, or be replaced by a fresh one.
+    // Detects when the session ends or is replaced by a new session.
     useEffect(() => {
         const before = seen.current.session;
         seen.current.session = call.session;
@@ -353,17 +384,17 @@ export default function LiveCallRoom({
         if (call.session === null) {
             board.reset();
 
-            // Our own leave already said its piece; this is for a room that ends
-            // while we are still watching it.
+            // The user has already received a notice for leaving. This notice is
+            // for a session that ends while the user is still in the call.
             if (!call.inCall) {
                 return;
             }
 
             playCue('room');
-            toast.push({
+            notify({
                 title: 'The room ended',
-                description: 'Drawings live in the room only, so they are gone. The class PDFs are still here.',
-                tone: 'warn',
+                text: 'Drawings are kept in the room only, so they are no longer available. The class PDFs are still here.',
+                tone: 'warning',
                 duration: 8_000,
             });
 
@@ -372,9 +403,9 @@ export default function LiveCallRoom({
 
         if (before !== null) {
             playCue('room');
-            toast.push({ title: 'A new room started', description: 'The board is blank again for this lesson.', tone: 'info' });
+            notify({ title: 'A new room started', text: 'The board is blank again for this lesson.', tone: 'info' });
         }
-    }, [call.session, call.inCall, board, toast]);
+    }, [call.session, call.inCall, board]);
 
     useEffect(() => {
         const before = seen.current.participants;
@@ -386,14 +417,14 @@ export default function LiveCallRoom({
 
         joined.forEach((participant) => {
             playCue('join');
-            toast.push({ title: `${participant.name} joined`, tone: 'success' });
+            notify({ title: `${participant.name} joined`, tone: 'success' });
         });
 
         left.forEach(([, name]) => {
             playCue('leave');
-            toast.push({ title: `${name} left`, tone: 'info' });
+            notify({ title: `${name} left`, tone: 'info' });
         });
-    }, [call.participants, toast]);
+    }, [call.participants]);
 
     useEffect(() => {
         const before = seen.current.hands;
@@ -409,12 +440,12 @@ export default function LiveCallRoom({
                 }
 
                 playCue('hand');
-                toast.push({ title: `${frame.name} raised a hand`, tone: 'warn', duration: 6_000 });
+                notify({ title: `${frame.name} raised a hand`, tone: 'warning', duration: 6_000 });
             });
-    }, [hands, presence.frames, call.identity, toast]);
+    }, [hands, presence.frames, call.identity]);
 
-    // The instructor opened or closed this student's microphone. The transport
-    // has already applied the audio change; this is the human sentence for it.
+    // The instructor opens or closes this student's microphone. The audio change
+    // has already been applied by the transport. This effect shows a notice about the change.
     useEffect(() => {
         if (!call.inCall || role === 'host') {
             talkSeen.current = { identity: call.identity, canTalk };
@@ -431,9 +462,9 @@ export default function LiveCallRoom({
 
         if (canTalk) {
             playCue('join');
-            toast.push({
+            notify({
                 title: 'The instructor let you talk',
-                description: 'Your microphone is on. Mute it in the bar when you are done.',
+                text: 'Your microphone is on. Mute it in the bar when you are done.',
                 tone: 'success',
                 duration: 6_000,
             });
@@ -447,13 +478,13 @@ export default function LiveCallRoom({
         }
 
         playCue('leave');
-        toast.push({
+        notify({
             title: 'Your microphone was closed',
-            description: 'Raise your hand when you want to speak again.',
+            text: 'Raise your hand when you want to speak again.',
             tone: 'info',
             duration: 6_000,
         });
-    }, [call.inCall, call.identity, canTalk, handRaised, role, toast]);
+    }, [call.inCall, call.identity, canTalk, handRaised, role]);
 
     useEffect(() => {
         const identity = sharing?.identity ?? null;
@@ -466,17 +497,17 @@ export default function LiveCallRoom({
         }
 
         playCue('join');
-        toast.push({
+        notify({
             title: `${sharing.name} is sharing a screen`,
-            description: boardOpen ? 'Hide the board to watch it.' : 'The shared screen is on the main stage.',
+            text: boardOpen ? 'Hide the board to watch the shared screen.' : 'The shared screen is on the main stage.',
             tone: 'info',
             duration: 7_000,
             action: boardOpen ? { label: 'Show screen', onClick: () => setBoardOpen(false) } : undefined,
         });
-    }, [sharing, boardOpen, call.identity, toast]);
+    }, [sharing, boardOpen, call.identity]);
 
-    // The instructor hands the pen to one student at a time, so the cue is
-    // about this browser: the pen arrived, or it was taken back.
+    // Only one student holds the pen at a time. This effect announces changes
+    // for this browser only, when drawing permission starts or ends.
     useEffect(() => {
         const before = penSeen.current;
         penSeen.current = board.canDraw;
@@ -488,9 +519,9 @@ export default function LiveCallRoom({
         if (board.canDraw) {
             playCue('pen');
 
-            toast.push({
+            notify({
                 title: 'You can draw now',
-                description: 'Pick a pen from the board toolbar.',
+                text: 'Pick a pen from the board toolbar.',
                 tone: 'success',
                 duration: 6_000,
             });
@@ -498,8 +529,8 @@ export default function LiveCallRoom({
             return;
         }
 
-        toast.push({ title: 'The pen is back with the instructor', tone: 'info' });
-    }, [board.canDraw, canManageBoard, toast]);
+        notify({ title: 'The pen is back with the instructor', tone: 'info' });
+    }, [board.canDraw, canManageBoard]);
 
     useEffect(() => {
         if (call.error === null || call.error === seen.current.error) {
@@ -508,8 +539,8 @@ export default function LiveCallRoom({
 
         seen.current.error = call.error;
         playCue('error');
-        toast.push({ title: 'Call problem', description: call.error, tone: 'error', duration: 9_000 });
-    }, [call.error, toast]);
+        notify({ title: 'Call problem', text: call.error, tone: 'error', duration: 9_000 });
+    }, [call.error]);
 
     useEffect(() => {
         if (call.audioBlocked) {
@@ -517,8 +548,8 @@ export default function LiveCallRoom({
         }
     }, [call.audioBlocked]);
 
-    // The hook saves the file the moment a recording stops; this is the human
-    // sentence for it, with the name and size so it can be found again.
+    // The recording hook saves the file when recording stops. This effect shows
+    // a notice with the file name and size.
     const announcedRecording = useRef<RecordingResult | null>(null);
 
     useEffect(() => {
@@ -530,17 +561,18 @@ export default function LiveCallRoom({
 
         announcedRecording.current = result;
         playCue('copy');
-        toast.push({
+        notify({
             title: 'Recording saved to this device',
-            description: `${result.fileName} · ${formatBytes(result.blob.size)}. Nothing was uploaded.`,
+            text: `${result.fileName} · ${formatBytes(result.blob.size)}. Nothing was uploaded.`,
             tone: 'success',
             duration: 10_000,
         });
-    }, [call.lastRecording, toast]);
+    }, [call.lastRecording]);
 
-    // Closing the tab throws away an unfinished recording, so say so first.
+    // Warns the user before the tab closes during a call or a recording. The
+    // browser shows its own confirmation because a custom dialog cannot run in this event.
     useEffect(() => {
-        if (!call.recording) {
+        if (!call.recording && !call.inCall) {
             return;
         }
 
@@ -552,13 +584,47 @@ export default function LiveCallRoom({
         window.addEventListener('beforeunload', warn);
 
         return () => window.removeEventListener('beforeunload', warn);
-    }, [call.recording]);
+    }, [call.recording, call.inCall]);
 
-    // -- actions -----------------------------------------------------------
+    // Warns the user when the browser back button is pressed during a call. A
+    // history entry is added while the call is open. Going back removes that
+    // entry, so a new entry is added and the user is asked to confirm leaving the lesson.
+    const leavingApproved = useRef(false);
 
-    // Publishing a presence frame is a side effect, so it must not live inside a
-    // setState updater: React is free to run an updater more than once, and a
-    // doubled frame is a doubled hand-raise that the next toggle then cancels.
+    useEffect(() => {
+        if (!call.inCall) {
+            return;
+        }
+
+        window.history.pushState({ cognitaCallGuard: true }, '', window.location.href);
+
+        const onPopState = (): void => {
+            if (leavingApproved.current) {
+                return;
+            }
+
+            window.history.pushState({ cognitaCallGuard: true }, '', window.location.href);
+
+            void warnBeforeLeavingCall().then((confirmed) => {
+                if (!confirmed) {
+                    return;
+                }
+
+                leavingApproved.current = true;
+                window.history.back();
+            });
+        };
+
+        window.addEventListener('popstate', onPopState);
+
+        return () => window.removeEventListener('popstate', onPopState);
+    }, [call.inCall]);
+
+    // Actions.
+
+    // Sending a presence frame is a side effect. It must not be inside a state
+    // updater because React can run an updater more than once. A duplicate
+    // frame would raise the hand twice, and the next toggle would cancel it.
     const toggleHand = useCallback(() => {
         const next = !handRaised;
 
@@ -599,7 +665,7 @@ export default function LiveCallRoom({
         }
     }, [boardOpen]);
 
-    // One place writes the preference, so the choice survives a refresh.
+    // Only this effect writes the sound preference, so the choice is kept after a refresh.
     useEffect(() => {
         muteSound(!soundOn);
     }, [soundOn]);
@@ -614,45 +680,45 @@ export default function LiveCallRoom({
         try {
             await call.startRecording(classroom.name);
             playCue('copy');
-            toast.push({
+            notify({
                 title: 'Recording to this device',
-                description: 'Press Stop when the lesson is over. The file downloads; nothing is uploaded.',
+                text: 'Press Stop when the lesson is over. The file downloads; nothing is uploaded.',
                 tone: 'info',
                 duration: 7_000,
             });
         } catch (error) {
-            toast.push({
+            notify({
                 title: 'Recording could not start',
-                description: error instanceof Error ? error.message : 'Please try again.',
+                text: friendlyErrorMessage(error),
                 tone: 'error',
             });
         }
-    }, [call.recording, call.startRecording, call.stopRecording, classroom.name, toast]);
+    }, [call.recording, call.startRecording, call.stopRecording, classroom.name]);
 
     const copyKey = useCallback(async (): Promise<void> => {
         if (!(await copyText(classroom.join_code))) {
-            toast.push({ title: 'Could not copy the key', description: classroom.join_code, tone: 'warn' });
+            notify({ title: 'Could not copy the key', text: classroom.join_code, tone: 'warning' });
 
             return;
         }
 
         setCopied(true);
         playCue('copy');
-        toast.push({ title: 'Class key copied', description: classroom.join_code, tone: 'success' });
+        notify({ title: 'Class key copied', text: classroom.join_code, tone: 'success' });
         window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
-    }, [classroom.join_code, toast]);
+    }, [classroom.join_code]);
 
     const assignmentCreated = useCallback(
         (assignment: ClassAssignmentView): void => {
             setAssignments((current) => [assignment, ...current.filter((item) => item.id !== assignment.id)]);
             playCue('copy');
-            toast.push({
+            notify({
                 title: 'Assignment created',
-                description: `${assignment.title} is now visible to the class.`,
+                text: `${assignment.title} is now visible to the class.`,
                 tone: 'success',
             });
         },
-        [toast],
+        [],
     );
 
     const sendComment = useCallback(() => {
@@ -684,15 +750,15 @@ export default function LiveCallRoom({
         setPanel(null);
         setHandRaised(false);
         playCue('leave');
-        toast.push({
+        notify({
             title: 'You left the call',
-            description:
+            text:
                 role === 'host'
                     ? 'The class session stays open. Press End class when the lesson is over.'
                     : 'The class session stays open; rejoin with the same link when you are ready.',
             tone: 'info',
         });
-    }, [call.leave, role, toast]);
+    }, [call.leave, role]);
 
     const endClass = useCallback((): void => {
         setConfirm({
@@ -713,28 +779,28 @@ export default function LiveCallRoom({
                         setPanel(null);
                         setHandRaised(false);
                         playCue('leave');
-                        toast.push({
+                        notify({
                             title: 'Class ended',
-                            description: 'Everyone was disconnected and attendance is closed.',
+                            text: 'Everyone was disconnected and attendance is closed.',
                             tone: 'success',
                         });
                     } catch (error) {
-                        toast.push({
+                        notify({
                             title: 'The class could not be ended',
-                            description: error instanceof ApiError ? error.message : 'Please try again.',
+                            text: friendlyErrorMessage(error),
                             tone: 'error',
                         });
                     }
                 })();
             },
         });
-    }, [call.endClass, toast]);
+    }, [call.endClass]);
 
     const removeParticipant = useCallback(
         (participant: CallParticipant): void => {
             setConfirm({
                 title: `Remove ${participant.name}?`,
-                description: 'They drop out of this call immediately and can rejoin with the class key.',
+                description: 'This participant leaves this call at once and can rejoin with the class key.',
                 confirmLabel: 'Remove',
                 tone: 'danger',
                 onConfirm: () => {
@@ -745,9 +811,9 @@ export default function LiveCallRoom({
                         try {
                             await postJson(routes.callParticipantRemove(classroom.id, participant.identity), {});
                             playCue('leave');
-                            toast.push({ title: `${participant.name} was removed from the call`, tone: 'success' });
+                            notify({ title: `${participant.name} was removed from the call`, tone: 'success' });
                         } catch (error) {
-                            reportError(toast.push, error);
+                            notifyError(error);
                         } finally {
                             setKicking(null);
                         }
@@ -755,7 +821,7 @@ export default function LiveCallRoom({
                 },
             });
         },
-        [classroom.id, toast],
+        [classroom.id],
     );
 
     const setTalkPermission = useCallback(
@@ -769,23 +835,23 @@ export default function LiveCallRoom({
                     });
 
                     playCue(allowed ? 'join' : 'leave');
-                    toast.push({
+                    notify({
                         title: allowed
                             ? `${participant.name} can talk now`
                             : `${participant.name} was muted`,
-                        description: allowed
+                        text: allowed
                             ? 'Their microphone is open for this call only.'
                             : 'They can raise a hand to ask again.',
                         tone: 'info',
                     });
                 } catch (error) {
-                    reportError(toast.push, error);
+                    notifyError(error);
                 } finally {
                     setPermissionBusy(null);
                 }
             })();
         },
-        [classroom.id, toast],
+        [classroom.id],
     );
 
     const toggleStudentDrawing = useCallback(
@@ -810,21 +876,21 @@ export default function LiveCallRoom({
                         playCue('pen');
                     }
 
-                    toast.push({
+                    notify({
                         title: result.can_draw ? `${student.name} can draw now` : `${student.name} can no longer draw`,
                         tone: 'info',
                     });
                 } catch (error) {
-                    reportError(toast.push, error);
+                    notifyError(error);
                 } finally {
                     setDrawBusy(null);
                 }
             })();
         },
-        [classroom.id, students, board, toast],
+        [classroom.id, students, board],
     );
 
-    // -- keyboard ----------------------------------------------------------
+    // Keyboard shortcuts.
 
     useEffect(() => {
         function onKey(event: KeyboardEvent): void {
@@ -877,7 +943,7 @@ export default function LiveCallRoom({
         return () => window.removeEventListener('keydown', onKey);
     }, [call.inCall, call.canRecord, call.toggleMicrophone, toggleHand, toggleRecording]);
 
-    // -- notices -----------------------------------------------------------
+    // Notices.
 
     const notices: Notice[] = [];
 
@@ -914,7 +980,7 @@ export default function LiveCallRoom({
                 id: 'audio',
                 tone: 'warn',
                 title: 'Sound is blocked',
-                description: 'The browser held playback until you interact with the page.',
+                description: 'Playback is paused until you interact with the page.',
                 action: { label: 'Enable sound', onClick: () => void call.enableAudio() },
             });
         }
@@ -948,7 +1014,7 @@ export default function LiveCallRoom({
                 id: 'screen-share',
                 tone: 'info',
                 title: `${sharing.name} is sharing a screen`,
-                description: 'Hide the board to watch it.',
+                description: 'Hide the board to watch the shared screen.',
                 action: { label: 'Hide board', onClick: () => setBoardOpen(false) },
             });
         }
@@ -1145,7 +1211,7 @@ export default function LiveCallRoom({
                                 sessionDescription={session.description}
                                 sessionStartsAt={session.starts_at}
                                 payment={payment}
-                                touchUrl={realtime.touchUrl}
+                                touchUrl={routes.callSessionTouch(classroom.id)}
                                 backUrl={backUrl}
                                 driver={call.driver}
                                 previewOnly={call.previewOnly}

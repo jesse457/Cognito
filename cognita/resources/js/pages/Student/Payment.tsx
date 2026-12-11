@@ -16,20 +16,34 @@ import { csrfToken } from '@/lib/http';
 import { routes } from '@/lib/routes';
 import type { PaymentState } from '@/types';
 
+/**
+ * Props for the student payment page.
+ *
+ * @property course - The course the student is paying for.
+ * @property payment - Payment state, price, and payment methods for the course.
+ * @property checkout_result - The card checkout result, or null if no checkout was attempted.
+ */
 interface PaymentPageProps {
     course: {
         id: number;
         title: string;
         instructor: string | null;
-        url: string;
     };
     payment: PaymentState;
     checkout_result: 'success' | 'cancelled' | null;
 }
 
 /**
- * One place to pay for a class: card first, then any link or instructions the
- * instructor added, then the manual "I have paid" notice for bank transfers.
+ * The student payment page for one course.
+ *
+ * This page offers card payment first. It then shows any payment link or
+ * instructions added by the instructor. It also contains a form for the
+ * student to report a payment made by another method.
+ *
+ * @param props.course - The course the student is paying for.
+ * @param props.payment - Payment state, price, and payment methods for the course.
+ * @param props.checkout_result - The card checkout result, or null.
+ * @returns The payment page.
  */
 export default function StudentPayment({ course, payment, checkout_result: checkoutResult }: PaymentPageProps) {
     const form = useForm({ payment_reference: payment.reference ?? '' });
@@ -38,11 +52,11 @@ export default function StudentPayment({ course, payment, checkout_result: check
     function submitManual(event: FormEvent): void {
         event.preventDefault();
 
-        if (payment.submit_url === null) {
+        if (payment.course_id === null) {
             return;
         }
 
-        form.post(payment.submit_url, { preserveScroll: true });
+        form.post(routes.student.coursePaymentSubmit(payment.course_id), { preserveScroll: true });
     }
 
     return (
@@ -55,7 +69,7 @@ export default function StudentPayment({ course, payment, checkout_result: check
                     Courses
                 </Link>
                 <span aria-hidden="true">/</span>
-                <Link href={course.url} className="hover:text-ink">{course.title}</Link>
+                <Link href={routes.student.course(course.id)} className="hover:text-ink">{course.title}</Link>
                 <span aria-hidden="true">/</span>
                 <span className="text-ink">Payment</span>
             </nav>
@@ -114,8 +128,8 @@ export default function StudentPayment({ course, payment, checkout_result: check
                                     Pay by card
                                 </h2>
                                 <p className="meta mt-0.5">
-                                    Secure Checkout by Stripe. Cognita collects the payment; your card details never
-                                    touch our servers.
+                                    Secure Checkout by Stripe. Cognita collects the payment. Your card details never
+                                    reach our servers.
                                 </p>
                             </div>
                             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
@@ -129,8 +143,8 @@ export default function StudentPayment({ course, payment, checkout_result: check
                                 <p className="meta mt-0.5">One-time payment · collected by Cognita</p>
                             </div>
 
-                            {payment.checkout_url ? (
-                                <form method="post" action={payment.checkout_url}>
+                            {payment.can_checkout && payment.course_id !== null ? (
+                                <form method="post" action={routes.student.courseCheckout(payment.course_id)}>
                                     <input type="hidden" name="_token" value={csrfToken()} />
                                     <button type="submit" className="btn btn-primary">
                                         <CreditCard size={16} aria-hidden="true" />
@@ -226,7 +240,7 @@ export default function StudentPayment({ course, payment, checkout_result: check
                                     onChange={(event) => form.setData('payment_reference', event.target.value)}
                                     placeholder="Transfer or receipt number"
                                     maxLength={190}
-                                    disabled={form.processing || payment.submit_url === null}
+                                    disabled={form.processing || payment.course_id === null}
                                 />
                                 {form.errors.payment_reference ? (
                                     <p className="error" role="alert">
@@ -237,7 +251,7 @@ export default function StudentPayment({ course, payment, checkout_result: check
                                     <Button
                                         type="submit"
                                         variant="outline"
-                                        disabled={form.processing || payment.submit_url === null}
+                                        disabled={form.processing || payment.course_id === null}
                                     >
                                         {form.processing ? 'Sending' : 'I have paid'}
                                     </Button>
@@ -281,7 +295,7 @@ export default function StudentPayment({ course, payment, checkout_result: check
                             </ul>
                         </div>
 
-                        <Link href={course.url} className="btn btn-outline mt-4 w-full justify-center">
+                        <Link href={routes.student.course(course.id)} className="btn btn-outline mt-4 w-full justify-center">
                             Back to course
                             <ArrowRight size={14} aria-hidden="true" />
                         </Link>

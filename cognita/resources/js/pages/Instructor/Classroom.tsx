@@ -18,11 +18,24 @@ import EmptyState from '@/components/ui/EmptyState';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
 import KeyChip from '@/components/ui/KeyChip';
 import Select from '@/components/ui/Select';
+import CreateAssignmentModal from '@/components/instructor/CreateAssignmentModal';
 import LiveChip from '@/components/ui/LiveChip';
 import { routes } from '@/lib/routes';
 import { cn, formatBytes, formatMoment, formatUntil, pluralize } from '@/lib/utils';
 import type { ClassAssignmentView, ClassMaterial, ClassSession } from '@/types';
 
+/**
+ * Props for the instructor classroom page.
+ *
+ * @property classroom - The class shown on the page.
+ * @property students - Students enrolled in the class.
+ * @property payment - Payment totals for the class.
+ * @property attendance - Attendance totals for the selected day.
+ * @property courses - Courses the class can be assigned to.
+ * @property sessions - Sessions scheduled for the class.
+ * @property assignments - Assignments set for the class.
+ * @property materials - PDF files attached to the class.
+ */
 interface ClassroomPageProps {
     classroom: {
         id: number;
@@ -33,7 +46,6 @@ interface ClassroomPageProps {
         requires_payment: boolean;
         price_label: string | null;
         created_at: string | null;
-        call_url: string;
         board: {
             surface: string;
             has_document: boolean;
@@ -70,11 +82,29 @@ interface ClassroomPageProps {
     materials: ClassMaterial[];
 }
 
+/** Display labels for board surface values. */
 const surfaceLabels: Record<string, string> = {
     canvas: 'Blank canvas',
     pdf: 'PDF',
 };
 
+/**
+ * The instructor classroom page for one class.
+ *
+ * This page contains the class key, session scheduling, assignments,
+ * materials, the student roster, class settings, board information,
+ * attendance for one day, and the option to delete the class.
+ *
+ * @param props.classroom - The class shown on the page.
+ * @param props.students - Students enrolled in the class.
+ * @param props.payment - Payment totals for the class.
+ * @param props.attendance - Attendance totals for the selected day.
+ * @param props.courses - Courses the class can be assigned to.
+ * @param props.sessions - Sessions scheduled for the class.
+ * @param props.assignments - Assignments set for the class.
+ * @param props.materials - PDF files attached to the class.
+ * @returns The classroom page.
+ */
 export default function InstructorClassroom({
     classroom,
     students,
@@ -86,6 +116,7 @@ export default function InstructorClassroom({
     materials,
 }: ClassroomPageProps) {
     const [confirming, setConfirming] = useState(false);
+    const [creatingAssignment, setCreatingAssignment] = useState(false);
     const [attendanceDate, setAttendanceDate] = useState(attendance.date);
     const settings = useForm({
         name: classroom.name,
@@ -195,7 +226,7 @@ export default function InstructorClassroom({
                     <Link
                         href={routes.instructor.classroomAttendance(classroom.id, attendanceDate)}
                         className="btn btn-outline"
-                        title="The register for one day, with the Excel and PDF downloads"
+                        title="Open the attendance register for one day, with Excel and PDF downloads."
                     >
                         <CalendarBlank size={16} aria-hidden="true" />
                         Attendance
@@ -210,7 +241,7 @@ export default function InstructorClassroom({
                         <ArrowsClockwise size={16} aria-hidden="true" />
                         New key
                     </Button>
-                    <Link href={classroom.call_url} className="btn btn-primary">
+                    <Link href={routes.call(classroom.id)} className="btn btn-primary">
                         <Microphone size={16} aria-hidden="true" />
                         {sessions.some((session) => session.state === 'waiting') ? 'Start the session' : 'Open the room'}
                     </Link>
@@ -226,15 +257,15 @@ export default function InstructorClassroom({
                                     Sessions
                                 </h2>
                                 <p className="meta mt-0.5">
-                                    Announce a session and your students can wait in the room for it. A session that has
-                                    passed cannot be entered again.
+                                    When you announce a session, students can wait in the room for it. A session that
+                                    has passed cannot be entered again.
                                 </p>
                             </div>
                         </div>
 
                         <form onSubmit={scheduleSession} className="flex flex-col gap-3 border-b border-line px-4 py-4">
                             <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_210px_210px]">
-                                <Field label="What is the session?" error={schedule.errors.title}>
+                                <Field label="Session title" error={schedule.errors.title}>
                                     {(id) => (
                                         <TextInput
                                             id={id}
@@ -275,7 +306,7 @@ export default function InstructorClassroom({
 
                             <Field
                                 label="Details"
-                                hint="Optional. What the session covers, what to prepare, or anything students should know before they join."
+                                hint="Optional. Write what the session covers, what students should prepare, or anything else students should know before they join."
                                 error={schedule.errors.description}
                             >
                                 {(id) => (
@@ -400,9 +431,13 @@ export default function InstructorClassroom({
                         </div>
                         <div className="flex items-center gap-2">
                             <span className="chip chip-neutral">{pluralize(assignments.length, 'assignment')}</span>
-                            <Link href={routes.instructor.assignmentCreate(classroom.id)} className="btn btn-quiet btn-sm">
+                            <button
+                                type="button"
+                                onClick={() => setCreatingAssignment(true)}
+                                className="btn btn-quiet btn-sm"
+                            >
                                 New assignment
-                            </Link>
+                            </button>
                             <Link href={routes.instructor.assignments} className="btn btn-quiet btn-sm">
                                 All assignments
                                 <ArrowRight size={14} aria-hidden="true" />
@@ -421,7 +456,7 @@ export default function InstructorClassroom({
                                 <li key={item.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                                     <div className="min-w-0 flex-1">
                                         <Link
-                                            href={item.url}
+                                            href={routes.instructor.assignment(item.id)}
                                             className="block truncate text-[13.5px] font-medium text-ink hover:text-brand"
                                         >
                                             {item.title}
@@ -434,9 +469,9 @@ export default function InstructorClassroom({
                                             ].join(' · ')}
                                         </p>
                                     </div>
-                                    {item.file_url ? (
+                                    {item.has_file ? (
                                         <a
-                                            href={item.file_url}
+                                            href={routes.instructor.assignmentBrief(item.id)}
                                             className="btn btn-quiet btn-sm"
                                             title={`Download ${item.file_name ?? 'the brief'}`}
                                         >
@@ -444,7 +479,7 @@ export default function InstructorClassroom({
                                             Brief
                                         </a>
                                     ) : null}
-                                    <Link href={item.url} className="btn btn-outline btn-sm">
+                                    <Link href={routes.instructor.assignment(item.id)} className="btn btn-outline btn-sm">
                                         Review
                                         <ArrowRight size={14} aria-hidden="true" />
                                     </Link>
@@ -462,7 +497,8 @@ export default function InstructorClassroom({
                                 Materials
                             </h2>
                             <p className="meta mt-0.5">
-                                PDFs students can download before a session. Attach them when you schedule the session.
+                                These PDFs can be downloaded by students before a session. Attach a PDF when you
+                                schedule the session.
                             </p>
                         </div>
                         <span className="chip chip-neutral">{pluralize(materials.length, 'file')}</span>
@@ -497,7 +533,7 @@ export default function InstructorClassroom({
                     {materials.length === 0 ? (
                         <EmptyState
                             title="No materials yet"
-                            body="Upload a PDF, then tick it when you schedule a session. Students see the download on their class page before the room opens."
+                            body="Upload a PDF, then select it when you schedule a session. Students see the download on their class page before the room opens."
                         />
                     ) : (
                         <ul className="divide-y divide-line">
@@ -506,7 +542,7 @@ export default function InstructorClassroom({
                                     <FilePdf size={18} aria-hidden="true" className="shrink-0 text-brand" />
                                     <div className="min-w-0 flex-1">
                                         <a
-                                            href={material.url}
+                                            href={routes.boardDocumentShow(material.classroom_id, material.id)}
                                             className="block truncate text-[13.5px] font-medium text-ink hover:text-brand"
                                         >
                                             {material.name}
@@ -560,8 +596,8 @@ export default function InstructorClassroom({
 
                     {students.length === 0 ? (
                         <EmptyState
-                            title="Nobody has used the key yet"
-                            body={`Share ${classroom.join_code} with your students. The room opens as soon as the first one joins.`}
+                            title="No student has used the key yet"
+                            body={`Share ${classroom.join_code} with your students. The room opens when the first student joins.`}
                         />
                     ) : (
                         <div className="table-wrap">
@@ -692,10 +728,10 @@ export default function InstructorClassroom({
                         </p>
 
                         <p className="mt-3 text-[12.5px] leading-relaxed text-ink-muted">
-                            The pen is handed over in the room. While a class session is live, tick a student in{' '}
-                            <span className="font-medium text-ink">Participants</span> and they may draw on the
-                            board — for that lesson only. Nothing is written down, so the next class starts
-                            without it.
+                            The instructor hands the pen to a student in the room. While a class session is live,
+                            select a student in <span className="font-medium text-ink">Participants</span> and that
+                            student may draw on the board for that lesson only. Drawings are not saved, so the next
+                            class starts with a blank board.
                         </p>
                     </section>
 
@@ -769,7 +805,7 @@ export default function InstructorClassroom({
                         <h2 id="danger-heading" className="section-title">
                             Delete class
                         </h2>
-                        <p className="meta mt-1">Removes the class, its key, its board and its PDF.</p>
+                        <p className="meta mt-1">Deleting removes the class, its key, its board, and its PDF.</p>
 
                         {confirming ? (
                             <div className="mt-3 flex flex-col gap-2 rounded-xl border border-danger/20 bg-danger-soft/60 p-3">
@@ -801,6 +837,14 @@ export default function InstructorClassroom({
                     </section>
                 </div>
             </div>
+
+            <CreateAssignmentModal
+                open={creatingAssignment}
+                classrooms={[{ id: classroom.id, name: classroom.name, course_id: classroom.course_id, course: classroom.course }]}
+                courses={courses}
+                defaultClassroomId={classroom.id}
+                onClose={() => setCreatingAssignment(false)}
+            />
         </>
     );
 }

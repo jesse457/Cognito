@@ -11,16 +11,26 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The class-key door.
- *
- * A guest who types a valid key is sent to sign-in with the key remembered, so
- * the key is not lost on the way to an account. A signed-in student joins
- * immediately and lands in the class call.
+ * Handles joining a classroom with a class key. Guests are sent to sign-in
+ * with the key stored in the session. Signed-in students join the
+ * classroom and are redirected to the class call.
  */
 class JoinController extends Controller
 {
     public function __construct(private readonly ClassroomAccess $access) {}
 
+    /**
+     * Joins a classroom with a submitted join key, or stores the key for a
+     * guest who must sign in first.
+     *
+     * For a guest the key is written to the session and the user is redirected
+     * to sign-in with a success flash message. For a signed-in student a
+     * classroom membership is created in the database and the user is
+     * redirected to the class call with a success flash message. Non-student
+     * users are redirected to their home page with an error flash message.
+     *
+     * @param  JoinClassroomRequest  $request  Validated join key.
+     */
     public function store(JoinClassroomRequest $request): RedirectResponse
     {
         /** @var array{key: string} $data */
@@ -34,7 +44,7 @@ class JoinController extends Controller
 
             if ($classroom === null) {
                 throw ValidationException::withMessages([
-                    'key' => 'That class key does not match any class. Check it with your instructor.',
+                    'key' => 'That class key does not match any class. Please check the key with your instructor.',
                 ]);
             }
 
@@ -42,18 +52,18 @@ class JoinController extends Controller
 
             return redirect()
                 ->route('login')
-                ->with('success', 'Sign in and we will take you into '.$classroom->name.'.');
+                ->with('success', 'Please sign in. We will then take you to '.$classroom->name.'.');
         }
 
         if (! $user->isStudent()) {
             return redirect($this->access->dashboardFor($user))
-                ->with('error', 'Classes are joined with a key from a student account.');
+                ->with('error', 'You need a student account to join a class with a key.');
         }
 
         $classroom = $this->access->join($user, $data['key']);
 
         return redirect()
             ->route('call.show', ['classroom' => $classroom->getKey()])
-            ->with('success', 'You joined '.$classroom->name.'.');
+            ->with('success', 'You have joined '.$classroom->name.'.');
     }
 }

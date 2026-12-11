@@ -2,6 +2,22 @@ import { usePage } from '@inertiajs/react';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { SharedProps } from '@/types';
 
+/**
+ * Sidebar state and actions provided by SidebarProvider.
+ *
+ * @property isExpanded - Whether the desktop sidebar is expanded.
+ * @property isMobileOpen - Whether the mobile sidebar is open.
+ * @property isHovered - Whether the pointer is over the sidebar.
+ * @property activeItem - The identifier of the active sidebar item, or null.
+ * @property openSubmenu - The identifier of the open submenu, or null.
+ * @property toggleSidebar - Toggles the desktop sidebar.
+ * @property toggleMobileSidebar - Toggles the mobile sidebar.
+ * @property setIsHovered - Sets whether the pointer is over the sidebar.
+ * @property setActiveItem - Sets the active sidebar item.
+ * @property toggleSubmenu - Opens a submenu, or closes it when it is already open.
+ * @property roles - Roles for the signed-in account, read from the shared Inertia props.
+ * @property role - The account primary role, or null when nobody is signed in.
+ */
 type SidebarContextType = {
     isExpanded: boolean;
     isMobileOpen: boolean;
@@ -13,17 +29,20 @@ type SidebarContextType = {
     setIsHovered: (isHovered: boolean) => void;
     setActiveItem: (item: string | null) => void;
     toggleSubmenu: (item: string) => void;
-    /** Roles for the signed-in account, read once from the shared Inertia props. */
     roles: string[];
-    /** The account's primary role, or null when nobody is signed in. */
     role: string | null;
 };
 
 const SidebarContext = createContext<SidebarContextType | undefined>(undefined);
 
 /**
- * Normalize role names coming from the backend: a plain string, an array of
- * strings, or an array of `{ name }` objects (Laravel's serialized Role model).
+ * Converts role values from the backend to role names.
+ *
+ * Accepts a string, an array of strings, or an array of objects with a name
+ * property.
+ *
+ * @param raw - The role value to convert.
+ * @returns The role names. Returns an empty array for unsupported values.
  */
 const normalizeRoles = (raw: unknown): string[] => {
     if (!raw) {
@@ -49,6 +68,12 @@ const normalizeRoles = (raw: unknown): string[] => {
         .filter(Boolean);
 };
 
+/**
+ * Returns the sidebar context.
+ *
+ * @returns The sidebar state and actions.
+ * @throws {Error} When used outside SidebarProvider.
+ */
 export const useSidebar = () => {
     const context = useContext(SidebarContext);
 
@@ -59,6 +84,13 @@ export const useSidebar = () => {
     return context;
 };
 
+/**
+ * Provides sidebar state to descendant components.
+ *
+ * @param props - Provider props.
+ * @param props.children - The components that receive the sidebar context.
+ * @returns The provider element.
+ */
 export const SidebarProvider: React.FC<{ children: React.ReactNode }> = ({
     children,
 }) => {

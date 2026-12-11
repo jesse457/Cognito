@@ -4,11 +4,27 @@ import EmptyState from '@/components/ui/EmptyState';
 import { cn, formatMoment } from '@/lib/utils';
 import type { StudentAssignmentView } from '@/types';
 
+/**
+ * Props for the student assignments page.
+ *
+ * @property assignments - Assignments set for the student's classes and courses.
+ * @property stats - Totals for assignments, submissions, and graded assignments.
+ */
 interface AssignmentsProps {
     assignments: StudentAssignmentView[];
     stats: { total: number; submitted: number; graded: number };
 }
 
+/**
+ * The student assignments page.
+ *
+ * This page lists assignments set by instructors for the student's
+ * classes and courses, with submission status and due dates.
+ *
+ * @param props.assignments - Assignments set for the student's classes and courses.
+ * @param props.stats - Totals for assignments, submissions, and graded assignments.
+ * @returns The assignments list page.
+ */
 export default function StudentAssignments({ assignments, stats }: AssignmentsProps) {
     return (
         <>
@@ -18,8 +34,8 @@ export default function StudentAssignments({ assignments, stats }: AssignmentsPr
                 <p className="eyebrow">My classroom</p>
                 <h1 className="page-title mt-1.5">Assignments</h1>
                 <p className="page-sub max-w-[72ch]">
-                    Work set by your instructors for a class or a whole course. Submit an answer or a file, then see
-                    your grade and feedback here.
+                    This page lists work set by your instructors for a class or a whole course. Submit an answer or a
+                    file, then see your grade and feedback here.
                 </p>
             </header>
 

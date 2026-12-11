@@ -11,14 +11,21 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
+/** Exports an attendance report as a spreadsheet. The report data is provided to the constructor. */
 class AttendanceExport implements FromCollection, WithColumnWidths, WithHeadings, WithStyles
 {
     /**
+     * Creates an export from the given attendance report.
+     *
      * @param  array{classroom: string, date: string, date_label: string, present: int, absent: int, rows: list<array<string, mixed>>}  $report
      */
     public function __construct(private readonly array $report) {}
 
-    /** @return Collection<int, array<int, string|int>> */
+    /**
+     * Returns the spreadsheet rows for the export.
+     *
+     * @return Collection<int, array<int, string|int>>
+     */
     public function collection(): Collection
     {
         return collect($this->report['rows'])->map(static fn (array $row): array => [
@@ -31,13 +38,21 @@ class AttendanceExport implements FromCollection, WithColumnWidths, WithHeadings
         ]);
     }
 
-    /** @return array<int, string> */
+    /**
+     * Returns the spreadsheet heading row.
+     *
+     * @return array<int, string>
+     */
     public function headings(): array
     {
         return ['Student', 'Email', 'Status', 'First joined', 'Last seen', 'Time in class'];
     }
 
-    /** @return array<string, int> */
+    /**
+     * Returns the width of each spreadsheet column.
+     *
+     * @return array<string, int>
+     */
     public function columnWidths(): array
     {
         return [
@@ -50,7 +65,11 @@ class AttendanceExport implements FromCollection, WithColumnWidths, WithHeadings
         ];
     }
 
-    /** @return array<int, array<string, mixed>> */
+    /**
+     * Returns the styles to apply to the spreadsheet. The first row is bold.
+     *
+     * @return array<int, array<string, mixed>>
+     */
     public function styles(Worksheet $sheet): array
     {
         return [

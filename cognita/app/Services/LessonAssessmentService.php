@@ -24,22 +24,19 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Writes, grades and stores the assessment that follows every lesson.
+ * Writes, grades and stores the assessment for a lesson.
  *
- * The instructor can author questions; otherwise the AI writes them from the
- * lesson body. If no provider is configured the deterministic fallback still
- * produces a usable paper, so a lesson never dead-ends. Lessons that make up a
- * large share of their course also get an essay question, graded by the AI
- * when possible and by a local keyword check otherwise.
+ * The instructor can author questions. Otherwise, the AI writes questions from the lesson content. If no provider is configured, a deterministic local fallback writes the questions. Lessons that make up a large share of their course also receive an essay question. Essays are graded by the AI when possible and by a local keyword check otherwise. This service writes assessments, questions, attempts, progress and weakness records to the database. It calls the AI provider over HTTP when the provider is enabled.
  */
 class LessonAssessmentService
 {
+    /** Creates the service with the learning AI service and the course access service. */
     public function __construct(
         private LearningAi $ai,
         private CourseAccess $access,
     ) {}
 
-    /** The lesson's finished assessment, if one has already been written. */
+    /** Returns the existing assessment for the lesson if one has already been written and has questions. Otherwise, returns null. */
     public function existingFor(Lesson $lesson): ?LessonAssessment
     {
         $assessment = $lesson->assessment()->with('questions')->first();
@@ -47,17 +44,14 @@ class LessonAssessmentService
         return $assessment !== null && $assessment->questions->isNotEmpty() ? $assessment : null;
     }
 
-    /** Return the lesson's assessment, writing it the first time it is needed. */
+    /** Returns the lesson assessment. If no assessment with questions exists, generates one. Generation writes to the database and may call the AI provider. */
     public function ensureFor(Lesson $lesson, ?User $instructor = null): LessonAssessment
     {
         return $this->existingFor($lesson) ?? $this->generate($lesson, $instructor);
     }
 
     /**
-     * Ask the queue to write the lesson's assessment without holding the page.
-     *
-     * A synchronous queue still runs the job after the response has been sent,
-     * so opening a lesson stays fast even on a single-process dev server.
+     * Queues a job to write the lesson assessment so that the current page is not delayed. With a synchronous queue, the job runs after the response has been sent.
      */
     public function queueGeneration(Lesson $lesson, bool $refresh = false): void
     {
@@ -67,7 +61,7 @@ class LessonAssessmentService
             ->afterResponse(config('queue.default') === 'sync');
     }
 
-    /** Replace the lesson's paper with a fresh one. */
+    /** Replaces the assessment for the lesson with a new assessment and new questions. Writes the assessment and questions to the database. Calls the AI provider over HTTP if it is enabled, and otherwise uses local fallback questions. */
     public function generate(Lesson $lesson, ?User $instructor = null): LessonAssessment
     {
         $lesson->loadMissing('section.course');
@@ -82,7 +76,7 @@ class LessonAssessmentService
         $assessment->fill([
             'course_id' => $course->getKey(),
             'created_by' => $instructor?->getKey(),
-            'title' => $lesson->title.' check',
+            'title' => $lesson->title.' assessment',
             'type' => 'quiz',
             'source' => $instructor === null ? 'ai' : 'instructor',
             'pass_percent' => max(1, min(100, (int) config('services.study.assessment.pass_percent', 70))),
@@ -143,8 +137,7 @@ class LessonAssessmentService
     }
 
     /**
-     * Grade a submission, update the student's weaknesses and complete the
-     * lesson when the pass mark is reached.
+     * Grades a submission, updates the student's weakness records, and completes the lesson if the pass mark is reached. Writes an attempt record to the database. Updates lesson progress and, when the course is completed, the enrollment. May call the AI provider to grade essays.
      *
      * @param  array<string|int, mixed>  $answers
      */
@@ -209,7 +202,7 @@ class LessonAssessmentService
     }
 
     /**
-     * The lesson material the assessment model is allowed to use.
+     * Returns the lesson material that the assessment model may use. The result includes an excerpt of the lesson content, a summary and keywords. This method reads lesson data only.
      *
      * @return array<string, mixed>
      */
@@ -229,7 +222,7 @@ class LessonAssessmentService
     }
 
     /**
-     * A lesson is major when it is long and takes a large slice of the course.
+     * Returns whether a lesson counts as a major lesson. A major lesson is long and makes up a large share of its course, based on the configured thresholds.
      */
     private function isMajorLesson(Lesson $lesson, Course $course): bool
     {
@@ -259,11 +252,13 @@ class LessonAssessmentService
         return $share >= $courseShare || $words >= $average * $averageMultiple;
     }
 
+    /** Returns the number of words in the plain text of the lesson content. */
     private function lessonWords(Lesson $lesson): int
     {
         return str_word_count(LessonText::plain($lesson->content));
     }
 
+    /** Returns the configured number of multiple choice questions for a lesson. Limited to between 3 and 8. */
     private function quizQuestionCount(bool $isMajor): int
     {
         $default = $isMajor ? 4 : 5;
@@ -272,11 +267,13 @@ class LessonAssessmentService
         return max(3, min(8, (int) config($key, $default)));
     }
 
+    /** Returns the configured number of essay questions for a major lesson. Limited to between 0 and 2. */
     private function essayQuestionCount(): int
     {
         return max(0, min(2, (int) config('services.study.assessment.major_lesson.essay_questions', 1)));
     }
 
+    /** Creates or updates the student's lesson progress record in the database. Sets the status to completed if the attempt passed, and otherwise sets it to in progress. Does nothing if progress is already completed. */
     private function recordProgress(User $student, Lesson $lesson, bool $passed): void
     {
         $progress = LessonProgress::query()->firstOrCreate(
@@ -301,6 +298,7 @@ class LessonAssessmentService
         ])->save();
     }
 
+    /** Creates or updates the student's weakness record for a concept in the database. Updates the attempt count, correct count, mastery score and last assessed time. */
     private function recordWeakness(User $student, Course $course, Lesson $lesson, string $concept, bool $correct): void
     {
         $concept = Str::limit(trim($concept) !== '' ? trim($concept) : $lesson->title, 160, '');
@@ -328,7 +326,7 @@ class LessonAssessmentService
     }
 
     /**
-     * Keep only well-formed AI questions, filling a short option list.
+     * Keeps only well-formed questions from AI output and fills short option lists. Duplicate prompts are removed. Essay questions and multiple choice questions are limited separately.
      *
      * @param  array<int, mixed>  $raw
      * @return list<array{type: string, prompt: string, options: list<string>, correct_index: int|null, concept: string, explanation: string|null, model_answer?: string, key_points?: list<string>}>
@@ -424,7 +422,11 @@ class LessonAssessmentService
         return [...$multipleChoice, ...$essays];
     }
 
-    /** @param list<array{type: string}> $questions */
+    /**
+     * Returns whether the given questions include an essay question.
+     *
+     * @param  list<array{type: string}>  $questions
+     */
     private function containsEssay(array $questions): bool
     {
         foreach ($questions as $question) {
@@ -437,7 +439,7 @@ class LessonAssessmentService
     }
 
     /**
-     * Grade every essay in one AI call, falling back to a local keyword check.
+     * Grades every essay question in one AI call if the provider is enabled. Essays that the AI does not grade are graded with a local keyword check.
      *
      * @param  array<int|string, mixed>  $selections
      * @return array<string, array{correct: bool, feedback: string}>
@@ -508,7 +510,11 @@ class LessonAssessmentService
         return $results;
     }
 
-    /** @return array{correct: bool, feedback: string} */
+    /**
+     * Grades one essay answer locally by checking its length and coverage of keywords from the model answer and key points. Returns whether the answer is correct and feedback text for the student.
+     *
+     * @return array{correct: bool, feedback: string}
+     */
     private function gradeEssayLocally(AssessmentQuestion $question, string $answer): array
     {
         $answer = trim($answer);
@@ -555,7 +561,7 @@ class LessonAssessmentService
     }
 
     /**
-     * A deterministic paper for offline use and provider outages.
+     * Returns deterministic fallback multiple choice questions built from the lesson content. Used when no AI provider is configured or when AI output is insufficient.
      *
      * @return list<array{type: string, prompt: string, options: list<string>, correct_index: int, concept: string, explanation: string}>
      */
@@ -632,6 +638,8 @@ class LessonAssessmentService
     }
 
     /**
+     * Returns a deterministic fallback essay question built from the lesson content, with a model answer and key points.
+     *
      * @return array{type: string, prompt: string, options: list<string>, correct_index: null, concept: string, explanation: string, model_answer: string, key_points: list<string>}
      */
     private function fallbackEssay(Lesson $lesson, Course $course): array
@@ -652,6 +660,8 @@ class LessonAssessmentService
     }
 
     /**
+     * Builds one multiple choice question with the correct answer placed at the requested position. Fills the option list if needed.
+     *
      * @param  list<string>  $distractors
      * @return array{type: string, prompt: string, options: list<string>, correct_index: int, concept: string, explanation: string}
      */
@@ -691,6 +701,8 @@ class LessonAssessmentService
     }
 
     /**
+     * Adds filler options until the option list has four options, then returns at most four options.
+     *
      * @param  list<string>  $options
      * @return list<string>
      */
@@ -709,7 +721,11 @@ class LessonAssessmentService
         return array_slice(array_values($options), 0, 4);
     }
 
-    /** @return Collection<int, Lesson> */
+    /**
+     * Returns the other published lessons in the course, excluding the given lesson. This method reads from the database.
+     *
+     * @return Collection<int, Lesson>
+     */
     private function otherLessons(Course $course, Lesson $lesson): Collection
     {
         $course->loadMissing([

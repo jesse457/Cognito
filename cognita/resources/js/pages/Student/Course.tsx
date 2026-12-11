@@ -23,10 +23,22 @@ import type {
     StudentSectionView as SectionRow,
 } from '@/types';
 
+/**
+ * Props for the student course page.
+ *
+ * @property enrolled - Whether the student is enrolled in the course.
+ * @property can_access - Whether the student can open the course lessons.
+ * @property can_enroll - Whether the student can enrol in the course.
+ * @property payment - Payment state for this course.
+ * @property course - The course shown on the page.
+ * @property progress - The student's course progress.
+ * @property sections - Course sections with their lessons.
+ * @property sessions - Live sessions for the course.
+ */
 interface CourseProps {
     enrolled: boolean;
     can_access: boolean;
-    enroll_url: string | null;
+    can_enroll: boolean;
     payment: PaymentState;
     course: {
         id: number;
@@ -36,28 +48,44 @@ interface CourseProps {
         is_private: boolean;
         is_paid: boolean;
         price_label: string | null;
-        url: string;
     };
     progress: {
         completed: number;
         total: number;
         percent: number;
-        continue_url: string | null;
+        next_lesson_id: number | null;
     };
     sections: SectionRow[];
     sessions: SessionRow[];
 }
 
+/** Icons shown for each lesson type value. */
 const LESSON_ICONS: Record<string, typeof PlayCircle> = {
     video: PlayCircle,
     article: Article,
     quiz: Exam,
 };
 
+/**
+ * The student course page.
+ *
+ * This page shows the course outline, the student's progress, upcoming
+ * live sessions, and enrolment or payment actions when they are needed.
+ *
+ * @param props.enrolled - Whether the student is enrolled in the course.
+ * @param props.can_access - Whether the student can open the course lessons.
+ * @param props.can_enroll - Whether the student can enrol in the course.
+ * @param props.payment - Payment state for this course.
+ * @param props.course - The course shown on the page.
+ * @param props.progress - The student's course progress.
+ * @param props.sections - Course sections with their lessons.
+ * @param props.sessions - Live sessions for the course.
+ * @returns The course page.
+ */
 export default function StudentCourse({
     enrolled,
     can_access: canAccess,
-    enroll_url: enrollUrl,
+    can_enroll: canEnroll,
     payment,
     course,
     progress,
@@ -86,15 +114,15 @@ export default function StudentCourse({
                         {locked
                             ? `Lessons unlock once your payment is confirmed. Your current status is ${payment.status_label.toLowerCase()}.`
                             : course.is_paid
-                              ? `This course costs ${course.price_label ?? 'money'}. Enroll first, then complete the payment to unlock the lessons.`
+                              ? `This course costs ${course.price_label ?? 'an amount'}. Enroll first, then complete the payment to unlock the lessons.`
                               : 'This course is free. Enroll once and the first lesson opens immediately.'}
                     </p>
                     {payment.payment_instructions ? (
                         <p className="mt-2 rounded-lg bg-surface/70 p-2.5 text-[12.5px]">{payment.payment_instructions}</p>
                     ) : null}
                     <div className="mt-3 flex flex-wrap gap-2">
-                        {!enrolled && enrollUrl ? (
-                            <form method="post" action={enrollUrl}>
+                        {!enrolled && canEnroll ? (
+                            <form method="post" action={routes.student.courseEnroll(course.id)}>
                                 <input type="hidden" name="_token" value={csrfToken()} />
                                 <button type="submit" className="btn btn-primary btn-sm">
                                     {course.is_paid ? 'Enroll and pay' : 'Enroll for free'}
@@ -168,8 +196,8 @@ export default function StudentCourse({
                             <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${progress.percent}%` }} />
                         </div>
                         <p className="meta mt-2">{progress.percent}% complete</p>
-                        {progress.continue_url ? (
-                            <Link href={progress.continue_url} className="btn btn-primary mt-3 w-full justify-center">
+                        {progress.next_lesson_id !== null ? (
+                            <Link href={routes.student.lesson(progress.next_lesson_id)} className="btn btn-primary mt-3 w-full justify-center">
                                 {progress.completed > 0 ? 'Continue learning' : 'Start the course'}
                                 <ArrowRight size={15} weight="bold" aria-hidden="true" />
                             </Link>
@@ -253,8 +281,8 @@ export default function StudentCourse({
                                                         ) : (
                                                             <LockKey size={15} className="shrink-0 text-ink-soft" aria-label="Locked" />
                                                         )}
-                                                        {lesson.unlocked && lesson.url ? (
-                                                            <Link href={lesson.url} className="btn btn-quiet btn-sm">
+                                                        {lesson.unlocked ? (
+                                                            <Link href={routes.student.lesson(lesson.id)} className="btn btn-quiet btn-sm">
                                                                 Open
                                                                 <ArrowRight size={14} aria-hidden="true" />
                                                             </Link>
@@ -281,7 +309,7 @@ export default function StudentCourse({
                         <h2 className="section-title mt-1">One lesson at a time</h2>
                         <p className="mt-2 text-[12.5px] leading-relaxed text-ink-muted">
                             Read or watch a lesson, then pass its short check. Each check asks a few questions and needs 70% to pass.
-                            Passing opens the next lesson; misses become study notes for your AI tutor.
+                            Passing opens the next lesson. Incorrect answers are recorded as study notes for your AI tutor.
                         </p>
                     </div>
 
@@ -303,7 +331,7 @@ export default function StudentCourse({
                                         <p className="meta mt-0.5">
                                             {session.lesson ?? 'Course'} · {formatMoment(session.starts_at)}
                                         </p>
-                                        <a href={session.join_url} className="btn btn-quiet btn-sm mt-2">
+                                        <a href={routes.call(session.classroom_id)} className="btn btn-quiet btn-sm mt-2">
                                             Open class
                                             <ArrowRight size={14} aria-hidden="true" />
                                         </a>

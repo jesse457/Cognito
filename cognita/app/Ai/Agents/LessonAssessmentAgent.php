@@ -16,11 +16,9 @@ use Laravel\Ai\Promptable;
 use Stringable;
 
 /**
- * Writes the assessment that follows one lesson.
+ * Writes the assessment questions for one lesson.
  *
- * The agent only sees this lesson's material, so every question is grounded in
- * what the student just read or watched. Large lessons also get an essay
- * question, while shorter lessons lean on more multiple-choice questions.
+ * The agent receives only material from that lesson. For a large lesson, the application can also request essay questions. Shorter lessons use multiple choice questions.
  */
 #[Strict]
 #[MaxTokens(2000)]
@@ -28,7 +26,11 @@ class LessonAssessmentAgent implements Agent, HasProviderOptions, HasStructuredO
 {
     use Promptable;
 
-    /** @param array<string, mixed> $outline */
+    /**
+     * Creates the agent for a lesson with its outline, question count and essay count.
+     *
+     * @param  array<string, mixed>  $outline
+     */
     public function __construct(
         public Lesson $lesson,
         public array $outline,
@@ -36,6 +38,7 @@ class LessonAssessmentAgent implements Agent, HasProviderOptions, HasStructuredO
         public int $essayCount = 0,
     ) {}
 
+    /** Returns the system instructions for this agent, including the context provided to the constructor. */
     public function instructions(): Stringable|string
     {
         $material = json_encode($this->outline, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -73,7 +76,11 @@ LESSON OUTLINE:
 PROMPT;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Returns provider options for the given provider from configuration.
+     *
+     * @return array<string, mixed>
+     */
     public function providerOptions(Lab|string $provider): array
     {
         $name = $provider instanceof Lab ? $provider->value : $provider;
@@ -82,7 +89,11 @@ PROMPT;
         return is_array($options) ? $options : [];
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Returns the structured output schema for the assessment questions.
+     *
+     * @return array<string, mixed>
+     */
     public function schema(JsonSchema $schema): array
     {
         return [

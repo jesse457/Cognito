@@ -32,6 +32,17 @@ class PollController extends Controller
         private readonly BoardSessions $sessions,
     ) {}
 
+    /**
+     * Returns the polls of the current live session as JSON, with counts and
+     * the viewer's own response.
+     *
+     * No database records are written. Returns an empty poll list when no
+     * session is live.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Classroom  $classroom  Classroom that owns the session.
+     * @return JsonResponse JSON body contains a `data` key with `polls`. Each poll has the payload from payload().
+     */
     public function index(Request $request, Classroom $classroom): JsonResponse
     {
         /** @var User $user */
@@ -49,8 +60,7 @@ class PollController extends Controller
             ->where('classroom_id', $classroom->getKey())
             ->where('call_session_id', $session->getKey())
             ->with([
-                // Choice polls only need counts; the viewer's own row is all the
-                // state the page shows besides them.
+                // Choice polls need option counts. The viewer's own response is also loaded.
                 'options' => fn ($query) => $query->withCount('responses'),
                 'responses' => fn ($query) => $query->where('user_id', $user->getKey()),
             ])
@@ -59,9 +69,8 @@ class PollController extends Controller
             ->limit(12)
             ->get();
 
-        // Open-answer polls show every written answer; the rest never need the
-        // response rows at all. This endpoint is polled every few seconds, so it
-        // must not hydrate one model per student per poll.
+        // Only open-answer polls need response bodies. Other polls use counts
+        // only. Response bodies for open-answer polls are loaded in one query.
         $writtenAnswers = $this->writtenAnswers($polls);
 
         $host = (int) $classroom->instructor_id === (int) $user->getKey();
@@ -81,6 +90,17 @@ class PollController extends Controller
         ]);
     }
 
+    /**
+     * Creates a poll in the live session and returns it as JSON.
+     *
+     * Closes any poll that is still open, then creates the poll and its
+     * options in the database inside one transaction. Throws a validation
+     * exception on `poll` when no class session is live.
+     *
+     * @param  StorePollRequest  $request  Validated poll kind, question, duration, and options.
+     * @param  Classroom  $classroom  Classroom that owns the session.
+     * @return JsonResponse Status 201 with a `data` key containing the poll payload from payload().
+     */
     public function store(StorePollRequest $request, Classroom $classroom): JsonResponse
     {
         /** @var User $user */
@@ -92,7 +112,7 @@ class PollController extends Controller
 
         if ($session === null) {
             throw ValidationException::withMessages([
-                'poll' => 'Start the class before opening a poll.',
+                'poll' => 'Please start the class before opening a poll.',
             ]);
         }
 
@@ -135,6 +155,19 @@ class PollController extends Controller
         ], 201);
     }
 
+    /**
+     * Records or changes the caller answer to the current poll and returns the
+     * poll as JSON.
+     *
+     * Writes one response record for the user in the database. Throws a
+     * validation exception when the poll is closed or when a choice poll
+     * answer is not one of its options.
+     *
+     * @param  Request  $request  Validated `option_id` for choice polls or `body` for open-answer polls.
+     * @param  Classroom  $classroom  Classroom that owns the poll.
+     * @param  Poll  $poll  Poll being answered.
+     * @return JsonResponse JSON body contains a `data` key with the poll payload from payload().
+     */
     public function respond(Request $request, Classroom $classroom, Poll $poll): JsonResponse
     {
         /** @var User $user */
@@ -146,7 +179,7 @@ class PollController extends Controller
 
         if (! $poll->isOpen()) {
             throw ValidationException::withMessages([
-                'poll' => 'Voting has closed for this poll.',
+                'poll' => 'This poll has closed and no longer accepts responses.',
             ]);
         }
 
@@ -160,7 +193,7 @@ class PollController extends Controller
 
             if ($option === null) {
                 throw ValidationException::withMessages([
-                    'option_id' => 'Choose one of the options in this poll.',
+                    'option_id' => 'Please choose one of the options in this poll.',
                 ]);
             }
 
@@ -199,6 +232,16 @@ class PollController extends Controller
         ]);
     }
 
+    /**
+     * Closes the current poll and returns it as JSON.
+     *
+     * Writes the close time in the database when the poll is still open.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Classroom  $classroom  Classroom that owns the poll.
+     * @param  Poll  $poll  Poll to close.
+     * @return JsonResponse JSON body contains a `data` key with the poll payload from payload().
+     */
     public function close(Request $request, Classroom $classroom, Poll $poll): JsonResponse
     {
         /** @var User $user */
@@ -219,11 +262,22 @@ class PollController extends Controller
         ]);
     }
 
+    /**
+     * Returns the live session and checks that the poll belongs to this
+     * classroom and session.
+     *
+     * Aborts with 404 when no session is live or when the poll belongs to
+     * another classroom or session.
+     *
+     * @param  Classroom  $classroom  Classroom that owns the session.
+     * @param  Poll  $poll  Poll to check.
+     * @return CallSession The live session for the classroom.
+     */
     private function assertPollInSession(Classroom $classroom, Poll $poll): CallSession
     {
         $session = $this->sessions->live($classroom);
 
-        abort_if($session === null, 404, 'No live class session.');
+        abort_if($session === null, 404, 'There is no live class session.');
         abort_unless((int) $poll->classroom_id === (int) $classroom->getKey(), 404);
         abort_unless((int) $poll->call_session_id === (int) $session->getKey(), 404);
 
@@ -231,10 +285,11 @@ class PollController extends Controller
     }
 
     /**
-     * The written answers of the open-answer polls, grouped by poll.
+     * Returns the written answers of the open-answer polls in the collection,
+     * grouped by poll.
      *
-     * @param  Collection<int, Poll>  $polls
-     * @return Collection<int, Collection<int, PollResponse>>
+     * @param  Collection<int, Poll>  $polls  Polls to load answers for.
+     * @return Collection<int, Collection<int, PollResponse>> Responses keyed by poll ID.
      */
     private function writtenAnswers(Collection $polls): Collection
     {
@@ -256,7 +311,16 @@ class PollController extends Controller
             ->groupBy(static fn (PollResponse $response): int => (int) $response->poll_id);
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Formats one poll for a JSON response, with option counts, written
+     * answers, and the viewer's own response.
+     *
+     * @param  Poll  $poll  Poll to format.
+     * @param  User  $viewer  User viewing the poll.
+     * @param  bool  $host  Whether the viewer is the class instructor.
+     * @param  Collection<int, PollResponse>|null  $answers  Written answers for open-answer polls, when preloaded.
+     * @return array<string, mixed> Poll fields: id, question, kind, options, responses, my_response, total_responses, is_open, can_respond, can_close, ends_at, closed_at, seconds_remaining, and created_at.
+     */
     private function payload(Poll $poll, User $viewer, bool $host, ?Collection $answers = null): array
     {
         $myResponse = $poll->responses->firstWhere('user_id', (int) $viewer->getKey());

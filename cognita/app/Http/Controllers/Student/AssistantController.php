@@ -17,14 +17,24 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * The student's workspace assistant: answers across the courses they are
- * enrolled in (see {@see StudentAssistant} for the scope rules). The
- * per-lesson tutor stays on the lesson page.
+ * Shows the student assistant page and answers questions using the courses
+ * the student is enrolled in. Lesson specific questions are handled by the
+ * lesson tutor.
  */
 class AssistantController extends Controller
 {
     use RespondsWithAssistantStream;
 
+    /**
+     * Shows the student assistant page with the courses the student is
+     * enrolled in.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Current request.
+     * @param  StudentAssistant  $assistant  Assistant service that returns enrolled courses.
+     * @return Response Inertia response rendering `Student/Assistant` with payload keys `chat_url` and `courses`. Each course contains id, title, and lessons.
+     */
     public function index(Request $request, StudentAssistant $assistant): Response
     {
         /** @var User $student */
@@ -33,7 +43,6 @@ class AssistantController extends Controller
         $courses = $assistant->enrolledCourses($student);
 
         return Inertia::render('Student/Assistant', [
-            'chat_url' => '/student/assistant/chat',
             'courses' => $courses->map(fn (Course $course): array => [
                 'id' => (int) $course->getKey(),
                 'title' => $course->title,
@@ -42,6 +51,17 @@ class AssistantController extends Controller
         ]);
     }
 
+    /**
+     * Answers one student question using the courses the student is enrolled
+     * in.
+     *
+     * No database records are written by this method. The response is streamed
+     * when the client accepts text/event-stream. Otherwise the buffered answer
+     * is returned as JSON with a `data` key.
+     *
+     * @param  AskAssistantRequest  $request  Validated question and conversation history.
+     * @param  StudentAssistant  $assistant  Assistant service that answers the question.
+     */
     public function store(AskAssistantRequest $request, StudentAssistant $assistant): JsonResponse|StreamedResponse
     {
         /** @var User $student */

@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 interface DateTimePickerProps {
-    /** `''`, `YYYY-MM-DD`, or with mode="datetime" `YYYY-MM-DDTHH:mm`. */
     value: string;
     onChange: (value: string) => void;
     mode?: 'date' | 'datetime';
@@ -55,12 +54,23 @@ function labelFor(value: string, mode: 'date' | 'datetime'): string {
 }
 
 /**
- * The themed date/time picker.
+ * A date and time picker.
  *
- * Native date inputs follow every operating system's chrome, which never
- * matches this UI. This replacement speaks the same string formats the
- * forms already send (`YYYY-MM-DD` / `YYYY-MM-DDTHH:mm`), so swapping it
- * in changes nothing on the server.
+ * Native date inputs use the styling of each operating system and browser.
+ * This picker uses the same string formats as a native input, so the value
+ * sent by a form does not change. The value is an empty string for no value,
+ * YYYY-MM-DD for a date, or YYYY-MM-DDTHH:mm when mode is datetime.
+ *
+ * @param props - Picker value, mode, and state.
+ * @param props.value - The selected date. Use an empty string for no value, YYYY-MM-DD for a date, or YYYY-MM-DDTHH:mm when mode is datetime.
+ * @param props.onChange - Called with the new value string when the user selects a date or time.
+ * @param props.mode - Whether to show a date only or a date and time. Defaults to date.
+ * @param props.id - The identifier for the picker button. Also used to build the time input identifier.
+ * @param props.invalid - Whether the value is invalid. The invalid style is shown when true.
+ * @param props.disabled - Whether the picker is disabled.
+ * @param props.placeholder - The text shown when no date is selected. Defaults to text that asks the user to select a date.
+ * @param props.ariaLabel - The accessible label for the picker button and calendar dialog.
+ * @returns The picker button and, when open, the calendar dialog.
  */
 export default function DateTimePicker({
     value,
@@ -114,7 +124,7 @@ export default function DateTimePicker({
     const year = cursor.getFullYear();
     const month = cursor.getMonth();
     const first = new Date(year, month, 1);
-    // Monday-first offset: JS weeks start Sunday.
+    // The calendar week starts on Monday. JavaScript weeks start on Sunday, so offset the first day.
     const lead = (first.getDay() + 6) % 7;
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const cells: Array<Date | null> = [
@@ -162,7 +172,7 @@ export default function DateTimePicker({
                 )}
             >
                 <CalendarBlank size={16} className="shrink-0 text-ink-soft" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate">{label === '' ? (placeholder ?? 'Pick a date') : label}</span>
+                <span className="min-w-0 flex-1 truncate">{label === '' ? (placeholder ?? 'Select a date.') : label}</span>
                 {value !== '' ? (
                     <span
                         role="button"

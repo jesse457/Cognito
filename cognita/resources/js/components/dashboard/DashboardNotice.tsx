@@ -2,7 +2,16 @@ import { X } from '@phosphor-icons/react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-/** The pale green greeting that opens a dashboard. Dismissible for this visit. */
+/**
+ * A dismissible notice shown at the top of a dashboard.
+ *
+ * The notice stays hidden for the rest of the current page visit after the
+ * user dismisses it.
+ *
+ * @param props - The notice content.
+ * @param props.children - The notice text to show.
+ * @returns The notice element, or null when it has been dismissed.
+ */
 export default function DashboardNotice({ children }: { children: ReactNode }) {
     const [visible, setVisible] = useState(true);
 

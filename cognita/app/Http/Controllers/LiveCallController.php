@@ -44,17 +44,27 @@ class LiveCallController extends Controller
         private readonly CoursePayments $payments,
     ) {}
 
+    /**
+     * Shows the live call page for a classroom, including the board, payment
+     * state, students, and realtime connection details.
+     *
+     * Creates the board record when the classroom has none. No session is
+     * started by this method. The call token is requested separately after the
+     * user joins.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Classroom  $classroom  Classroom that owns the call.
+     * @return Response Inertia response rendering `LiveCall/Room` with payload keys `classroom`, `role`, `session`, `payment`, `viewerId`, `viewerName`, `students`, `assignments`, `board`, `canEditBoard`, `canManageBoard`, `room`, `realtime`, `canSeeAttendance`.
+     */
     public function show(Request $request, Classroom $classroom): Response
     {
         /** @var User $user */
         $user = $request->user();
 
-        /*
-        | The page itself is open to the class (and its instructor) even when a
-        | paid course is still unpaid: that is where the student sees the price
-        | and tells the instructor they have paid. The room and its token stay
-        | behind the joinCall policy, so the paywall and the room share one rule.
-        */
+        // The page is available to the instructor and to enrolled students,
+        // including students who have not paid for a paid course. They can see
+        // the price and notify the instructor. The room token still requires
+        // the joinCall policy.
         $this->authorize('viewCall', $classroom);
 
         $role = $this->role($user, $classroom);
@@ -71,13 +81,9 @@ class LiveCallController extends Controller
         $canManageBoard = $role === 'host';
         $viewerCanDraw = in_array((int) $user->getKey(), $state['allowedDrawerIds'], true);
 
-        /*
-        | The state of the session this student is looking at:
-        |   live     the instructor has the room open,
-        |   waiting  a session was announced and has not started yet,
-        |   passed   the session is over and cannot be rejoined,
-        |   none     the instructor has not announced anything.
-        */
+        // Session states: live means the instructor has the room open.
+        // waiting means a session was announced but has not started.
+        // passed means the session has ended. none means no session was announced.
         $announced = $session ?? $this->sessions->nextScheduled($classroom);
         $sessionState = $this->sessions->stateGiven(
             $classroom,
@@ -117,23 +123,25 @@ class LiveCallController extends Controller
                 'configured' => $this->realtime->configured(),
                 'signalUrl' => $this->realtime->signalUrl($request),
                 'secureUrl' => $this->realtime->secureUrl($request),
-                'tokenUrl' => route('call.token', ['classroom' => $classroom->getKey()]),
-                'doctorUrl' => route('call.doctor', ['classroom' => $classroom->getKey()]),
-                'touchUrl' => route('call.session.touch', ['classroom' => $classroom->getKey()]),
-                'leaveUrl' => route('call.session.leave', ['classroom' => $classroom->getKey()]),
-                'restartUrl' => route('call.session.restart', ['classroom' => $classroom->getKey()]),
-                'endUrl' => route('call.session.end', ['classroom' => $classroom->getKey()]),
+                'classroomId' => (int) $classroom->getKey(),
             ],
-            // The host can pull the register in a spare tab without leaving the call.
-            'attendanceUrl' => $canManageBoard
-                ? route('instructor.classes.attendance', ['classroom' => $classroom->getKey()])
-                : null,
-            'boardUrl' => route('board.update', ['classroom' => $classroom->getKey()]),
-            'boardPdfUrl' => route('board.document.store', ['classroom' => $classroom->getKey()]),
-            'backUrl' => $this->backUrl($role, $classroom),
+            'canSeeAttendance' => $canManageBoard,
         ]);
     }
 
+    /**
+     * Issues a realtime token for the caller to join the call and returns the
+     * current board state as JSON.
+     *
+     * Claims a call seat. For the host this opens the session. For a student
+     * this refreshes the live session and starts an attendance record. Aborts
+     * with 403 when a student requests a token for a waiting, passed, or
+     * missing session, with a message for that session state.
+     *
+     * @param  Request  $request  Current request with an optional `session` token value.
+     * @param  Classroom  $classroom  Classroom that owns the call.
+     * @return JsonResponse JSON body contains a `data` key with the realtime grant fields plus `session`, `board`, and `attendance`.
+     */
     public function token(Request $request, Classroom $classroom): JsonResponse
     {
         /** @var User $user */
@@ -143,19 +151,16 @@ class LiveCallController extends Controller
 
         $role = $this->role($user, $classroom);
 
-        /*
-        | A student may only be handed a voice token for a session that is
-        | actually open. A session that was announced but has not started is
-        | waited for, and one that has passed cannot be rejoined.
-        */
+        // A student receives a token only for a session that is live.
+        // Waiting and passed sessions do not provide a token.
         if ($role === 'participant') {
             $state = $this->sessions->stateFor($classroom);
 
             if ($state !== 'live') {
                 abort(403, match ($state) {
-                    'waiting' => 'The session has not started yet. Wait for the instructor to open the room.',
-                    'passed' => 'This session has ended. It cannot be rejoined.',
-                    default => 'The instructor has not announced a session yet.',
+                    'waiting' => 'The session has not started yet. Please wait for the instructor to open the room.',
+                    'passed' => 'This session has ended and cannot be rejoined.',
+                    default => 'The instructor has not announced a session yet. Please wait for a session to be scheduled.',
                 });
             }
         }
@@ -167,9 +172,8 @@ class LiveCallController extends Controller
 
         $this->seats->claim($classroom, $user, $request->session()->getId());
 
-        // Joining opens the room for a host, and joins the open one for a
-        // student: either way the joiner is handed the ink that is on the board
-        // at that moment.
+        // Joining opens the room for the host. For a student it joins the live
+        // session. The response includes the current board state.
         $room = $role === 'host'
             ? $this->sessions->open($classroom, $user)
             : $this->sessions->touch($this->sessions->live($classroom));
@@ -187,8 +191,14 @@ class LiveCallController extends Controller
     }
 
     /**
-     * Plain-language health report for the caller's own address: the browser
-     * shows it when a join fails, so the reason is never just "Reconnecting".
+     * Returns a connection diagnostic report for the caller address, which the
+     * browser shows when joining the call fails.
+     *
+     * No database records are written.
+     *
+     * @param  Request  $request  Current request.
+     * @param  Classroom  $classroom  Classroom that owns the call.
+     * @return JsonResponse JSON body contains a `data` key with the diagnostic report from the realtime provider.
      */
     public function doctor(Request $request, Classroom $classroom): JsonResponse
     {
@@ -205,12 +215,25 @@ class LiveCallController extends Controller
         ]);
     }
 
+    /**
+     * Returns `host` when the user owns the classroom and `participant`
+     * otherwise.
+     *
+     * @param  User  $user  User requesting the call.
+     * @param  Classroom  $classroom  Classroom that owns the call.
+     * @return string Either `host` or `participant`.
+     */
     private function role(User $user, Classroom $classroom): string
     {
         return (int) $classroom->instructor_id === (int) $user->getKey() ? 'host' : 'participant';
     }
 
-    /** @return list<array{id: int, name: string, can_draw: bool}> */
+    /**
+     * Lists the students in a classroom with their current drawing permission.
+     *
+     * @param  Classroom  $classroom  Classroom whose students are listed.
+     * @return list<array{id: int, name: string, can_draw: bool}>
+     */
     private function students(Classroom $classroom): array
     {
         $permissions = $this->draw->allowed((int) $classroom->getKey());
@@ -227,7 +250,12 @@ class LiveCallController extends Controller
             ->all();
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * Lists assignments for a classroom with submission counts.
+     *
+     * @param  Classroom  $classroom  Classroom whose assignments are listed.
+     * @return list<array<string, mixed>>
+     */
     private function assignments(Classroom $classroom): array
     {
         return $classroom->assignments()
@@ -248,27 +276,23 @@ class LiveCallController extends Controller
                 'submissions_count' => (int) $assignment->submissions_count,
                 'graded_count' => (int) $assignment->graded_count,
                 'file_name' => $assignment->file_name,
-                'file_url' => $assignment->file_path === null
-                    ? null
-                    : route('instructor.assignments.brief', ['assignment' => $assignment->getKey()]),
-                'url' => route('instructor.assignments.show', ['assignment' => $assignment->getKey()]),
+                'has_file' => $assignment->file_path !== null,
             ])
             ->values()
             ->all();
     }
 
-    /** @return array{id: int, ping_url: string, leave_url: string} */
+    /**
+     * Starts attendance for a student in a call session and returns its client
+     * payload.
+     *
+     * @param  Classroom  $classroom  Classroom that owns the call.
+     * @param  User  $user  Student joining the call.
+     * @param  CallSession  $session  Live call session.
+     * @return array{id: int, ping_url: string, leave_url: string}
+     */
     private function startAttendance(Classroom $classroom, User $user, CallSession $session): array
     {
         return $this->attendance->payload($this->attendance->start($classroom, $user, $session));
-    }
-
-    private function backUrl(string $role, Classroom $classroom): string
-    {
-        if ($role === 'host') {
-            return route('instructor.classes.show', ['classroom' => $classroom->getKey()]);
-        }
-
-        return route('student.home');
     }
 }

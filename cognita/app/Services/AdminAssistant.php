@@ -25,20 +25,20 @@ use Generator;
 use Throwable;
 
 /**
- * The administrator's system informant.
+ * Provides the administrator assistant.
  *
- * It answers from a server-computed snapshot of platform aggregates,
- * recomputed on every question, so figures are never invented and never
- * stale. The snapshot holds counts and totals only — no credentials and no
- * per-person records — and the assistant is read-only.
+ * The assistant answers questions from a snapshot of platform aggregate counts and totals. The snapshot is recomputed for each question. It contains no credentials and no individual user records. The assistant does not modify data.
  */
 class AdminAssistant
 {
     use AssistantPrompts;
 
+    /** Creates the assistant with the learning AI service. */
     public function __construct(private LearningAi $ai) {}
 
     /**
+     * Answers an administrator question. Uses the AI provider if it is enabled and available. Otherwise, returns a local answer built from the current snapshot. Reads aggregate data from the database.
+     *
      * @param  list<array{role: string, text: string}>  $history
      * @return array{answer: string, source: 'ai'|'local', context: array<string, mixed>, notice: string|null}
      */
@@ -48,6 +48,8 @@ class AdminAssistant
     }
 
     /**
+     * Streams an answer to an administrator question as a sequence of events. The events have the types start, delta, notice and done.
+     *
      * @param  list<array{role: string, text: string}>  $history
      * @return Generator<int, array<string, mixed>>
      */
@@ -69,13 +71,13 @@ class AdminAssistant
     }
 
     /**
-     * Platform aggregates, keyed for both the model prompt and the page.
+     * Returns the current platform aggregate counts and totals. The result is used in the model prompt and on the page. This method reads from the database.
      *
      * @return array<string, mixed>
      */
     public function snapshot(): array
     {
-        // One grouped query per dimension instead of one COUNT(*) per bucket.
+        // One grouped query is used for each dimension instead of one count query for each group.
         $usersByRole = User::query()->selectRaw('role, count(*) as aggregate')->groupBy('role')->pluck('aggregate', 'role');
         $usersByStatus = User::query()->selectRaw('status, count(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status');
         $coursesByStatus = Course::query()->selectRaw('status, count(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status');
@@ -129,6 +131,8 @@ class AdminAssistant
     }
 
     /**
+     * Resolves an answer for an administrator question. Calls the AI provider over HTTP if it is enabled. If the provider is unavailable or returns no answer, returns a local answer from the snapshot.
+     *
      * @param  list<array{role: string, text: string}>  $history
      * @return array{answer: string, source: 'ai'|'local', context: array<string, mixed>, notice: string|null}
      */
@@ -174,7 +178,11 @@ class AdminAssistant
         return ['answer' => $answer, 'source' => 'ai', 'context' => $context, 'notice' => $notice];
     }
 
-    /** @param  array<string, mixed>  $snapshot */
+    /**
+     * Returns a local answer for an administrator question from the snapshot, without calling the AI provider.
+     *
+     * @param  array<string, mixed>  $snapshot
+     */
     private function fallbackAnswer(string $question, array $snapshot): string
     {
         $text = mb_strtolower($question);
@@ -201,7 +209,7 @@ class AdminAssistant
                 '- Successful payments collected: '.$this->money((int) $snapshot['payments']['succeeded_cents']),
                 '- Payment transactions pending: '.$snapshot['payments']['pending'].', failed: '.$snapshot['payments']['failed'],
                 '- Enrolments awaiting instructor confirmation: '.$snapshot['enrollments']['awaiting_payment_confirmation'],
-                '- Payouts — pending: '.$snapshot['payouts']['pending'].', in transit: '.$snapshot['payouts']['in_transit'].', paid: '.$snapshot['payouts']['paid'].', failed: '.$snapshot['payouts']['failed'],
+                '- Payouts pending: '.$snapshot['payouts']['pending'].', in transit: '.$snapshot['payouts']['in_transit'].', paid: '.$snapshot['payouts']['paid'].', failed: '.$snapshot['payouts']['failed'],
                 'Record-level detail lives on each instructor\'s Payouts screen and the course rosters.',
             ]),
             (bool) preg_match('/enrol/', $text) => $this->section(
@@ -219,6 +227,8 @@ class AdminAssistant
     }
 
     /**
+     * Formats one snapshot section as a heading, a list of values and a pointer to the relevant console screen.
+     *
      * @param  array<string, mixed>  $values
      */
     private function section(string $title, array $values, string $pointer): string
@@ -234,12 +244,17 @@ class AdminAssistant
         return implode("\n", $lines);
     }
 
+    /** Formats an amount in cents for display, with the amount in minor units in parentheses. */
     private function money(int $cents): string
     {
         return number_format($cents / 100, 2).' (minor units: '.$cents.')';
     }
 
-    /** @param  array<string, mixed>  $snapshot */
+    /**
+     * Formats the snapshot as text for the model prompt.
+     *
+     * @param  array<string, mixed>  $snapshot
+     */
     private function formatSnapshot(array $snapshot): string
     {
         $lines = [];
@@ -261,6 +276,7 @@ class AdminAssistant
         return implode("\n", $lines);
     }
 
+    /** Returns the configured timeout for AI provider requests, in seconds. */
     private function timeout(): int
     {
         return max(5, (int) config('services.study.tutor.timeout', 30));

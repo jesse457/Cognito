@@ -8,19 +8,15 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
 /**
- * The three time labels a dashboard needs, written once.
+ * Formats dates and durations for dashboards.
  *
- * Every number on the instructor and student dashboards is a *length of time*
- * or a *moment in the past*, and both read badly as raw values ("0.4 hours",
- * "2026-11-04 09:12"). These helpers turn them into the phrasing a person uses
- * out loud: "12 min", "just now", "Attended Mon 3 Nov".
+ * The helpers format a length of time or a moment in the past as readable text. For example, a duration can be returned as "12 min" and a recent time can be returned as "just now".
  *
- * Kept free of Eloquent, of the app's own models and of the container so it can
- * be unit tested against a frozen clock.
+ * This class does not use Eloquent models or the application container. It can therefore be unit tested with a fixed clock.
  */
 final class HumanTime
 {
-    /** A length of time: "0s", "45s", "12 min", "1 h 05 min", "3 h". */
+    /** Formats a length of time in seconds. Returns values such as "0s", "45s", "12 min", "1 h 05 min" and "3 h". */
     public static function duration(int $seconds): string
     {
         $seconds = max(0, $seconds);
@@ -44,8 +40,7 @@ final class HumanTime
     }
 
     /**
-     * How long ago: "just now", "12 min ago", "3 h ago", "yesterday",
-     * "4 days ago", then a date for anything older than a week.
+     * Returns how long ago the given time was. Returns values such as "just now", "12 min ago", "3 h ago", "yesterday" and "4 days ago". Times older than a week are returned as a date.
      */
     public static function ago(?CarbonInterface $at): string
     {
@@ -56,8 +51,7 @@ final class HumanTime
         $reference = Carbon::now();
         $delta = $reference->getTimestamp() - $at->getTimestamp();
 
-        // A clock that runs slightly backwards should read as "just now", not
-        // as a future event.
+        // A time slightly in the future is reported as "just now".
         if ($delta < 60) {
             return 'just now';
         }
@@ -83,7 +77,7 @@ final class HumanTime
         return $at->copy()->format('j M');
     }
 
-    /** A day as a person says it: "Today", "Yesterday", "Mon 3 Nov". */
+    /** Returns the day label for the given time. Returns "Today", "Yesterday" or a date such as "Mon 3 Nov". */
     public static function day(?CarbonInterface $at): string
     {
         if ($at === null) {
@@ -105,13 +99,12 @@ final class HumanTime
     }
 
     /**
-     * A moment that is still to come: "in 20 min", "Today · 15:00",
-     * "Tomorrow · 09:00", then a date for anything further out.
+     * Returns the label for a time that is in the future. Returns values such as "in 20 min", "Today · 15:00" and "Tomorrow · 09:00". Times further in the future are returned as a date and time.
      */
     public static function until(?CarbonInterface $at): string
     {
         if ($at === null) {
-            return 'Not scheduled';
+            return 'No time is scheduled.';
         }
 
         $now = Carbon::now();
@@ -136,37 +129,37 @@ final class HumanTime
         return $at->copy()->format('D j M · H:i');
     }
 
-    /** The label a student dashboard shows for their last attended class. */
+    /** Returns the label shown on the student dashboard for the last attended class. */
     public static function lastAttended(?string $date): string
     {
         if ($date === null) {
-            return 'Not in a call yet';
+            return 'You have not joined a call yet.';
         }
 
         $day = self::day(Carbon::parse($date));
 
         return match ($day) {
-            'Today' => 'In the call today',
-            'Yesterday' => 'Last in class yesterday',
-            default => 'Last in class '.$day,
+            'Today' => 'You were in a call today.',
+            'Yesterday' => 'You were last in class yesterday.',
+            default => 'You were last in class on '.$day,
         };
     }
 
-    /** The label an instructor card shows for a class's most recent room. */
+    /** Returns the label shown on the instructor dashboard for the most recent room for a class. */
     public static function lastOpened(bool $isLive, ?string $at): string
     {
         if ($isLive) {
-            return 'Room is open';
+            return 'The room is currently open.';
         }
 
         if ($at === null) {
-            return 'Not opened yet';
+            return 'The room has not been opened yet.';
         }
 
-        return 'Last open '.self::ago(Carbon::parse($at));
+        return 'The room was last opened '.self::ago(Carbon::parse($at)).'.';
     }
 
-    /** "Today · 09:12", the label an attendance row wants. */
+    /** Returns the day and time label for an attendance row. For example, it can return "Today · 09:12". */
     public static function dayAt(?CarbonInterface $at): string
     {
         if ($at === null) {

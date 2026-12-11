@@ -14,6 +14,7 @@ import type { FormEvent } from "react";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
 import KeyChip from "@/components/ui/KeyChip";
+import FilterBar from "@/components/ui/FilterBar";
 import SearchInput from "@/components/ui/SearchInput";
 import Select from "@/components/ui/Select";
 import Stat from "@/components/ui/Stat";
@@ -25,6 +26,24 @@ import Modal from "@/components/ui/Modal";
 import { Field } from "@/components/ui/Field";
 import { useForm } from "@inertiajs/react";
 
+/**
+ * A class shown in the student classes table.
+ *
+ * @property id - The class ID.
+ * @property name - The class name.
+ * @property join_code - The class key.
+ * @property course - The course name, or null if the class has no course.
+ * @property instructor - The instructor name, or null if unavailable.
+ * @property members - The number of students in the class.
+ * @property live - Whether a call is currently open for the class.
+ * @property is_member - Whether the student is a member of the class.
+ * @property last_attended - The date the student last attended, formatted for display.
+ * @property sessions - The number of calls joined.
+ * @property time_in_class - Total time in class, formatted for display.
+ * @property days - The number of days attended.
+ * @property materials - The number of files attached to the class.
+ * @property payment - Payment state for this class.
+ */
 interface ClassroomCard {
     id: number;
     name: string;
@@ -40,10 +59,16 @@ interface ClassroomCard {
     days: number;
     materials: number;
     payment: PaymentState;
-    call_url: string;
-    class_url: string;
 }
 
+/**
+ * Props for the student classes page.
+ *
+ * @property filters - The current search text, course, and live filters.
+ * @property stats - Totals for classes, courses, live classes, and files.
+ * @property courses - Courses the student can filter by.
+ * @property classrooms - Classes shown in the table.
+ */
 interface ClassroomsPageProps {
     filters: { q: string; course: number | null; live: boolean };
     stats: {
@@ -56,6 +81,19 @@ interface ClassroomsPageProps {
     classrooms: ClassroomCard[];
 }
 
+/**
+ * The student classes page.
+ *
+ * This page lists classes the student has joined with a class key. The
+ * student can search and filter the list, open a class, join a live call,
+ * or join a class with a key.
+ *
+ * @param props.filters - The current search text, course, and live filters.
+ * @param props.stats - Totals shown above the table.
+ * @param props.courses - Courses the student can filter by.
+ * @param props.classrooms - Classes shown in the table.
+ * @returns The classes list page.
+ */
 export default function StudentClassrooms({
     filters,
     stats,
@@ -100,9 +138,9 @@ export default function StudentClassrooms({
         navigate();
     }
 
-    // Search as you type (debounced): the select and live toggle already
-    // navigate immediately, so a submit button only for the text field
-    // would make the same bar behave two different ways.
+    // Text search updates after a short delay. The course select and live
+    // toggle navigate immediately. A submit button for text search only
+    // would make the same filter bar behave in two different ways.
     const firstSearch = useRef(true);
 
     useEffect(() => {
@@ -139,134 +177,136 @@ export default function StudentClassrooms({
             <header>
                 <h1 className="page-title">My classes</h1>
                 <p className="page-sub">
-                    Search the classes you joined with a key, open one for its
-                    attendance and materials, or jump straight into a live room.
+                    Search the classes you joined with a key. Open a class to see its attendance and materials, or
+                    open a live room.
                 </p>
             </header>
 
-            <form
-                onSubmit={submit}
-                className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
-                role="search"
-            >
-                <SearchInput
-                    className="flex-1"
-                    value={q}
-                    onChange={setQ}
-                    placeholder="Class, course, instructor or key"
-                    ariaLabel="Search classes"
-                />
+            <form onSubmit={submit} role="search">
+                <div className="flex items-center gap-2.5">
+                    <FilterBar active={filtering}>
+                        <div className="w-[200px]">
+                            <Select
+                                value={course}
+                                ariaLabel="Course"
+                                onChange={(next) => {
+                                    setCourse(next);
+                                    navigate({ course: next });
+                                }}
+                                options={[
+                                    { value: "", label: "All courses" },
+                                    ...courses.map((option) => ({
+                                        value: String(option.id),
+                                        label: option.title,
+                                    })),
+                                ]}
+                            />
+                        </div>
 
-                <div className="sm:w-[200px]">
-                    <Select
-                        value={course}
-                        ariaLabel="Course"
-                        onChange={(next) => {
-                            setCourse(next);
-                            navigate({ course: next });
-                        }}
-                        options={[
-                            { value: "", label: "All courses" },
-                            ...courses.map((option) => ({
-                                value: String(option.id),
-                                label: option.title,
-                            })),
-                        ]}
+                        <button
+                            type="button"
+                            aria-pressed={live}
+                            onClick={() => {
+                                setLive(!live);
+                                navigate({ live: !live });
+                            }}
+                            className={cn(
+                                "btn btn-sm h-9 shrink-0 border",
+                                live
+                                    ? "border-live/40 bg-live/10 text-live hover:bg-live/15"
+                                    : "border-line-strong bg-surface text-ink-muted hover:text-ink",
+                            )}
+                        >
+                            <span
+                                className={cn(
+                                    "size-1.5 rounded-full",
+                                    live ? "bg-live" : "bg-ink-soft/50",
+                                )}
+                                aria-hidden="true"
+                            />
+                            Live only
+                        </button>
+
+                        {filtering ? (
+                            <button
+                                type="button"
+                                onClick={reset}
+                                className="h-9 shrink-0 text-[13px] font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline"
+                            >
+                                Clear all
+                            </button>
+                        ) : null}
+                    </FilterBar>
+
+                    <SearchInput
+                        className="flex-1"
+                        value={q}
+                        onChange={setQ}
+                        placeholder="Class, course, instructor or key"
+                        ariaLabel="Search classes"
                     />
                 </div>
-
-                <button
-                    type="button"
-                    aria-pressed={live}
-                    onClick={() => {
-                        setLive(!live);
-                        navigate({ live: !live });
-                    }}
-                    className={cn(
-                        "btn btn-sm shrink-0 border",
-                        live
-                            ? "border-live/40 bg-live/10 text-live hover:bg-live/15"
-                            : "border-line-strong bg-surface text-ink-muted hover:text-ink",
-                    )}
-                >
-                    <span
-                        className={cn(
-                            "size-1.5 rounded-full",
-                            live ? "bg-live" : "bg-ink-soft/50",
-                        )}
-                        aria-hidden="true"
-                    />
-                    Live only
-                </button>
-
-                {filtering ? (
-                    <button
-                        type="button"
-                        onClick={reset}
-                        className="shrink-0 text-[13px] font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline"
-                    >
-                        Clear all
-                    </button>
-                ) : null}
             </form>
 
-            <section
-                aria-labelledby="class-list-heading"
-                className="flex flex-col gap-4"
-            >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 id="class-list-heading" className="section-title">
-                        {filtering
-                            ? `${pluralize(classrooms.length, "match")}`
-                            : "All your classes"}
-                    </h2>
-                    <p className="meta">
-                        Each class is one group call and one board.
-                    </p>
+            <section className="card" aria-labelledby="class-list-heading">
+                <div className="card-head">
+                    <div>
+                        <h2 id="class-list-heading" className="section-title">
+                            {filtering
+                                ? `${pluralize(classrooms.length, "match")}`
+                                : "All your classes"}
+                        </h2>
+                        <p className="meta mt-0.5">
+                            Each class is one group call and one board.
+                        </p>
+                    </div>
+                    <span className={cn("chip", stats.live > 0 ? "chip-live" : "chip-neutral")}>
+                        {pluralize(stats.live, "live")}
+                    </span>
                 </div>
 
                 {classrooms.length === 0 ? (
-                    <div className="card">
-                        <EmptyState
-                            title={
-                                filtering
-                                    ? "No classes match those filters"
-                                    : "No classes yet"
-                            }
-                            body={
-                                filtering
-                                    ? "Try a different search, course or turn off the live filter."
-                                    : "The key from your instructor is all you need. Type it on the overview page and the class appears here."
-                            }
-                            action={
-                                filtering ? (
-                                    <Button variant="outline" onClick={reset}>
-                                        Clear filters
-                                    </Button>
-                                ) : (
-                                    <Link
-                                        href={routes.student.home}
-                                        className="btn btn-primary"
-                                    >
-                                        Join a class
-                                    </Link>
-                                )
-                            }
-                        />
-                    </div>
+                    <EmptyState
+                        title={
+                            filtering
+                                ? "No classes match those filters"
+                                : "No classes yet"
+                        }
+                        body={
+                            filtering
+                                ? "Try a different search term or course, or turn off the live filter."
+                                : "You only need the key from your instructor. Type it on the overview page and the class appears here."
+                        }
+                        action={
+                            filtering ? (
+                                <Button variant="outline" onClick={reset}>
+                                    Clear filters
+                                </Button>
+                            ) : (
+                                <Link
+                                    href={routes.student.home}
+                                    className="btn btn-primary"
+                                >
+                                    Join a class
+                                </Link>
+                            )
+                        }
+                    />
                 ) : (
-                    <div className="card overflow-x-auto">
-                        <table className="w-full min-w-[820px] text-left">
+                    <div className="table-wrap">
+                        <table className="table">
                             <thead>
-                                <tr className="border-b border-line text-[11px] font-medium tracking-[0.06em] text-ink-soft uppercase">
-                                    <th scope="col" className="px-4 py-2.5 font-medium">Class</th>
-                                    <th scope="col" className="px-4 py-2.5 font-medium">Instructor</th>
-                                    <th scope="col" className="px-4 py-2.5 text-right font-medium">Sessions</th>
-                                    <th scope="col" className="px-4 py-2.5 text-right font-medium">Time</th>
-                                    <th scope="col" className="px-4 py-2.5 text-right font-medium">Files</th>
-                                    <th scope="col" className="px-4 py-2.5 font-medium">Last attended</th>
-                                    <th scope="col" className="px-4 py-2.5 font-medium">Key</th>
-                                    <th scope="col" className="px-4 py-2.5 text-right font-medium"><span className="sr-only">Actions</span></th>
+                                <tr>
+                                    <th className="th">Class</th>
+                                    <th className="th">Instructor</th>
+                                    <th className="th text-right">Sessions</th>
+                                    <th className="th text-right">Time</th>
+                                    <th className="th text-right">Files</th>
+                                    <th className="th">Last attended</th>
+                                    <th className="th">Key</th>
+                                    <th className="th text-right">
+                                        <span className="sr-only">Actions</span>
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -274,14 +314,14 @@ export default function StudentClassrooms({
                                     <tr
                                         key={classroom.id}
                                         className={cn(
-                                            "border-b border-line/70 align-middle transition last:border-0 hover:bg-surface-sunken/50",
+                                            "row-hover",
                                             classroom.live && "bg-live/5",
                                         )}
                                     >
-                                        <td className="px-4 py-3">
-                                            <div className="flex items-center gap-2">
+                                        <td className="td">
+                                            <span className="flex items-center gap-2">
                                                 <Link
-                                                    href={classroom.class_url}
+                                                    href={routes.student.classroom(classroom.id)}
                                                     className="text-[13.5px] font-semibold tracking-[-0.01em] hover:text-brand"
                                                 >
                                                     {classroom.name}
@@ -294,33 +334,33 @@ export default function StudentClassrooms({
                                                         {classroom.payment.price_label}
                                                     </span>
                                                 ) : null}
-                                            </div>
-                                            <p className="meta mt-0.5">
+                                            </span>
+                                            <span className="meta mt-0.5 block">
                                                 {classroom.course ?? "Class"} · {pluralize(classroom.members, "member")}
-                                            </p>
+                                            </span>
                                         </td>
-                                        <td className="px-4 py-3 text-[13px] text-ink-muted">
+                                        <td className="td text-ink-muted">
                                             {classroom.instructor ?? "Instructor"}
                                         </td>
-                                        <td className="px-4 py-3 text-right text-[13px] font-medium tabular-nums">
+                                        <td className="td text-right font-medium tabular-nums">
                                             {classroom.sessions}
                                         </td>
-                                        <td className="px-4 py-3 text-right text-[13px] font-medium tabular-nums">
+                                        <td className="td text-right font-medium tabular-nums">
                                             {classroom.time_in_class}
                                         </td>
-                                        <td className="px-4 py-3 text-right text-[13px] font-medium tabular-nums">
+                                        <td className="td text-right font-medium tabular-nums">
                                             {classroom.materials}
                                         </td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-[13px] text-ink-muted">
+                                        <td className="td whitespace-nowrap text-ink-muted">
                                             {classroom.last_attended}
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td className="td">
                                             <KeyChip code={classroom.join_code} compact />
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td className="td">
                                             <div className="flex items-center justify-end gap-2 whitespace-nowrap">
                                                 {classroom.is_member ? (
-                                                    <Link href={classroom.class_url} className="btn btn-outline btn-sm">
+                                                    <Link href={routes.student.classroom(classroom.id)} className="btn btn-outline btn-sm">
                                                         Open class
                                                         <ArrowRight size={13} weight="bold" aria-hidden="true" />
                                                     </Link>
@@ -336,10 +376,10 @@ export default function StudentClassrooms({
                                                 <Link
                                                     href={
                                                         classroom.payment.required &&
-                                                        !classroom.payment.can_access
-                                                            ? (classroom.payment.payment_page_url ??
-                                                              classroom.call_url)
-                                                            : classroom.call_url
+                                                        !classroom.payment.can_access &&
+                                                        classroom.payment.course_id !== null
+                                                            ? routes.student.coursePayment(classroom.payment.course_id)
+                                                            : routes.call(classroom.id)
                                                     }
                                                     className={cn(
                                                         "btn btn-sm",
@@ -362,6 +402,8 @@ export default function StudentClassrooms({
                         </table>
                     </div>
                 )}
+            </section>
+
                 <Modal
                     open={joinClass}
                     title="Join with a key"
@@ -407,7 +449,6 @@ export default function StudentClassrooms({
                         </div>
                     </form>
                 </Modal>
-            </section>
         </>
     );
 }

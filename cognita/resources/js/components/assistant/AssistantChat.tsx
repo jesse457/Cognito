@@ -2,21 +2,28 @@ import { ArrowUp, Robot, Sparkle, User } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
 import Markdown from '@/components/learning/Markdown';
-import { reportError, useToast } from '@/components/ui/Toast';
+import { notifyError } from '@/lib/alerts';
 import { streamJson } from '@/lib/http';
 import type { AssistantStreamEvent } from '@/types';
 
 interface AssistantChatProps {
-    /** Endpoint that answers in the shared start/delta/notice/done protocol. */
     url: string;
     title: string;
     subtitle: string;
     welcome: string;
     starters: string[];
-    /** Shown under an answer when the server reports which material it used. */
     sourcesLabel?: string;
 }
 
+/**
+ * One message in the assistant conversation.
+ *
+ * @property id - Unique identifier for the message within the conversation.
+ * @property role - The sender of the message, either the user or the assistant.
+ * @property text - The message text.
+ * @property source - How an assistant answer was produced. Set only on assistant messages.
+ * @property resources - Material that the server reported using for an assistant answer.
+ */
 interface Message {
     id: number;
     role: 'user' | 'assistant';
@@ -26,14 +33,22 @@ interface Message {
 }
 
 /**
- * One chat surface for all three role assistants.
+ * A chat panel used by the assistant pages for students, instructors, and administrators.
  *
- * The roles differ in what the server puts in scope — a student's enrolled
- * courses, an instructor's own courses, the admin console's aggregates — not
- * in how the conversation is rendered or streamed.
+ * The server controls which material is in scope for each role. This panel
+ * sends the question and the recent conversation history to the given URL
+ * and shows the streamed answer as it arrives.
+ *
+ * @param props - Chat configuration and text.
+ * @param props.url - The endpoint that receives the question and streams the answer. The endpoint uses the start, delta, notice, and done event types.
+ * @param props.title - The heading shown at the top of the panel.
+ * @param props.subtitle - The text shown under the heading.
+ * @param props.welcome - The first assistant message shown when the panel opens.
+ * @param props.starters - Suggested questions shown before the first user message.
+ * @param props.sourcesLabel - The label shown before the list of resources used for an answer. Defaults to "From".
+ * @returns The chat panel.
  */
 export default function AssistantChat({ url, title, subtitle, welcome, starters, sourcesLabel = 'From' }: AssistantChatProps) {
-    const toast = useToast();
     const [messages, setMessages] = useState<Message[]>([{ id: 0, role: 'assistant', text: welcome }]);
     const [question, setQuestion] = useState('');
     const [pending, setPending] = useState(false);
@@ -84,7 +99,7 @@ export default function AssistantChat({ url, title, subtitle, welcome, starters,
                 }
             });
         } catch (error) {
-            reportError(toast.push, error);
+            notifyError(error);
             notice = answer === ''
                 ? 'I could not answer that just now. Try asking again, or rephrase it in one sentence.'
                 : 'The answer was interrupted before it finished.';
@@ -137,7 +152,7 @@ export default function AssistantChat({ url, title, subtitle, welcome, starters,
                 ) : null}
 
                 {pending && streamText === '' ? (
-                    <p className="text-[13px] text-ink-muted" role="status">Thinking…</p>
+                    <p className="text-[13px] text-ink-muted" role="status">The assistant is thinking.</p>
                 ) : null}
 
                 {!pending && messages.length <= 1 ? (
@@ -209,7 +224,7 @@ function Bubble({ message, sourcesLabel, pending = false }: { message: Message; 
                 {body}
                 {!isUser && !pending && message.source ? (
                     <p className="mt-2 text-[11px] text-ink-muted">
-                        {message.source === 'local' ? 'Put together locally from the material in scope' : 'AI-drafted'}
+                        {message.source === 'local' ? 'This answer was put together locally from the material in scope.' : 'This answer was drafted by AI.'}
                         {message.resources && message.resources.length > 0
                             ? ` · ${sourcesLabel}: ${message.resources.slice(0, 3).join(', ')}`
                             : ''}

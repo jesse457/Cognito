@@ -8,14 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
-/**
- * Cognita is a new system, not an update of an older one.
- *
- * These tests are the rule in executable form: the product schema is
- * written by one migration (Spatie adds its permission tables alongside,
- * and later migrations only add indexes), and no table carries a column
- * from a shape the product does not have any more.
- */
+/** Tests cover the database schema, migrations, tables, and columns. */
 class SchemaTest extends TestCase
 {
     use RefreshDatabase;
@@ -40,20 +33,20 @@ class SchemaTest extends TestCase
 
     public function test_the_schema_has_no_column_from_an_earlier_shape(): void
     {
-        // Ink was never kept, and the pen belongs to one lesson, not to a row.
+        // Drawing strokes and draw permission are not stored in database columns.
         $this->assertFalse(Schema::hasColumn('class_boards', 'strokes'));
         $this->assertFalse(Schema::hasColumn('call_sessions', 'strokes'));
         $this->assertFalse(Schema::hasColumn('class_boards', 'students_can_annotate'));
         $this->assertFalse(Schema::hasColumn('enrollments', 'can_draw'));
 
-        // Enrollment is a course decision; class membership is a separate row.
+        // Enrollments do not have a classroom column.
         $this->assertFalse(Schema::hasColumn('enrollments', 'classroom_id'));
         $this->assertFalse(Schema::hasColumn('payment_transactions', 'classroom_id'));
         $this->assertTrue(Schema::hasColumn('payment_transactions', 'course_id'));
         $this->assertFalse(Schema::hasTable('knowledge_nodes'));
         $this->assertFalse(Schema::hasTable('course_assessments'));
 
-        // The PDF lives in the class library; the board only points at it.
+        // PDF file data is stored on class documents, not on the board.
         $this->assertFalse(Schema::hasColumn('class_boards', 'document_path'));
         $this->assertFalse(Schema::hasColumn('class_boards', 'document_name'));
         $this->assertFalse(Schema::hasColumn('class_boards', 'document_pages'));
@@ -61,7 +54,7 @@ class SchemaTest extends TestCase
         $this->assertTrue(Schema::hasColumn('class_boards', 'document_id'));
         $this->assertTrue(Schema::hasColumn('class_documents', 'pages'));
 
-        // Card money is a Stripe sale; withdrawals move the instructor's share.
+        // Payment and payout columns use Stripe fields.
         $this->assertTrue(Schema::hasColumn('payment_transactions', 'merchant_reference'));
         $this->assertFalse(Schema::hasColumn('payment_transactions', 'provider'));
         $this->assertTrue(Schema::hasColumns('payouts', [

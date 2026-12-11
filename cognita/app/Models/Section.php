@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** One module of a course: a titled group of lessons. */
+/** Stores one section of a course. A section is a titled group of lessons. */
 class Section extends Model
 {
     /** @var list<string> */
@@ -19,6 +19,11 @@ class Section extends Model
         'position',
     ];
 
+    /**
+     * Returns the attribute casts for this model.
+     *
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
@@ -26,13 +31,13 @@ class Section extends Model
         ];
     }
 
-    /** @return BelongsTo<Course, $this> */
+    /** Returns the course relation for this section. @return BelongsTo<Course, $this> */
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
     }
 
-    /** @return HasMany<Lesson, $this> */
+    /** Returns the lessons relation for this section. @return HasMany<Lesson, $this> */
     public function lessons(): HasMany
     {
         return $this->hasMany(Lesson::class)->orderBy('position')->orderBy('id');

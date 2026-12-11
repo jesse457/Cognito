@@ -12,12 +12,7 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Tools\Request;
 use Tests\TestCase;
 
-/**
- * The tutor can look things up and download a picture when it needs one.
- *
- * Both tools are keyless and degrade to a plain answer when the network is
- * unavailable, so a lesson still works offline.
- */
+/** Tests cover the tutor web search and image tools. */
 class TutorToolsTest extends TestCase
 {
     public function test_the_tutor_agent_offers_the_web_and_image_tools(): void

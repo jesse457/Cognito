@@ -8,7 +8,7 @@ use App\Support\MediaDisk;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** A file attached to one lesson of a course. */
+/** Stores a file attached to one lesson in a course. */
 class CourseMaterial extends Model
 {
     /** @var list<string> */
@@ -23,6 +23,11 @@ class CourseMaterial extends Model
         'size',
     ];
 
+    /**
+     * Returns the attribute casts for this model.
+     *
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
@@ -30,30 +35,31 @@ class CourseMaterial extends Model
         ];
     }
 
-    /** @return BelongsTo<Course, $this> */
+    /** Returns the course relation for this course material. @return BelongsTo<Course, $this> */
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
     }
 
-    /** @return BelongsTo<Lesson, $this> */
+    /** Returns the lesson relation for this course material. @return BelongsTo<Lesson, $this> */
     public function lesson(): BelongsTo
     {
         return $this->belongsTo(Lesson::class);
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the uploader relation for this course material. @return BelongsTo<User, $this> */
     public function uploader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by');
     }
 
-    /** The disk the bytes live on. */
+    /** Returns the name of the disk on which this file is stored. */
     public function mediaDisk(): string
     {
         return $this->disk ?: MediaDisk::name();
     }
 
+    /** Returns the file size formatted for display. */
     public function sizeLabel(): string
     {
         return $this->size >= 1_048_576
@@ -61,7 +67,7 @@ class CourseMaterial extends Model
             : number_format($this->size / 1024, 0).' KB';
     }
 
-    /** video, image, pdf, document or archive — what the browser can preview. */
+    /** Returns the kind of this file for preview purposes. Possible values are video, image, pdf, document and archive. */
     public function kind(): string
     {
         $mime = strtolower($this->mime_type ?? '');
@@ -77,7 +83,9 @@ class CourseMaterial extends Model
     }
 
     /**
-     * @return array{id: int, title: string, mime_type: string|null, size_label: string, kind: string, url: string, download_url: string}
+     * Returns the file data used by the course page.
+     *
+     * @return array{id: int, title: string, mime_type: string|null, size_label: string, kind: string}
      */
     public function reference(): array
     {
@@ -87,8 +95,6 @@ class CourseMaterial extends Model
             'mime_type' => $this->mime_type,
             'size_label' => $this->sizeLabel(),
             'kind' => $this->kind(),
-            'url' => route('course-materials.show', ['material' => $this->getKey()]),
-            'download_url' => route('course-materials.show', ['material' => $this->getKey(), 'download' => 1]),
         ];
     }
 }

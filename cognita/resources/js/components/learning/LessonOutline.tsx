@@ -11,6 +11,7 @@ import {
 } from '@phosphor-icons/react';
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { routes } from '@/lib/routes';
 import { cn } from '@/lib/utils';
 import type { StudentLessonRow as LessonRow, StudentSectionView as SectionRow } from '@/types';
 
@@ -30,6 +31,26 @@ interface LessonOutlineProps {
     progress: { completed: number; total: number; percent: number };
 }
 
+/**
+ * A drawer that lists the sections and lessons in a course.
+ *
+ * The drawer shows course progress and, for each lesson, whether it is the
+ * current lesson, completed, available, or locked. Available lessons link
+ * to the lesson page.
+ *
+ * @param props - Drawer state, course sections, and progress.
+ * @param props.open - Whether the drawer is open.
+ * @param props.onClose - Called when the drawer closes.
+ * @param props.sections - The course sections and their lessons.
+ * @param props.currentLessonId - The identifier of the lesson currently open.
+ * @param props.courseTitle - The course title shown in the drawer header.
+ * @param props.courseUrl - The URL that the course outline link points to.
+ * @param props.progress - Course progress counts and percentage.
+ * @param props.progress.completed - The number of completed lessons.
+ * @param props.progress.total - The total number of lessons.
+ * @param props.progress.percent - The completion percentage, from 0 to 100.
+ * @returns The drawer element in a portal, or null when closed.
+ */
 export default function LessonOutline({
     open,
     onClose,
@@ -204,11 +225,11 @@ export default function LessonOutline({
                                                     </>
                                                 );
 
-                                                if (lesson.url && !current) {
+                                                if (lesson.unlocked && !current) {
                                                     return (
                                                         <li key={lesson.id}>
                                                             <Link
-                                                                href={lesson.url}
+                                                                href={routes.student.lesson(lesson.id)}
                                                                 onClick={onClose}
                                                                 className="flex items-center gap-2.5 rounded-lg px-2 py-2 transition hover:bg-surface-sunken"
                                                             >

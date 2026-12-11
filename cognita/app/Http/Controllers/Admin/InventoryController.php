@@ -12,11 +12,18 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Read-only platform inventory: courses and their classes. Admins observe,
- * they do not create or edit teaching content.
+ * Shows all courses and classrooms to administrators for review. This
+ * controller does not create or edit teaching content.
  */
 class InventoryController extends Controller
 {
+    /**
+     * Lists all courses with their instructor and classroom count.
+     *
+     * No database records are written.
+     *
+     * @return Response Inertia response rendering `Admin/Courses` with payload key `courses`. Each course contains id, title, description, instructor, is_paid, price_label, classrooms_count, and created_at.
+     */
     public function courses(): Response
     {
         $this->authorize('viewAdminConsole', User::class);
@@ -42,6 +49,13 @@ class InventoryController extends Controller
         ]);
     }
 
+    /**
+     * Lists all classrooms with their course, instructor, and member count.
+     *
+     * No database records are written.
+     *
+     * @return Response Inertia response rendering `Admin/Classrooms` with payload key `classrooms`. Each classroom contains id, name, course, instructor, members, and created_at.
+     */
     public function classrooms(): Response
     {
         $this->authorize('viewAdminConsole', User::class);

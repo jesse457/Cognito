@@ -1,10 +1,9 @@
 /**
- * The one place a transport is chosen.
+ * Selection of a realtime transport.
  *
- * The server names its provider (`realtime.driver`); this registry maps that
- * name to a client adapter. Adding a provider means adding one entry here and
- * one class under app/Services — no component, no hook and no board code
- * changes.
+ * The server provides the transport name in realtime config. This module maps
+ * that name to a client transport. A new provider requires a new transport
+ * class and an entry in FACTORIES.
  */
 import { LiveKitTransport } from './livekit-transport';
 import { LocalTransport } from './local-transport';
@@ -19,9 +18,18 @@ const FACTORIES: Record<string, TransportFactory> = {
     local: (config, options) => new LocalTransport(config, options),
 };
 
+/**
+ * Creates the transport named by the realtime config.
+ *
+ * Uses the local transport when no provider is configured.
+ *
+ * @param config - The realtime configuration from the server.
+ * @param options - Options passed to the transport constructor.
+ * @returns The transport for the configured driver, or the local transport.
+ */
 export function createCallTransport(config: RealtimeConfig, options: TransportOptions): CallTransport {
-    // No provider credentials on this server? The local adapter still gives a
-    // working board across tabs, which is better than a dead page.
+    // Use the local transport when the server has no provider configured.
+    // It shares board and presence frames between tabs on this device.
     const driver = config.configured ? config.driver : 'local';
     const factory = FACTORIES[driver] ?? FACTORIES.local;
 

@@ -17,14 +17,16 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 | Student routes (prefix: /student, middleware: auth + role:student)
 |--------------------------------------------------------------------------
-| Courses are self-paced and require enrollment. Classes are the live layer:
-| joining with a key also enrolls the student in the linked course.
+| Course routes require enrollment and are completed at the student's own
+| pace. Joining a class with a key also enrolls the student in the linked
+| course.
 |
 */
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
 
-// Self-paced courses: catalogue, enrollment, payment, lessons and assessments.
+// These routes list courses and enroll students. They also handle course
+// payment, lessons, assessments, and the lesson tutor.
 Route::get('courses', [CourseController::class, 'index'])->name('courses.index');
 Route::get('courses/{course}', [CourseController::class, 'show'])
     ->whereNumber('course')
@@ -59,7 +61,8 @@ Route::post('lessons/{lesson}/tutor', [StudyAssistantController::class, 'store']
     ->middleware('throttle:20,1')
     ->name('lessons.tutor');
 
-// Class assignments: the list, one assignment, the submission and its file.
+// These routes list assignments, show one assignment, submit work, and
+// download assignment files.
 Route::get('assignments', [AssignmentController::class, 'index'])->name('assignments.index');
 Route::get('assignments/{assignment}', [AssignmentController::class, 'show'])
     ->whereNumber('assignment')
@@ -82,6 +85,7 @@ Route::get('classes/{classroom}', [ClassroomController::class, 'show'])
 Route::get('attendance', [AttendanceController::class, 'index'])->name('attendance.index');
 Route::get('materials', [MaterialController::class, 'index'])->name('materials.index');
 
-// Workspace assistant across enrolled courses (the lesson tutor stays per-lesson).
+// This assistant answers questions across enrolled courses. The lesson
+// tutor is separate and works within one lesson.
 Route::get('assistant', [AssistantController::class, 'index'])->name('assistant.index');
 Route::post('assistant/chat', [AssistantController::class, 'store'])->middleware('throttle:20,1')->name('assistant.chat');

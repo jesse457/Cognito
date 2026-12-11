@@ -8,17 +8,33 @@ import type { FormEvent } from 'react';
 import Avatar from '@/components/ui/Avatar';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
+import FilterBar from '@/components/ui/FilterBar';
 import SearchInput from '@/components/ui/SearchInput';
 import Select from '@/components/ui/Select';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
 
+/**
+ * One student shown in the instructor students table.
+ *
+ * @property id - The student ID.
+ * @property name - The student's name.
+ * @property email - The student's email address.
+ * @property initials - The student's initials.
+ * @property classes - Classes the student is enrolled in.
+ * @property sessions - The number of sessions joined in the last 30 days.
+ * @property days - The number of days attended in the last 30 days.
+ * @property time_in_class - Total time in class in the last 30 days, formatted for display.
+ * @property last_seen - The date the student was last in a call.
+ * @property present - Whether the student is currently in a call.
+ * @property attended_today - Whether the student has attended a call today.
+ */
 interface StudentRow {
     id: number;
     name: string;
     email: string;
     initials: string;
-    classes: Array<{ id: number; name: string; url: string }>;
+    classes: Array<{ id: number; name: string }>;
     sessions: number;
     days: number;
     time_in_class: string;
@@ -27,6 +43,14 @@ interface StudentRow {
     attended_today: boolean;
 }
 
+/**
+ * Props for the instructor students page.
+ *
+ * @property filters - The current search text and class filter.
+ * @property stats - Totals for students, enrollments, students in call, and students active this week.
+ * @property classrooms - Classes the instructor can filter by.
+ * @property students - Students shown in the table.
+ */
 interface StudentsPageProps {
     filters: { q: string; classroom: number | null };
     stats: { students: number; seats: number; in_call: number; active_week: number };
@@ -34,6 +58,19 @@ interface StudentsPageProps {
     students: StudentRow[];
 }
 
+/**
+ * The instructor students page.
+ *
+ * This page lists students enrolled in the instructor's classes, with
+ * sessions joined and time in class over the last 30 days. The
+ * instructor can search by name or email or filter by class.
+ *
+ * @param props.filters - The current search text and class filter.
+ * @param props.stats - Totals for students and activity.
+ * @param props.classrooms - Classes the instructor can filter by.
+ * @param props.students - Students shown in the table.
+ * @returns The students list page.
+ */
 export default function InstructorStudents({ filters, stats, classrooms, students }: StudentsPageProps) {
     const [q, setQ] = useState(filters.q);
     const selected = classrooms.find((classroom) => classroom.id === filters.classroom) ?? null;
@@ -71,42 +108,45 @@ export default function InstructorStudents({ filters, stats, classrooms, student
             <header>
                 <h1 className="page-title">Students</h1>
                 <p className="page-sub">
-                    Everyone enrolled across your classes, with the calls they joined in the last month. Search a name
-                    or narrow the list to one class.
+                    This list shows everyone enrolled in your classes, with the calls they joined in the last month.
+                    Search by name or email, or filter the list to one class.
                 </p>
             </header>
 
-            <form onSubmit={submit} className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
-                <SearchInput
-                    className="flex-1"
-                    label="Search"
-                    value={q}
-                    onChange={setQ}
-                    placeholder="Name or email"
-                    ariaLabel="Search students"
-                />
+            <form onSubmit={submit} role="search">
+                <div className="flex items-center gap-2.5">
+                    <FilterBar active={filters.classroom !== null}>
+                        <label className="w-[260px]">
+                            <span className="label">Class</span>
+                            <Select
+                                value={filters.classroom === null ? '' : String(filters.classroom)}
+                                onChange={(next) => navigate({ classroom: next })}
+                                options={[
+                                    { value: '', label: 'All classes' },
+                                    ...classrooms.map((classroom) => ({ value: String(classroom.id), label: classroom.name })),
+                                ]}
+                            />
+                        </label>
 
-                <label className="sm:w-[260px]">
-                    <span className="label">Class</span>
-                    <Select
-                        value={filters.classroom === null ? '' : String(filters.classroom)}
-                        onChange={(next) => navigate({ classroom: next })}
-                        options={[
-                            { value: '', label: 'All classes' },
-                            ...classrooms.map((classroom) => ({ value: String(classroom.id), label: classroom.name })),
-                        ]}
+                        {filters.classroom !== null ? (
+                            <Button type="button" variant="quiet" onClick={reset}>
+                                Reset
+                            </Button>
+                        ) : null}
+                    </FilterBar>
+
+                    <SearchInput
+                        className="flex-1"
+                        label="Search"
+                        value={q}
+                        onChange={setQ}
+                        placeholder="Name or email"
+                        ariaLabel="Search students"
                     />
-                </label>
 
-                <div className="flex gap-2">
-                    <Button type="submit" variant="primary">
+                    <Button type="submit" variant="primary" className="h-9 shrink-0">
                         Search
                     </Button>
-                    {filtering ? (
-                        <Button type="button" variant="quiet" onClick={reset}>
-                            Reset
-                        </Button>
-                    ) : null}
                 </div>
             </form>
 
@@ -181,7 +221,7 @@ export default function InstructorStudents({ filters, stats, classrooms, student
                                                 {student.classes.map((classroom) => (
                                                     <Link
                                                         key={classroom.id}
-                                                        href={classroom.url}
+                                                        href={routes.instructor.classroom(classroom.id)}
                                                         className="chip bg-surface-sunken text-ink-muted transition hover:bg-brand-soft hover:text-brand"
                                                     >
                                                         {classroom.name}
@@ -224,7 +264,7 @@ export default function InstructorStudents({ filters, stats, classrooms, student
             </section>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-                <span>Sessions and time cover the last 30 days. “In call” uses the same heartbeat as the register.</span>
+                <span>Sessions and time cover the last 30 days. “In call” uses the same connection check as the register.</span>
                 <Link href={routes.instructor.attendance} className="btn btn-quiet btn-sm">
                     Attendance overview
                     <ArrowRight size={13} weight="bold" aria-hidden="true" />

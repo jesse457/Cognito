@@ -11,26 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * One session of one class: the stretch of time during which people were
- * actually in the call.
+ * Stores one session of one classroom call and the period during which the call was open.
  *
- * It is deliberately a time and a token, not a canvas. Everything drawn in the
- * room lives in the browsers that drew it and in the realtime channel; the row
- * exists so every browser agrees on *which* room they are in, so a new room can
- * blank the board for everybody, and so a room that goes quiet can close itself.
- *
- * A session has a life of its own:
- *
- *   - scheduled  the instructor announced it; students may enter the waiting
- *                room, but nothing is live yet and nobody is recorded,
- *   - live       the instructor opened the room; attendance and ink belong to
- *                this session until they end it,
- *   - ended      the instructor closed it, or its planned window passed without
- *                it ever opening; a student cannot rejoin an ended session.
- *
- * A live session stays live until the instructor presses End class. A lost
- * network, a closed laptop or a rejoin does not end it; the instructor can come
- * back to the same session and everyone keeps their stats.
+ * This model stores the session timing and token only. Board drawings are stored elsewhere. The session status moves from scheduled to live to completed. A scheduled session can be entered by students before it starts, and students wait until the instructor starts it. The instructor ends a live session explicitly. A lost network connection or a rejoin does not end a live session.
  */
 class CallSession extends Model
 {
@@ -51,6 +34,8 @@ class CallSession extends Model
     ];
 
     /**
+     * Returns the attribute casts for this model.
+     *
      * @return array<string, string>
      */
     protected function casts(): array
@@ -64,37 +49,37 @@ class CallSession extends Model
         ];
     }
 
-    /** @return BelongsTo<Classroom, $this> */
+    /** Returns the classroom relation for this call session. @return BelongsTo<Classroom, $this> */
     public function classroom(): BelongsTo
     {
         return $this->belongsTo(Classroom::class);
     }
 
-    /** @return BelongsTo<Course, $this> */
+    /** Returns the course relation for this call session. @return BelongsTo<Course, $this> */
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
     }
 
-    /** @return BelongsTo<Lesson, $this> */
+    /** Returns the lesson relation for this call session. @return BelongsTo<Lesson, $this> */
     public function lesson(): BelongsTo
     {
         return $this->belongsTo(Lesson::class);
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the opener relation for this call session. @return BelongsTo<User, $this> */
     public function opener(): BelongsTo
     {
         return $this->belongsTo(User::class, 'opened_by');
     }
 
-    /** @return HasMany<Poll, $this> */
+    /** Returns the polls relation for this call session. @return HasMany<Poll, $this> */
     public function polls(): HasMany
     {
         return $this->hasMany(Poll::class);
     }
 
-    /** @return BelongsToMany<ClassDocument, $this> */
+    /** Returns the materials relation for this call session. @return BelongsToMany<ClassDocument, $this> */
     public function materials(): BelongsToMany
     {
         return $this->belongsToMany(ClassDocument::class, 'session_materials')
@@ -102,27 +87,26 @@ class CallSession extends Model
             ->orderBy('class_documents.id');
     }
 
+    /** Returns whether this session is live and has not ended. */
     public function isLive(): bool
     {
         return $this->status === LiveSessionStatus::Live && $this->ended_at === null;
     }
 
+    /** Returns whether this session is scheduled. */
     public function isScheduled(): bool
     {
         return $this->status === LiveSessionStatus::Scheduled;
     }
 
+    /** Returns whether this session has the Completed status. */
     public function isEnded(): bool
     {
         return $this->status === LiveSessionStatus::Completed;
     }
 
     /**
-     * Whether this session is behind us.
-     *
-     * A session that was ended by the instructor is behind us. So is one whose
-     * planned window closed without it ever opening: nobody can rejoin a lesson
-     * that never happened.
+     * Returns whether this session is over. A session is over if it has the Completed status, or if it was scheduled and its planned end time has passed without the session being started.
      */
     public function hasPassed(): bool
     {
@@ -138,11 +122,7 @@ class CallSession extends Model
     }
 
     /**
-     * What a student sees when they look at this session.
-     *
-     *   live     the room is open and they can join,
-     *   waiting  the instructor announced it; they wait for it to open,
-     *   passed   it is over; there is nothing to rejoin.
+     * Returns the state of this session as shown to a student. Returns "live" if the room is open and the student can join. Returns "waiting" if the session was announced and has not started yet. Returns "passed" if the session is over and cannot be rejoined.
      */
     public function state(): string
     {

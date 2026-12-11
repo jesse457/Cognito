@@ -8,7 +8,7 @@ use App\Enums\LessonProgressStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** One student's progress through one lesson. */
+/** Stores one student's progress in one lesson. */
 class LessonProgress extends Model
 {
     protected $table = 'lesson_progress';
@@ -23,6 +23,11 @@ class LessonProgress extends Model
         'completed_at',
     ];
 
+    /**
+     * Returns the attribute casts for this model.
+     *
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
@@ -33,18 +38,19 @@ class LessonProgress extends Model
         ];
     }
 
-    /** @return BelongsTo<User, $this> */
+    /** Returns the user relation for this lesson progress. @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    /** @return BelongsTo<Lesson, $this> */
+    /** Returns the lesson relation for this lesson progress. @return BelongsTo<Lesson, $this> */
     public function lesson(): BelongsTo
     {
         return $this->belongsTo(Lesson::class);
     }
 
+    /** Returns whether this progress record has the Completed status. */
     public function isCompleted(): bool
     {
         return $this->status === LessonProgressStatus::Completed;

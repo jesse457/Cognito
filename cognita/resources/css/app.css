@@ -334,28 +334,28 @@ html.dark {
     }
 
     .select-trigger {
-        @apply flex min-h-9 w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-left text-[16px] text-ink transition placeholder:text-ink-soft hover:border-line-strong focus:border-brand focus:ring-2 focus:ring-brand/15 focus:outline-none disabled:pointer-events-none disabled:opacity-50 sm:text-[13.5px];
+        @apply flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 text-left text-[13.5px] text-ink shadow-sm transition placeholder:text-ink-soft hover:border-line-strong focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none disabled:pointer-events-none disabled:opacity-50;
     }
 
     .select-trigger-sm {
-        @apply min-h-7 gap-1.5 rounded-md px-2 py-0.5 text-[11.5px];
+        @apply h-7 gap-1.5 rounded-md px-2 text-[11.5px] shadow-none;
     }
 
     .select-trigger-invalid {
-        @apply border-danger;
+        @apply border-danger focus:border-danger focus:ring-danger/15;
     }
 
     .select-trigger-open {
-        @apply border-brand ring-2 ring-brand/15;
+        @apply border-brand ring-2 ring-brand/20;
     }
 
     .select-menu {
-        @apply fixed z-[80] max-h-72 overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface p-1 shadow-float;
+        @apply fixed z-[80] max-h-72 overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-1.5 shadow-float;
         animation: select-in 140ms cubic-bezier(0.2, 0, 0, 1);
     }
 
     .select-option {
-        @apply flex cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-[13px] text-ink transition-colors duration-100;
+        @apply flex min-h-8 cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-[13px] text-ink transition-colors duration-100;
     }
 
     .select-option-active {

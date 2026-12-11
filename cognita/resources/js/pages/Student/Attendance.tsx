@@ -5,11 +5,22 @@ import {
     TrendUp,
 } from '@phosphor-icons/react';
 import EmptyState from '@/components/ui/EmptyState';
+import FilterBar from '@/components/ui/FilterBar';
 import Select from '@/components/ui/Select';
 import LiveChip from '@/components/ui/LiveChip';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
 
+/**
+ * One call the student joined.
+ *
+ * @property id - The session ID.
+ * @property classroom - The class name.
+ * @property classroom_id - The class ID.
+ * @property when - The session date and time, formatted for display.
+ * @property duration - Time spent in the call, formatted for display.
+ * @property live - Whether the call is still open.
+ */
 interface AttendanceSession {
     id: number;
     classroom: string;
@@ -17,10 +28,21 @@ interface AttendanceSession {
     when: string;
     duration: string;
     live: boolean;
-    href: string;
-    class_url: string;
 }
 
+/**
+ * Attendance totals for one class.
+ *
+ * @property id - The class ID.
+ * @property name - The class name.
+ * @property join_code - The class key.
+ * @property course - The course name, or null if the class has no course.
+ * @property sessions - The number of calls joined.
+ * @property days - The number of days attended.
+ * @property time_in_class - Total time in class, formatted for display.
+ * @property last_attended - The date the student last attended, formatted for display.
+ * @property last_on - The last attendance date, or null.
+ */
 interface ClassSummary {
     id: number;
     name: string;
@@ -33,6 +55,14 @@ interface ClassSummary {
     last_on: string | null;
 }
 
+/**
+ * Props for the student attendance page.
+ *
+ * @property filters - The selected class filter and number of days kept.
+ * @property summary - Attendance totals for the selected period.
+ * @property classrooms - Per-class attendance summaries.
+ * @property sessions - Calls the student joined, newest first.
+ */
 interface AttendancePageProps {
     filters: { classroom: number | null; days: number };
     summary: {
@@ -47,6 +77,19 @@ interface AttendancePageProps {
     sessions: AttendanceSession[];
 }
 
+/**
+ * The student attendance page.
+ *
+ * This page lists calls the student joined, with duration and status.
+ * Attendance is recorded automatically and uses the same register as the
+ * instructor view.
+ *
+ * @param props.filters - The selected class filter and number of days kept.
+ * @param props.summary - Attendance totals for the selected period.
+ * @param props.classrooms - Per-class attendance summaries.
+ * @param props.sessions - Calls the student joined, newest first.
+ * @returns The attendance page.
+ */
 export default function StudentAttendance({ filters, summary, classrooms, sessions }: AttendancePageProps) {
     const selected = classrooms.find((classroom) => classroom.id === filters.classroom) ?? null;
 
@@ -66,22 +109,24 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
                 <div>
                     <h1 className="page-title">Attendance</h1>
                     <p className="page-sub">
-                        Every call you joined, recorded automatically. This is the same register your instructor sees,
-                        from your side of the class.
+                        This list shows every call you joined. It is recorded automatically and uses the same register
+                        as your instructor sees.
                     </p>
                 </div>
 
-                <label className="w-full sm:w-[260px]">
-                    <span className="label">Class</span>
-                    <Select
-                        value={filters.classroom === null ? '' : String(filters.classroom)}
-                        onChange={showClass}
-                        options={[
-                            { value: '', label: 'All classes' },
-                            ...classrooms.map((classroom) => ({ value: String(classroom.id), label: classroom.name })),
-                        ]}
-                    />
-                </label>
+                <FilterBar active={filters.classroom !== null}>
+                    <label className="w-[260px]">
+                        <span className="label">Class</span>
+                        <Select
+                            value={filters.classroom === null ? '' : String(filters.classroom)}
+                            onChange={showClass}
+                            options={[
+                                { value: '', label: 'All classes' },
+                                ...classrooms.map((classroom) => ({ value: String(classroom.id), label: classroom.name })),
+                            ]}
+                        />
+                    </label>
+                </FilterBar>
             </header>
 
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -129,7 +174,7 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
                                         <tr key={session.id} className="row-hover">
                                             <td className="td whitespace-nowrap text-ink tabular">{session.when}</td>
                                             <td className="td">
-                                                <Link href={session.class_url} className="font-medium text-ink hover:text-brand">
+                                                <Link href={routes.student.classroom(session.classroom_id)} className="font-medium text-ink hover:text-brand">
                                                     {session.classroom}
                                                 </Link>
                                             </td>
@@ -143,7 +188,7 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
                                             </td>
                                             <td className="td text-right">
                                                 <Link
-                                                    href={session.href}
+                                                    href={routes.call(session.classroom_id)}
                                                     className="btn btn-quiet btn-sm"
                                                     aria-label={`Open the call for ${session.classroom}`}
                                                 >
@@ -164,7 +209,7 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
                         <div className="card-head">
                             <div>
                                 <h2 className="section-title">By class</h2>
-                                <p className="meta mt-0.5">Calls and time in the same window.</p>
+                                <p className="meta mt-0.5">This shows calls and time in class for the same period.</p>
                             </div>
                             <TrendUp size={18} className="text-ink-soft" aria-hidden="true" />
                         </div>
@@ -217,8 +262,8 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
                             How the streak works
                         </p>
                         <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
-                            Every day you are in at least one class call counts. Missing a day resets it — yesterday
-                            still counts while today is open, so an evening class keeps the streak alive.
+                            Every day you are in at least one class call counts. Missing a day resets the streak.
+                            Yesterday still counts while today is open, so an evening class can keep the streak going.
                         </p>
                     </div>
                 </aside>

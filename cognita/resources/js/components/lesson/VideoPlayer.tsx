@@ -1,5 +1,6 @@
 import { ArrowsOut, Pause, PictureInPicture, Play, SpeakerHigh, SpeakerX } from '@phosphor-icons/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Select from '@/components/ui/Select';
 
 function timeLabel(seconds: number): string {
     if (!Number.isFinite(seconds) || seconds < 0) {
@@ -15,6 +16,19 @@ function timeLabel(seconds: number): string {
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
+/**
+ * A video player with custom controls.
+ *
+ * The controls provide play and pause, seeking, volume, playback speed,
+ * picture in picture, and fullscreen. Keyboard shortcuts are supported
+ * while the player has focus.
+ *
+ * @param props - Video source and display options.
+ * @param props.src - The URL of the video file.
+ * @param props.title - The video title, used in accessible labels.
+ * @param props.poster - Optional poster image shown before playback starts.
+ * @returns The video player element.
+ */
 export default function VideoPlayer({
     src,
     title,
@@ -252,16 +266,16 @@ export default function VideoPlayer({
                         className="hidden h-1 w-16 cursor-pointer accent-white sm:block"
                     />
 
-                    <select
-                        value={speed}
-                        onChange={(event) => changeSpeed(Number(event.target.value))}
-                        aria-label="Playback speed"
-                        className="ml-1 rounded bg-black/50 px-1.5 py-0.5 text-[11px] text-white outline-none"
-                    >
-                        {SPEEDS.map((value) => (
-                            <option key={value} value={value}>{value}×</option>
-                        ))}
-                    </select>
+                    <div className="ml-1 w-[64px] shrink-0">
+                        <Select
+                            value={String(speed)}
+                            onChange={(value) => changeSpeed(Number(value))}
+                            ariaLabel="Playback speed"
+                            size="sm"
+                            options={SPEEDS.map((value) => ({ value: String(value), label: `${value}×` }))}
+                            className="!border-white/25 !bg-black/50 !text-white shadow-none hover:!border-white/40"
+                        />
+                    </div>
 
                     <div className="ml-auto flex items-center gap-1">
                         <button

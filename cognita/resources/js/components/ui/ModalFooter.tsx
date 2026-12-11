@@ -2,8 +2,18 @@ import type { ReactNode } from 'react';
 import Button from '@/components/ui/Button';
 
 /**
- * The bottom of a form in a modal: cancel on the left of the pair, the action
- * on the right, separated from the body by a rule.
+ * The footer row of a form in a modal.
+ *
+ * The footer shows a Cancel button and a submit button. A top border
+ * separates the footer from the form body.
+ *
+ * @param props - Footer buttons and busy state.
+ * @param props.onCancel - Called when the Cancel button is clicked.
+ * @param props.submitLabel - The label of the submit button.
+ * @param props.busyLabel - The submit button label shown while the form is sending.
+ * @param props.busy - Whether the form is sending. The busy label and loading state are shown when true.
+ * @param props.icon - Optional icon shown in the submit button.
+ * @returns The modal footer row.
  */
 export default function ModalFooter({
     onCancel,
@@ -14,7 +24,6 @@ export default function ModalFooter({
 }: {
     onCancel: () => void;
     submitLabel: string;
-    /** What the button says while the form is sending. */
     busyLabel?: string;
     busy?: boolean;
     icon?: ReactNode;

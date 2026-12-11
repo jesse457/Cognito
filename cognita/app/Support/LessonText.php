@@ -7,12 +7,9 @@ namespace App\Support;
 use Illuminate\Support\Str;
 
 /**
- * The small text helpers the learning graph needs.
+ * Provides text helpers for lesson content.
  *
- * Lesson bodies are plain text, so the graph, the offline tutor and the
- * fallback assessment all need the same answers to the same questions: what is
- * this lesson about, which words carry the meaning, and how long does it take
- * to read? Keeping those answers here means the three features cannot drift.
+ * Lesson bodies are plain text. The learning graph, the offline tutor and the fallback assessment use these helpers to summarize a lesson, find its main terms and estimate its reading time.
  */
 final class LessonText
 {
@@ -27,7 +24,7 @@ final class LessonText
         'which', 'who', 'why', 'will', 'with', 'would', 'you', 'your',
     ];
 
-    /** Plain prose from a lesson body: no tags, no repeated whitespace. */
+    /** Returns plain text from a lesson body with HTML tags removed and repeated whitespace collapsed. */
     public static function plain(?string $text): string
     {
         if ($text === null || trim($text) === '') {
@@ -40,7 +37,7 @@ final class LessonText
         return trim($plain);
     }
 
-    /** The first meaningful sentence(s), cut to a readable summary length. */
+    /** Returns the first sentences of the content, limited to the given summary length. Returns the title if the content is empty. */
     public static function summary(?string $content, string $title, int $limit = 320): string
     {
         $plain = self::plain($content);
@@ -66,7 +63,7 @@ final class LessonText
     }
 
     /**
-     * The words that carry the lesson's meaning, most frequent first.
+     * Returns the most frequent meaningful words in the text, in descending order of frequency.
      *
      * @return list<string>
      */
@@ -90,7 +87,11 @@ final class LessonText
         return array_slice(array_keys($counts), 0, max(1, $limit));
     }
 
-    /** @return list<string> */
+    /**
+     * Returns the sentences in the text that are at least 12 characters long.
+     *
+     * @return list<string>
+     */
     public static function sentences(string $text): array
     {
         $plain = self::plain($text);
@@ -108,7 +109,7 @@ final class LessonText
         return $sentences;
     }
 
-    /** A conservative reading time for auto-completion, in seconds. */
+    /** Returns an estimated reading time for the content in seconds, for use by auto-completion. The estimate is limited by the configured minimum and maximum values. */
     public static function readingSeconds(?string $content): int
     {
         $words = str_word_count(self::plain($content));
@@ -121,7 +122,7 @@ final class LessonText
         );
     }
 
-    /** How much of the question's wording appears in the candidate text. */
+    /** Returns how many of the question's main terms appear in the candidate text. */
     public static function relevance(string $question, string $candidate): int
     {
         $questionWords = self::keywords($question, 20);
