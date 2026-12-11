@@ -1,5 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight, CheckCircle, Clock, DownloadSimple, FileArrowUp } from '@phosphor-icons/react';
+import FilePicker from '@/components/ui/FilePicker';
 import { Field, TextArea } from '@/components/ui/Field';
 import { routes } from '@/lib/routes';
 import { cn, formatMoment } from '@/lib/utils';
@@ -160,12 +161,11 @@ export default function StudentAssignment({ assignment, submission }: Assignment
                             </Field>
                             <Field label="File (optional)" error={form.errors.file} hint="Up to 10 MB. PDF, image or document.">
                                 {(id) => (
-                                    <input
-                                        id={id}
-                                        type="file"
-                                        disabled={duePassed}
-                                        onChange={(event) => form.setData('file', event.target.files?.[0] ?? null)}
-                                        className="input"
+                                    <FilePicker
+                                        file={form.data.file}
+                                        label="Choose a file to attach, or drag and drop it here"
+                                        disabled={duePassed || form.processing}
+                                        onChange={(file) => form.setData('file', file)}
                                     />
                                 )}
                             </Field>

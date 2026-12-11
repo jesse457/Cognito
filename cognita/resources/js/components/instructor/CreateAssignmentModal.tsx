@@ -4,6 +4,7 @@ import type { FormEvent } from 'react';
 import Button from '@/components/ui/Button';
 import DateTimePicker from '@/components/ui/DateTimePicker';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
+import FilePicker from '@/components/ui/FilePicker';
 import Modal from '@/components/ui/Modal';
 import Select from '@/components/ui/Select';
 import { routes } from '@/lib/routes';
@@ -219,12 +220,11 @@ export default function CreateAssignmentModal({
 
                 <Field label="Brief (optional)" error={form.errors.file} hint="Up to 10 MB. Students can download it with the assignment.">
                     {(id) => (
-                        <input
-                            key={form.data.file ? 'picked' : 'empty'}
-                            id={id}
-                            type="file"
-                            className="input"
-                            onChange={(event) => form.setData('file', event.target.files?.[0] ?? null)}
+                        <FilePicker
+                            file={form.data.file}
+                            label="Choose a brief file, or drag and drop it here"
+                            disabled={form.processing}
+                            onChange={(file) => form.setData('file', file)}
                         />
                     )}
                 </Field>

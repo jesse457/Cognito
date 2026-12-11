@@ -3,6 +3,7 @@ import { ArrowLeft, CheckCircle, DownloadSimple, Trash } from '@phosphor-icons/r
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import DateTimePicker from '@/components/ui/DateTimePicker';
 import type { ConfirmRequest } from '@/components/ui/ConfirmDialog';
+import FilePicker from '@/components/ui/FilePicker';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
 import { cn, formatMoment } from '@/lib/utils';
 import { routes } from '@/lib/routes';
@@ -233,12 +234,11 @@ export default function InstructorAssignment({ assignment, submissions }: Assign
                             hint="Up to 10 MB. Students can download it with the assignment."
                         >
                             {(id) => (
-                                <input
-                                    key={form.data.file ? 'picked' : 'empty'}
-                                    id={id}
-                                    type="file"
-                                    className="input"
-                                    onChange={(event) => form.setData('file', event.target.files?.[0] ?? null)}
+                                <FilePicker
+                                    file={form.data.file}
+                                    label="Choose a brief file, or drag and drop it here"
+                                    disabled={form.processing}
+                                    onChange={(file) => form.setData('file', file)}
                                 />
                             )}
                         </Field>

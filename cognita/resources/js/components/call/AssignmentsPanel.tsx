@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { postForm } from '@/lib/http';
 import DateTimePicker from '@/components/ui/DateTimePicker';
+import FilePicker from '@/components/ui/FilePicker';
 import { routes } from '@/lib/routes';
 import { cn, formatMoment, pluralize } from '@/lib/utils';
 import type { ClassAssignmentView } from '@/types';
@@ -237,17 +238,16 @@ export default function AssignmentsPanel({
                             </label>
                         </div>
 
-                        <label className="flex flex-col gap-1">
+                        <div className="flex flex-col gap-1">
                             <span className="text-[10px] font-medium text-stage-ink/45">Brief (optional)</span>
-                            <input
-                                key={form.file ? 'picked' : 'empty'}
-                                type="file"
-                                onChange={(event) =>
-                                    setForm((current) => ({ ...current, file: event.target.files?.[0] ?? null }))
-                                }
-                                className="text-[10.5px] text-stage-ink/60 file:mr-2 file:rounded-full file:border-0 file:bg-stage-ink/10 file:px-2 file:py-1 file:text-[10.5px] file:text-stage-ink/70"
+                            <FilePicker
+                                tone="stage"
+                                file={form.file}
+                                label="Choose a brief file"
+                                disabled={busy}
+                                onChange={(file) => setForm((current) => ({ ...current, file }))}
                             />
-                        </label>
+                        </div>
 
                         {error !== null ? <p className="text-[11px] leading-relaxed text-stage-warn">{error}</p> : null}
 
