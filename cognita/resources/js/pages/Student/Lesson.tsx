@@ -517,56 +517,49 @@ export default function StudentLesson({
                                             />
                                         </div>
                                     ) : (
-                                        <ul className="mt-5 divide-y divide-line overflow-hidden rounded-xl border border-line">
-                                            {lesson.materials.map((material) => (
-                                                <li
-                                                    key={material.id}
-                                                    className="flex flex-wrap items-center gap-3 bg-surface px-4 py-3"
-                                                >
-                                                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-brand">
-                                                        {material.kind === 'video' ? (
-                                                            <PlayCircle size={16} aria-hidden="true" />
-                                                        ) : (
-                                                            <FileArrowDown size={16} aria-hidden="true" />
-                                                        )}
-                                                    </span>
-                                                    <div className="min-w-0 flex-1">
-                                                        <p className="truncate text-[13px] font-medium text-ink">
-                                                            {material.title}
-                                                        </p>
-                                                        <p className="meta mt-0.5">
-                                                            {materialKindLabel(material.kind)} · {material.size_label}
-                                                        </p>
-                                                    </div>
-                                                    <div className="flex shrink-0 items-center gap-1.5">
-                                                        {material.kind === 'video' ? (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => playMaterial(material)}
-                                                                className="btn btn-outline-brand btn-sm"
-                                                            >
-                                                                <PlayCircle size={13} aria-hidden="true" />
-                                                                Play
-                                                            </button>
-                                                        ) : (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setViewing(material)}
-                                                                className="btn btn-outline btn-sm"
-                                                            >
-                                                                Open
-                                                            </button>
-                                                        )}
-                                                        <a
-                                                            href={routes.courseMaterialDownload(material.id)}
-                                                            className="btn btn-quiet btn-sm"
-                                                        >
-                                                            Download
-                                                        </a>
-                                                    </div>
-                                                </li>
-                                            ))}
-                                        </ul>
+                                        <div className="mt-5">
+                                            <MediaPicker
+                                                ariaLabel="Lesson videos and files"
+                                                value={
+                                                    selectedMedia?.material === undefined
+                                                        ? null
+                                                        : `material-${selectedMedia.material.id}`
+                                                }
+                                                onChange={(key) => {
+                                                    const material = lesson.materials.find(
+                                                        (row) => `material-${row.id}` === key,
+                                                    );
+
+                                                    if (material === undefined) {
+                                                        return;
+                                                    }
+
+                                                    if (material.kind === 'video') {
+                                                        playMaterial(material);
+                                                    } else {
+                                                        setViewing(material);
+                                                    }
+                                                }}
+                                                items={lesson.materials.map(
+                                                    (material): MediaPickerItem => ({
+                                                        key: `material-${material.id}`,
+                                                        title: material.title,
+                                                        subtitle: `${materialKindLabel(material.kind)} · ${material.size_label}`,
+                                                        kind:
+                                                            material.kind === 'archive'
+                                                                ? 'document'
+                                                                : material.kind,
+                                                        thumbnailUrl:
+                                                            material.kind === 'image'
+                                                                ? routes.courseMaterial(material.id)
+                                                                : null,
+                                                    }),
+                                                )}
+                                            />
+                                            <p className="meta mt-3">
+                                                Select a video to play it in the lesson player. Select a file to preview or download it.
+                                            </p>
+                                        </div>
                                     )}
                                 </div>
                             ) : null}

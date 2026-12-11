@@ -8,6 +8,7 @@ import type { FormEvent } from 'react';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import SearchInput from '@/components/ui/SearchInput';
+import MediaPicker from '@/components/ui/MediaPicker';
 import { routes } from '@/lib/routes';
 import { pluralize } from '@/lib/utils';
 
@@ -174,37 +175,29 @@ export default function StudentMaterials({ filters, stats, documents }: Material
                                     </Link>
                                 </div>
 
-                                <ul className="divide-y divide-line">
-                                    {group.items.map((document) => (
-                                        <li key={document.id} className="flex items-center gap-3 px-4 py-2.5">
-                                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-danger-soft text-danger">
-                                                <FilePdf size={16} aria-hidden="true" />
-                                            </span>
-                                            <div className="min-w-0 flex-1">
-                                                <a
-                                                    href={routes.boardDocumentShow(document.classroom_id, document.id)}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    className="block truncate text-sm font-medium text-ink hover:text-brand"
-                                                >
-                                                    {document.name}
-                                                </a>
-                                                <p className="text-xs text-ink-muted">
-                                                    {pluralize(document.pages, 'page')} · {document.size} · added{' '}
-                                                    {document.added}
-                                                </p>
-                                            </div>
-                                            <a
-                                                href={routes.boardDocumentShow(document.classroom_id, document.id)}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="btn btn-outline btn-sm shrink-0"
-                                            >
-                                                Open PDF
-                                            </a>
-                                        </li>
-                                    ))}
-                                </ul>
+                                <div className="p-4">
+                                    <MediaPicker
+                                        ariaLabel={`PDF files for ${group.name}`}
+                                        value={null}
+                                        onChange={(key) => {
+                                            const document = group.items.find((row) => String(row.id) === key);
+
+                                            if (document !== undefined) {
+                                                window.open(
+                                                    routes.boardDocumentShow(document.classroom_id, document.id),
+                                                    '_blank',
+                                                    'noopener',
+                                                );
+                                            }
+                                        }}
+                                        items={group.items.map((document) => ({
+                                            key: String(document.id),
+                                            title: document.name,
+                                            subtitle: `${pluralize(document.pages, 'page')} · ${document.size} · added ${document.added}`,
+                                            kind: 'pdf' as const,
+                                        }))}
+                                    />
+                                </div>
                             </section>
                         ))}
                     </div>
