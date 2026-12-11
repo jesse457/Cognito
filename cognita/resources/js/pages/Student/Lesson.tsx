@@ -23,6 +23,7 @@ import Markdown from '@/components/learning/Markdown';
 import TutorPanel from '@/components/learning/TutorPanel';
 import DocumentViewer from '@/components/lesson/DocumentViewer';
 import VideoPlayer from '@/components/lesson/VideoPlayer';
+import MediaPicker, { type MediaPickerItem } from '@/components/ui/MediaPicker';
 import EmptyState from '@/components/ui/EmptyState';
 import { embedUrl } from '@/lib/embed';
 import { routes } from '@/lib/routes';
@@ -376,38 +377,29 @@ export default function StudentLesson({
                                             )}
 
                                             {mediaItems.length > 1 ? (
-                                                <div
-                                                    className="mt-3 flex items-center gap-2 overflow-x-auto pb-1"
-                                                    aria-label="Lesson videos"
-                                                >
-                                                    {mediaItems.map((item, index) => {
-                                                        const active = index === mediaIndex;
+                                                <MediaPicker
+                                                    className="mt-3"
+                                                    ariaLabel="Lesson videos"
+                                                    value={selectedMedia.key}
+                                                    onChange={(key) => {
+                                                        const index = mediaItems.findIndex((item) => item.key === key);
 
-                                                        return (
-                                                            <button
-                                                                key={item.key}
-                                                                type="button"
-                                                                onClick={() => setActiveMedia(index)}
-                                                                aria-pressed={active}
-                                                                className={cn(
-                                                                    'flex shrink-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition',
-                                                                    active
-                                                                        ? 'border-brand/40 bg-brand-soft text-brand'
-                                                                        : 'border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink',
-                                                                )}
-                                                            >
-                                                                <PlayCircle
-                                                                    size={14}
-                                                                    weight={active ? 'fill' : 'regular'}
-                                                                    aria-hidden="true"
-                                                                />
-                                                                <span className="max-w-[220px] truncate text-[12px] font-medium">
-                                                                    {item.title}
-                                                                </span>
-                                                            </button>
-                                                        );
-                                                    })}
-                                                </div>
+                                                        if (index >= 0) {
+                                                            setActiveMedia(index);
+                                                        }
+                                                    }}
+                                                    items={mediaItems.map(
+                                                        (item): MediaPickerItem => ({
+                                                            key: item.key,
+                                                            title: item.title,
+                                                            subtitle:
+                                                                item.material === undefined
+                                                                    ? 'Lesson video'
+                                                                    : item.material.size_label,
+                                                            kind: item.kind === 'material' ? 'video' : item.kind,
+                                                        }),
+                                                    )}
+                                                />
                                             ) : null}
                                         </div>
                                     ) : (

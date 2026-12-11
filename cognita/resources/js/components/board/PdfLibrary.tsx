@@ -1,6 +1,7 @@
-import { CaretDown, Check, FilePdf, UploadSimple } from '@phosphor-icons/react';
+import { CaretDown, FilePdf, UploadSimple } from '@phosphor-icons/react';
 import { useEffect, useRef } from 'react';
-import { cn, formatBytes, pluralize } from '@/lib/utils';
+import MediaPicker from '@/components/ui/MediaPicker';
+import { formatBytes, pluralize } from '@/lib/utils';
 import type { BoardDocumentSummary, BoardSurface } from '@/types';
 
 /**
@@ -86,35 +87,26 @@ export default function PdfLibrary({
                     </p>
 
                     <div className="max-h-64 overflow-y-auto overscroll-contain">
-                        {documents.map((document) => (
-                            <button
-                                key={document.id}
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
+                        <MediaPicker
+                            layout="list"
+                            tone="stage"
+                            ariaLabel="Class PDFs"
+                            value={surface === 'pdf' ? (documents.find((document) => document.active)?.id.toString() ?? null) : null}
+                            onChange={(key) => {
+                                const document = documents.find((item) => String(item.id) === key);
+
+                                if (document !== undefined) {
                                     onSelect(document);
                                     onOpenChange(false);
-                                }}
-                                className={cn(
-                                    'flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left text-[12px] transition',
-                                    document.active && surface === 'pdf'
-                                        ? 'bg-stage-ink/10 text-stage-ink'
-                                        : 'text-stage-ink/75 hover:bg-stage-ink/10 hover:text-stage-ink',
-                                )}
-                            >
-                                <FilePdf size={17} className="shrink-0 text-stage-danger" aria-hidden="true" />
-                                <span className="min-w-0 flex-1">
-                                    <span className="block truncate font-medium">{document.name}</span>
-                                    <span className="block text-[10px] text-stage-ink/40">
-                                        {pluralize(document.pages, 'page')}
-                                        {document.size > 0 ? ` · ${formatBytes(document.size)}` : ''}
-                                    </span>
-                                </span>
-                                {document.active && surface === 'pdf' ? (
-                                    <Check size={14} className="shrink-0 text-stage-live" aria-hidden="true" />
-                                ) : null}
-                            </button>
-                        ))}
+                                }
+                            }}
+                            items={documents.map((document) => ({
+                                key: String(document.id),
+                                title: document.name,
+                                subtitle: document.size > 0 ? `${pluralize(document.pages, 'page')} · ${formatBytes(document.size)}` : pluralize(document.pages, 'page'),
+                                kind: 'pdf' as const,
+                            }))}
+                        />
                     </div>
 
                     <div className="mt-1 border-t border-stage-line pt-1">
