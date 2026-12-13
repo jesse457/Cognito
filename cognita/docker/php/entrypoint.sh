@@ -1,22 +1,22 @@
 #!/bin/sh
 set -e
 
-# Migrations run once, from the app container only (RUN_MIGRATIONS=1);
-# queue workers sharing this image must not race them.
+# Default the queue worker off; production compose sets it true.
+export SUPERVISOR_WORKER="${SUPERVISOR_WORKER:-false}"
+
+# Migrate before Octane serves traffic (app container only).
 if [ "${RUN_MIGRATIONS:-0}" = "1" ]; then
     php artisan migrate --force --no-interaction
 fi
 
-# Public storage symlink expects the local disk layout; S3 deployments
-# do not use it, and the guard keeps restarts idempotent either way.
+# Link local storage when it is not already linked (S3 deploys skip this).
 if [ ! -e public/storage ]; then
     php artisan storage:link --no-interaction || true
 fi
 
-# Sync the baked frontend build into the public volume nginx serves.
-if [ -d /opt/public/build ]; then
-    mkdir -p public/build
-    cp -a /opt/public/build/. public/build/
+# Explicit command wins; otherwise run the supervised processes.
+if [ "$#" -gt 0 ]; then
+    exec "$@"
 fi
 
-exec "$@"
+exec supervisord -c /etc/supervisord.conf

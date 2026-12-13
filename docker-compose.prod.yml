@@ -6,25 +6,32 @@
 #                                          # LIVEKIT_URL=wss://livekit.your-domain,
 #                                          # QUEUE_CONNECTION=redis, real secrets
 #   php artisan key:generate  (inside the app container, or locally first)
-#   docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose --env-file cognita/.env -f docker-compose.prod.yml pull
+#   docker compose --env-file cognita/.env -f docker-compose.prod.yml up -d
+#   (--env-file feeds DB_PASSWORD / LIVEKIT_API_* / AWS_* interpolation below)
 #
-# TLS: terminate HTTPS at the nginx in this stack (mount certs, uncomment
-# the 443 port + server block notes in cognita/docker/nginx/) or at a host
-# reverse proxy in front of it. LiveKit media ports (7881 TCP fallback,
-# 7882 + 3478 UDP) must reach browsers directly — see
-# docker/livekit/livekit.prod.yaml. Local development keeps using the
-# root docker-compose.yml + cognita/.dev/livekit.sh unchanged.
+# The app image is pulled, never built here. Publish it first, e.g.:
+#   docker build -t ghcr.io/<you>/cognito:v1 cognita && docker push ghcr.io/<you>/cognito:v1
+# then set APP_IMAGE=ghcr.io/<you>/cognito:v1 in the environment or root .env.
+#
+# Storage: point MEDIA_DISK=s3 at AWS S3 or Cloudflare R2 in cognita/.env
+# (see .env.example). MinIO below is optional self-hosting behind the
+# local-storage profile: add `--profile local-storage` and
+# AWS_ENDPOINT=http://minio:9000 to cognita/.env to use it instead.
+#
+# TLS: Octane serves plain HTTP on 8000 (published as HTTP_PORT) — terminate
+# HTTPS at your own reverse proxy. LiveKit 7881 TCP + 7882/3478 UDP must
+# reach browsers directly (see docker/livekit/livekit.prod.yaml).
 
 services:
   db:
-    image: pgvector/pgvector:pg16
+    image: postgres:16-alpine
     environment:
       POSTGRES_DB: ${DB_DATABASE:-cognita}
       POSTGRES_USER: ${DB_USERNAME:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in cognita/.env}
     volumes:
       - cognita_db:/var/lib/postgresql/data
-      - ./docker/db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d ${DB_DATABASE:-cognita}"]
       interval: 5s
@@ -39,8 +46,11 @@ services:
       - cognita_redis:/data
     restart: unless-stopped
 
+  # Optional self-hosted S3. Default production storage is AWS S3 / R2 via
+  # MEDIA_DISK=s3 in cognita/.env; enable this profile only to run MinIO.
   minio:
     image: minio/minio:latest
+    profiles: ["local-storage"]
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:-cognita}
@@ -51,6 +61,7 @@ services:
 
   minio-mc:
     image: minio/mc:latest
+    profiles: ["local-storage"]
     entrypoint: >
       /bin/sh -c "
       until (mc alias set local --api S3v4 http://minio:9000 ${AWS_ACCESS_KEY_ID:-cognita} ${AWS_SECRET_ACCESS_KEY}) do sleep 1; done;
@@ -80,60 +91,32 @@ services:
       - redis
     restart: unless-stopped
 
+  # Octane/FrankenPHP under Supervisor: web (8000), queue worker, scheduler.
+  # Image is pulled from a registry (APP_IMAGE), never built by this stack.
   app:
-    build:
-      context: ./cognita
+    image: ${APP_IMAGE:-ghcr.io/jesse457/cognito:latest}
+    container_name: cognita-app
+    ports:
+      - "${HTTP_PORT:-80}:8000"
     env_file:
       - ./cognita/.env
     environment:
       # Inside the compose network the service names are the hosts.
+      # Storage endpoint comes from cognita/.env (empty for AWS S3,
+      # the R2 endpoint for Cloudflare, http://minio:9000 for MinIO).
       DB_HOST: db
       DB_PORT: "5432"
       REDIS_HOST: redis
-      AWS_ENDPOINT: http://minio:9000
       RUN_MIGRATIONS: "1"
+      QUEUE_CONNECTION: redis
+      SUPERVISOR_WORKER: "true"
     volumes:
       - cognita_storage:/var/www/html/storage/app
-      - cognita_public:/var/www/html/public
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_started
-      minio:
-        condition: service_started
-    restart: unless-stopped
-
-  queue:
-    build:
-      context: ./cognita
-    command: ["php", "artisan", "queue:work", "--tries=3", "--timeout=120", "--sleep=3"]
-    env_file:
-      - ./cognita/.env
-    environment:
-      DB_HOST: db
-      DB_PORT: "5432"
-      REDIS_HOST: redis
-      AWS_ENDPOINT: http://minio:9000
-    volumes:
-      - cognita_storage:/var/www/html/storage/app
-    depends_on:
-      db:
-        condition: service_healthy
-    restart: unless-stopped
-
-  nginx:
-    image: nginx:1.27-alpine
-    ports:
-      - "${HTTP_PORT:-80}:80"
-      # - "443:443"  # enable with certificates mounted below
-    volumes:
-      - ./cognita/docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-      - cognita_storage:/var/www/html/storage/app:ro
-      - cognita_public:/var/www/html/public:ro
-      # - ./certs:/etc/nginx/certs:ro
-    depends_on:
-      - app
     restart: unless-stopped
 
 volumes:
@@ -141,4 +124,3 @@ volumes:
   cognita_redis:
   cognita_minio:
   cognita_storage:
-  cognita_public:

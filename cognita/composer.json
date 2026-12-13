@@ -17,12 +17,12 @@
         "inertiajs/inertia-laravel": "^3.0",
         "laravel/ai": "^1.2",
         "laravel/framework": "^13.17",
+        "laravel/octane": "^2.27",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",
         "laravel/wayfinder": "^0.1",
         "league/flysystem-aws-s3-v3": "^3.29",
         "maatwebsite/excel": "^4.0",
-        "pgvector/pgvector": "^0.2.2",
         "spatie/laravel-permission": "^8.6"
     },
     "require-dev": {

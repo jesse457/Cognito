@@ -330,7 +330,7 @@ html.dark {
 
     .input {
         /* 16px on phones: below that iOS zooms the viewport on focus. */
-        @apply min-h-9 w-full rounded-lg border border-line bg-surface px-3 py-2 text-[16px] text-ink transition placeholder:text-ink-soft focus:border-brand focus:ring-2 focus:ring-brand/15 focus:outline-none sm:text-[13.5px];
+        @apply min-h-11 w-full touch-manipulation rounded-lg border border-line bg-surface px-3 py-2 text-[16px] text-ink transition placeholder:text-ink-soft focus:border-brand focus:ring-2 focus:ring-brand/15 focus:outline-none sm:min-h-9 sm:text-[13.5px];
     }
 
     .input-key {
@@ -338,7 +338,7 @@ html.dark {
     }
 
     .select-trigger {
-        @apply flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 text-left text-[13.5px] text-ink shadow-sm transition placeholder:text-ink-soft hover:border-line-strong focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none disabled:pointer-events-none disabled:opacity-50;
+        @apply flex h-11 w-full touch-manipulation items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 text-left text-[16px] text-ink shadow-sm transition placeholder:text-ink-soft hover:border-line-strong focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none disabled:pointer-events-none disabled:opacity-50 sm:h-9 sm:text-[13.5px];
     }
 
     .select-trigger-sm {
@@ -359,7 +359,7 @@ html.dark {
     }
 
     .select-option {
-        @apply flex min-h-8 cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-[13px] text-ink transition-colors duration-100;
+        @apply flex min-h-11 cursor-pointer touch-manipulation items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-[13px] text-ink transition-colors duration-100 sm:min-h-8;
     }
 
     .select-option-active {

@@ -154,32 +154,52 @@ Handy shortcuts inside the call: `B` board, `F` fullscreen, `M` microphone, `H` 
 
 ## Run it locally
 
-Requirements: **PHP 8.3+**, **Node 20+**, **Docker** (PostgreSQL, MinIO, Redis), and `openssl`
-for the local HTTPS certificate.
+The supported way to run Cognita is Docker Compose from the repository root — one stack of
+official upstream images, no local PHP or Node required:
+
+| Service | Image | Host port | What it does |
+| --- | --- | --- | --- |
+| app | built from `cognita/Dockerfile` (`dunglas/frankenphp:1.13.4-php8.4.27-alpine`) | 8080 (`APP_PORT`) | Laravel Octane (FrankenPHP) + scheduler under Supervisor; queue worker off in dev |
+| db | `postgres:16-alpine` | 5432 (`DB_HOST_PORT`) | PostgreSQL |
+| redis | `redis:7-alpine` | 6379 (`REDIS_HOST_PORT`) | live room state (draw access and presence helpers) |
+| minio + minio-mc | `minio/minio`, `minio/mc` | 9000 API, 9001 console | private S3 storage for PDFs and uploads; `mc` creates the bucket on every start |
+| livekit | `livekit/livekit-server:v1.13` | 7880 signal, 7881 TCP fallback, 7882/UDP media, 3478/UDP TURN | voice, screen share and board strokes |
 
 ```bash
-# 1) from the repository root: database, object storage and shared cache
-docker compose up -d db minio minio-mc redis
+# 1) environment (from the repository root)
+cp cognita/.env.example cognita/.env
 
-# 2) backend
-cd cognita
-cp .env.example .env          # the defaults already match docker compose
-composer install
-php artisan key:generate
-php artisan migrate:fresh --seed
-php artisan serve --host=0.0.0.0 --port=8000
+# 2) build and start everything (app, db, redis, minio, livekit)
+docker compose up -d --build
 
-# 3) frontend, second terminal
-npm install
-npm run dev                   # or: npm run build
-
-# 4) call server, third terminal (from the repository root)
-.dev/livekit.sh
+# 3) first boot only: app key + demo data (migrations run automatically on app start)
+docker compose exec app php artisan key:generate
+docker compose exec app php artisan migrate:fresh --seed
 ```
 
-Open <http://127.0.0.1:8000>. From a phone on the same Wi-Fi, open
-`https://<this-machine-lan-ip>:8443` instead, so the browser allows the microphone. See
-[the call server](#the-call-server) for what that script does.
+Open <http://localhost:8080>. A port in use? Override it for the run, e.g.
+`APP_PORT=8081 docker compose up -d` (same pattern for `DB_HOST_PORT`, `REDIS_HOST_PORT`,
+`LIVEKIT_PORT`, or put them in a root `.env`).
+
+Configuration notes:
+
+- **LiveKit keys must match on both sides.** `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` in
+  `cognita/.env` and the `livekit` service's `LIVEKIT_KEYS` both default to
+  `devkey` / `change-me` from `.env.example` — change them together everywhere outside
+  local development. Server settings live in `docker/livekit/livekit.yaml`.
+- **Inside Docker, service names are hosts.** `docker-compose.yml` overrides `DB_HOST=db`,
+  `REDIS_HOST=redis` and `AWS_ENDPOINT=http://minio:9000` for the app container. The
+  `127.0.0.1` values in `.env.example` are for running artisan natively against the
+  published ports instead (see `cognita/README.md`).
+- **Frontend changes are baked into the app image.** Rebuild with
+  `docker compose up -d --build app` after changing `resources/js`, or run the Vite dev
+  server on the host against the same backend (`cd cognita && npm install && npm run dev`).
+- **Microphone needs a secure origin.** `localhost` counts as secure; a phone on a plain
+  HTTP LAN address does not (the board works, voice capture is blocked by the browser).
+  Put any HTTPS tunnel or reverse proxy in front for LAN testing — see
+  [the call server](#the-call-server).
+- **Firewall:** when testing from other devices, allow inbound TCP 7880/7881 and
+  UDP 7882/3478 (plus your `APP_PORT`) on the host firewall.
 
 ### Seeded accounts
 
@@ -196,13 +216,39 @@ and paid courses with sections and lessons, and course assignments.
 
 ## Deploy (Docker)
 
-Production runs from the same repository with one Compose stack — app (php-fpm), queue worker,
-nginx, PostgreSQL, Redis, MinIO and LiveKit. Local development above is unchanged.
+Production runs from the same repository with one Compose stack — one app container running
+Octane/FrankenPHP plus the queue worker and scheduler under Supervisor, with PostgreSQL,
+Redis, MinIO and LiveKit beside it. Local development above uses the same stack with
+development defaults (worker stopped, `QUEUE_CONNECTION=sync`).
 
 ```bash
 cp cognita/.env.example cognita/.env   # then set production values (below)
-docker compose -f docker-compose.prod.yml up -d --build
+docker compose --env-file cognita/.env -f docker-compose.prod.yml up -d --build
 ```
+
+`--env-file` feeds the stack's interpolated secrets (`DB_PASSWORD`, `LIVEKIT_API_*`,
+`AWS_*`) from the same `.env` the app reads, so the values cannot drift apart.
+
+The production stack pulls the app image, it never builds one. Publish yours first
+(any registry) and point `APP_IMAGE` at it:
+
+```bash
+docker build -t ghcr.io/<you>/cognito:v1 cognita
+docker push ghcr.io/<you>/cognito:v1
+APP_IMAGE=ghcr.io/<you>/cognito:v1 docker compose --env-file cognita/.env -f docker-compose.prod.yml up -d
+```
+
+Storage in production is external S3 — `MEDIA_DISK=s3` needs a bucket, and managed
+storage is the recommended choice:
+
+- **AWS S3:** set `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_BUCKET`, leave
+  `AWS_ENDPOINT` empty, create the bucket yourself.
+- **Cloudflare R2:** same variables, plus
+  `AWS_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com` and
+  `AWS_DEFAULT_REGION=auto`; create the bucket in the R2 dashboard.
+- **Self-hosted MinIO (optional):** add `--profile local-storage` to the compose command
+  and `AWS_ENDPOINT=http://minio:9000` to `cognita/.env`; the bundled `mc` service
+  creates the bucket on start.
 
 In `cognita/.env` for production: `APP_ENV=production`, `APP_DEBUG=false`, a real `APP_KEY`
 (`php artisan key:generate`), `APP_URL=https://your-domain`, `QUEUE_CONNECTION=redis`, strong
@@ -214,8 +260,10 @@ LIVEKIT_URL_MODE=fixed
 LIVEKIT_URL=wss://livekit.your-domain
 ```
 
-Put TLS in front of nginx and of LiveKit signalling (the stack's nginx serves port 80 and the
-app container runs migrations once on first boot when `RUN_MIGRATIONS=1`). Open these ports to
+Octane serves plain HTTP on container port 8000, published as `HTTP_PORT` (default 80) — put
+TLS in front of the app and of LiveKit signalling with your own reverse proxy (the app
+container runs migrations once on first boot when `RUN_MIGRATIONS=1`, and starts its queue
+workers from `SUPERVISOR_WORKER=true`). Open these ports to
 the internet, per the [LiveKit deployment guide](https://docs.livekit.io/transport/self-hosting/deployment/):
 `7880`/`7881` TCP and `7882`/`3478` UDP. Media and TURN must stay direct — no proxy can carry
 them — while signalling rides `wss://` through your proxy. To pass firewalls that block UDP,
@@ -228,37 +276,29 @@ Two connections must both work: the **signal** WebSocket on 7880 (TCP) and the *
 7882 (UDP), with TURN on 3478 as the fallback. A page that says *Joining…* and then *Reconnecting*
 is almost always the second one.
 
-```bash
-.dev/livekit.sh              # start everything, machine + LAN
-.dev/livekit.sh status       # what is running, on which address
-.dev/livekit.sh check        # end-to-end: signal, TCP fallback, UDP media, HTTPS front
-.dev/livekit.sh down         # stop
+LiveKit is one service in both Compose stacks, configured by
+`docker/livekit/livekit.yaml` (development) or `livekit.prod.yaml` (production):
 
-.dev/livekit.sh --direct     # skip the Windows relay: this machine only
-.dev/livekit.sh --no-tls     # skip the HTTPS front
+```bash
+docker compose up -d livekit                       # from the repository root
+docker compose logs -f livekit                     # follow its log
+docker compose exec app php artisan realtime:check # signal, credentials, UDP media probe
 ```
 
-Every start re-detects the machine's current LAN address and rewrites everything that depends on
-it, so nothing has to be edited by hand. The app itself never stores the call address: the
-provider derives it from the request, so a laptop at `localhost`, a phone at a LAN address and a
-hosted server all get an address they can reach.
+The app itself never stores the call address: with `LIVEKIT_URL_MODE=auto` (the local
+default) the provider derives it from the page the browser loaded, so the same build works
+at `localhost`, on a LAN address and behind a tunnel. Production pins it instead —
+`LIVEKIT_URL_MODE=fixed` with `LIVEKIT_URL=wss://…`.
 
 | Where | Address | Microphone |
 | --- | --- | --- |
-| This machine | `http://localhost:8000` | yes |
-| This machine, phone-equivalent | `https://localhost:8443` | yes |
-| Phone / other device | `https://<lan-ip>:8443` | yes, after accepting the certificate |
-| Phone on plain HTTP | `http://<lan-ip>:8000` | no — hears only, the browser blocks capture |
+| This machine | `http://localhost:8080` | yes (`localhost` is a secure origin) |
+| Phone / other device via HTTPS proxy or tunnel | `https://<your-host>` | yes |
+| Phone on plain HTTP LAN | `http://<lan-ip>:8080` | no — hears only, the browser blocks capture |
 
-On Windows, run the firewall setup once from an elevated PowerShell:
-
-```powershell
-.\.dev\lan-forward\setup-windows.ps1
-```
-
-Verify a call without guessing: `.dev/livekit.sh check`, `php artisan realtime:check`, or the
-**Check connection** button in the call lobby, which reports configuration, signal, credentials,
-UDP media and the media path this browser actually chose.
+Verify a call without guessing: `php artisan realtime:check` (inside the app container as
+above), or the **Check connection** button in the call lobby, which reports configuration,
+signal, credentials, UDP media and the media path this browser actually chose.
 
 The call server is replaceable. `App\Contracts\RealtimeProvider` is the whole contract — a driver
 name, a signal URL, a grant, participant removal and a diagnostic report. LiveKit is one
@@ -268,10 +308,11 @@ and falls back to a tab-local preview when no server is configured.
 
 ### If the call will not start
 
-1. **Signal fails** — LiveKit is not running. Start it with `.dev/livekit.sh`, then run
-   `.dev/livekit.sh check`.
-2. **Media fails** — UDP 3478 is being dropped. On Windows rerun `setup-windows.ps1` elevated; on
-   another network, check the router. Carrier-grade NAT on mobile data often blocks inbound UDP.
+1. **Signal fails** — LiveKit is not running. Start it with `docker compose up -d livekit`,
+   check `docker compose logs livekit`, then run `php artisan realtime:check`.
+2. **Media fails** — UDP 7882/3478 is being dropped. Allow inbound UDP 7882 and 3478 (and
+   TCP 7880/7881) through the host firewall and router. Carrier-grade NAT on mobile data
+   often blocks inbound UDP — test voice from the same machine or LAN first.
 3. **The origin is not secure** — open the HTTPS address the call page links to. The board still
    works on plain HTTP; only capture needs a secure origin.
 4. **Two tabs on one account** — each tab gets its own call identity, so they no longer kick each
@@ -315,10 +356,10 @@ cognita/
 ## Tests
 
 ```bash
-php artisan test --compact                # from cognita/
-npm run typecheck                         # from cognita/
-.dev/acceptance.sh                        # schema, phpunit, tsc, production build
-.dev/ui-smoke.sh http://127.0.0.1:8000    # HTTP smoke test across the three roles
+docker compose exec app php artisan test --compact   # PHPUnit in the app container
+php artisan test --compact                           # or natively, from cognita/
+npm run typecheck                                    # from cognita/
+npm run build                                        # production assets, from cognita/
 ```
 
 The suite covers authentication and role boundaries, the class-key door, course and class

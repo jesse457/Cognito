@@ -11,6 +11,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import FilterBar from '@/components/ui/FilterBar';
 import SearchInput from '@/components/ui/SearchInput';
 import Select from '@/components/ui/Select';
+import Stat from '@/components/ui/Stat';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
 
@@ -56,6 +57,36 @@ interface StudentsPageProps {
     stats: { students: number; seats: number; in_call: number; active_week: number };
     classrooms: Array<{ id: number; name: string; members: number }>;
     students: StudentRow[];
+}
+
+/**
+ * The attendance status chip for one student.
+ *
+ * @param props - Attendance state for the student.
+ * @param props.present - Whether the student is currently in a call.
+ * @param props.attendedToday - Whether the student has attended today.
+ * @returns The status chip element.
+ */
+function StudentStatusChip({ present, attendedToday }: { present: boolean; attendedToday: boolean }) {
+    return (
+        <span
+            className={cn(
+                'chip',
+                present ? 'chip-live' : attendedToday ? 'chip-brand' : 'chip-neutral',
+            )}
+        >
+            {present ? (
+                <>
+                    <span className="live-dot" aria-hidden="true" />
+                    In call
+                </>
+            ) : attendedToday ? (
+                'Attended today'
+            ) : (
+                'Not yet'
+            )}
+        </span>
+    );
 }
 
 /**
@@ -113,10 +144,33 @@ export default function InstructorStudents({ filters, stats, classrooms, student
                 </p>
             </header>
 
-            <form onSubmit={submit} role="search">
-                <div className="flex items-center gap-2.5">
-                    <FilterBar active={filters.classroom !== null}>
-                        <label className="w-[260px]">
+            <section aria-label="Key metrics">
+                <div className="kpi-row grid-cols-2 xl:grid-cols-4">
+                    <Stat label="Students" value={stats.students} hint="Enrolled across your classes" />
+                    <Stat label="Enrollments" value={stats.seats} hint="Class seats filled, all time" />
+                    <Stat
+                        label="In call now"
+                        value={stats.in_call}
+                        tone={stats.in_call > 0 ? 'live' : 'neutral'}
+                        hint={stats.in_call > 0 ? 'Present in a live room' : 'No room is open right now'}
+                    />
+                    <Stat label="Active this week" value={stats.active_week} hint="Attended a call in the last 7 days" />
+                </div>
+            </section>
+
+            <form onSubmit={submit} role="search" className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
+                <SearchInput
+                    className="order-1 flex-1"
+                    label="Search"
+                    value={q}
+                    onChange={setQ}
+                    placeholder="Name or email"
+                    ariaLabel="Search students"
+                />
+
+                <div className="order-2 flex items-center gap-2.5 sm:items-end">
+                    <FilterBar active={filtering}>
+                        <label className="w-full sm:w-[240px]">
                             <span className="label">Class</span>
                             <Select
                                 value={filters.classroom === null ? '' : String(filters.classroom)}
@@ -128,23 +182,14 @@ export default function InstructorStudents({ filters, stats, classrooms, student
                             />
                         </label>
 
-                        {filters.classroom !== null ? (
-                            <Button type="button" variant="quiet" onClick={reset}>
+                        {filtering ? (
+                            <Button type="button" variant="quiet" className="h-11 sm:h-9" onClick={reset}>
                                 Reset
                             </Button>
                         ) : null}
                     </FilterBar>
 
-                    <SearchInput
-                        className="flex-1"
-                        label="Search"
-                        value={q}
-                        onChange={setQ}
-                        placeholder="Name or email"
-                        ariaLabel="Search students"
-                    />
-
-                    <Button type="submit" variant="primary" className="h-9 shrink-0">
+                    <Button type="submit" variant="primary" className="h-11 flex-1 shrink-0 sm:h-9 sm:flex-none">
                         Search
                     </Button>
                 </div>
@@ -188,14 +233,15 @@ export default function InstructorStudents({ filters, stats, classrooms, student
                         }
                     />
                 ) : (
-                    <div className="table-wrap">
+                    <>
+                    <div className="table-wrap hidden sm:block">
                         <table className="table">
                             <thead>
                                 <tr>
                                     <th className="th">Student</th>
                                     <th className="th">Classes</th>
-                                    <th className="th">Sessions</th>
-                                    <th className="th">In class</th>
+                                    <th className="th text-right">Sessions</th>
+                                    <th className="th text-right">In class</th>
                                     <th className="th">Last seen</th>
                                     <th className="th">Today</th>
                                 </tr>
@@ -229,37 +275,63 @@ export default function InstructorStudents({ filters, stats, classrooms, student
                                                 ))}
                                             </div>
                                         </td>
-                                        <td className="td tabular">{student.sessions}</td>
-                                        <td className="td tabular">{student.time_in_class}</td>
+                                        <td className="td text-right tabular">{student.sessions}</td>
+                                        <td className="td text-right tabular">{student.time_in_class}</td>
                                         <td className="td whitespace-nowrap">{student.last_seen}</td>
                                         <td className="td">
-                                            <span
-                                                className={cn(
-                                                    'chip',
-                                                    student.present
-                                                        ? 'chip-live'
-                                                        : student.attended_today
-                                                          ? 'chip-brand'
-                                                          : 'chip-neutral',
-                                                )}
-                                            >
-                                                {student.present ? (
-                                                    <>
-                                                        <span className="live-dot" aria-hidden="true" />
-                                                        In call
-                                                    </>
-                                                ) : student.attended_today ? (
-                                                    'Attended today'
-                                                ) : (
-                                                    'Not yet'
-                                                )}
-                                            </span>
+                                            <StudentStatusChip present={student.present} attendedToday={student.attended_today} />
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
                     </div>
+
+                    {/* Phone layout: cards instead of a horizontally scrolling table. */}
+                    <ul className="divide-y divide-line sm:hidden">
+                        {students.map((student) => (
+                            <li key={student.id} className="px-4 py-3.5">
+                                <div className="flex items-start gap-2.5">
+                                    <Avatar name={student.name} size="sm" tone="neutral" />
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate text-[13.5px] font-medium text-ink">{student.name}</p>
+                                        <p className="truncate text-xs text-ink-soft">{student.email}</p>
+                                    </div>
+                                    <StudentStatusChip present={student.present} attendedToday={student.attended_today} />
+                                </div>
+
+                                {student.classes.length > 0 ? (
+                                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                                        {student.classes.map((classroom) => (
+                                            <Link
+                                                key={classroom.id}
+                                                href={routes.instructor.classroom(classroom.id)}
+                                                className="chip min-h-7 bg-surface-sunken text-ink-muted transition hover:bg-brand-soft hover:text-brand"
+                                            >
+                                                {classroom.name}
+                                            </Link>
+                                        ))}
+                                    </div>
+                                ) : null}
+
+                                <dl className="mt-2.5 grid grid-cols-3 gap-2 text-[12px]">
+                                    <div>
+                                        <dt className="text-ink-soft">Sessions</dt>
+                                        <dd className="mt-0.5 font-medium text-ink tabular">{student.sessions}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-ink-soft">In class</dt>
+                                        <dd className="mt-0.5 font-medium text-ink tabular">{student.time_in_class}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-ink-soft">Last seen</dt>
+                                        <dd className="mt-0.5 font-medium text-ink">{student.last_seen}</dd>
+                                    </div>
+                                </dl>
+                            </li>
+                        ))}
+                    </ul>
+                    </>
                 )}
             </section>
 

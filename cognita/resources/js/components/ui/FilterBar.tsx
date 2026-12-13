@@ -39,7 +39,7 @@ export default function FilterBar({
                 onClick={() => setOpen((current) => !current)}
                 aria-expanded={open}
                 className={cn(
-                    'btn btn-outline relative h-9 gap-1.5 px-3 text-[13px]',
+                    'btn btn-outline relative h-11 gap-1.5 px-3 text-[13px] sm:h-9',
                     active && 'border-brand/40 text-brand hover:text-brand',
                 )}
             >
@@ -61,7 +61,7 @@ export default function FilterBar({
             </button>
 
             {open ? (
-                <div className="card absolute top-full left-0 z-40 mt-2 flex w-[min(92vw,560px)] flex-wrap items-end gap-2.5 p-3 shadow-float">
+                <div className="card absolute top-full left-0 z-40 mt-2 flex max-h-[70dvh] w-[min(calc(100vw-2rem),560px)] flex-wrap items-end gap-2.5 overflow-y-auto overscroll-contain p-3 shadow-float">
                     {children}
                 </div>
             ) : null}

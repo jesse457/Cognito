@@ -4,10 +4,9 @@
 # is committed here. For production, terminate TLS at a reverse proxy and use
 # the deployment guide: https://docs.livekit.io/transport/self-hosting/deployment/
 #
-# For local development prefer .dev/livekit.sh: it runs the same server natively,
-# fills node_ip in from the machine current LAN address and starts the HTTPS
-# front a phone needs before it will open a microphone. This file is for a
-# plain Docker start.
+# This is the local-development config, used by the root docker-compose.yml.
+# Browsers need a secure origin (https or localhost) before they will open a
+# microphone; see "Run it locally" in the README.
 #
 # node_ip is deliberately NOT hardcoded here. It used to be, and the day the
 # machine moved to a different network every client was handed a dead address:

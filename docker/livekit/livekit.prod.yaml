@@ -5,7 +5,7 @@
 # this server only speaks plain signalling on 7880 inside the Docker
 # network. Browsers are told the public address through LIVEKIT_URL with
 # LIVEKIT_URL_MODE=fixed in cognita/.env — never the request-derived
-# "auto" mode the local .dev/livekit.sh flow relies on.
+# "auto" mode local development relies on.
 #
 # Firewall: open 7880+7881 TCP, 7882 UDP (media) and 3478 UDP (TURN) to
 # the internet. Signalling 7880 should ideally only be reachable through
