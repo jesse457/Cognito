@@ -2,7 +2,6 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import {
     ArrowRight,
     Books,
-    CalendarCheck,
     ChalkboardTeacher,
     CheckCircle,
     ClipboardText,
@@ -91,20 +90,6 @@ interface StudentHomeProps {
     recent: StudySession[];
 }
 
-/** Background and text classes cycled for class tiles. */
-const TILE_TONES = [
-    'bg-orange-50 text-orange-500 dark:bg-orange-500/10 dark:text-orange-400',
-    'bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400',
-    'bg-brand-soft text-brand',
-    'bg-violet-50 text-violet-500 dark:bg-violet-500/10 dark:text-violet-400',
-] as const;
-
-/** Background and text classes cycled for course chips. */
-const CHIP_TONES = [
-    'bg-orange-50 text-orange-600 dark:bg-orange-500/10 dark:text-orange-400',
-    'bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400',
-] as const;
-
 /** Icons shown for each task kind. */
 const TASK_ICONS = {
     lesson: PlayCircle,
@@ -176,56 +161,32 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
             <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Key metrics">
                 <PerformanceCard
                     className="md:col-span-2 lg:col-span-1"
-                    title="Overall performance"
+                    title="Overall progress"
                     subtitle="This is the course completion rate."
                     percent={learning.stats.percent}
                     caption={performanceCaption}
                 />
 
-                <div className="card flex flex-col justify-between gap-5 p-5">
-                    <RingStat
-                        icon={Books}
-                        tone="brand"
-                        label="Total enrolled courses"
-                        value={learning.stats.courses}
-                        hint={`Your courses are across ${pluralize(stats.classes, 'class')}.`}
-                    />
+                <div className="card flex flex-col justify-between gap-5 p-5 md:col-span-2 lg:col-span-2">
                     <RingStat
                         icon={CheckCircle}
-                        tone="info"
+                        tone="brand"
                         label="Courses completed"
                         value={learning.stats.courses > 0 ? `${completedCourses}/${learning.stats.courses}` : '0'}
-                        hint="Courses completed from start to finish."
+                        hint={`Across ${pluralize(stats.classes, 'class')}`}
                         progress={learning.stats.courses > 0 ? (completedCourses / learning.stats.courses) * 100 : 0}
                     />
                     <RingStat
                         icon={Clock}
-                        tone="pink"
+                        tone="brand"
                         label="Time in class"
                         value={timeInClass}
-                        hint="This covers the last 7 days."
-                    />
-                </div>
-
-                <div className="card flex flex-col justify-between gap-5 p-5">
-                    <RingStat
-                        icon={CalendarCheck}
-                        tone="orange"
-                        label="Sessions attended"
-                        value={stats.sessions}
-                        hint="This covers the last 30 days."
-                    />
-                    <RingStat
-                        icon={ChalkboardTeacher}
-                        tone="violet"
-                        label="Classes joined"
-                        value={classrooms.length}
-                        hint="Each class has its own room."
+                        hint={`${pluralize(stats.sessions, 'session')} attended · last 7 days`}
                     />
                     <RingStat
                         icon={Microphone}
-                        tone="brand"
-                        label="Live right now"
+                        tone="live"
+                        label="Live now"
                         value={live.length}
                         hint={live.length > 0 ? 'Join before the call ends.' : 'No class is live right now.'}
                         progress={classrooms.length > 0 ? (live.length / classrooms.length) * 100 : 0}
@@ -256,7 +217,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                             />
                         ) : (
                             <ul className="divide-y divide-line border-t border-line">
-                                {upcoming.map((classroom, index) => {
+                                {upcoming.map((classroom) => {
                                     const session = classroom.next_session;
                                     const locked = classroom.payment.required && !classroom.payment.can_access;
                                     const dateLabel = classroom.live
@@ -268,10 +229,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                                     return (
                                         <li key={classroom.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
                                             <span
-                                                className={cn(
-                                                    'flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[14px] font-semibold',
-                                                    TILE_TONES[index % TILE_TONES.length],
-                                                )}
+                                                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-surface-sunken text-[14px] font-semibold text-ink/70"
                                                 aria-hidden="true"
                                             >
                                                 {initialsOf(classroom.name)}
@@ -283,14 +241,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                                                 </p>
                                                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                                                     {classroom.course === null ? null : (
-                                                        <span
-                                                            className={cn(
-                                                                'chip',
-                                                                CHIP_TONES[index % CHIP_TONES.length],
-                                                            )}
-                                                        >
-                                                            {classroom.course}
-                                                        </span>
+                                                        <span className="chip chip-neutral">{classroom.course}</span>
                                                     )}
                                                     {classroom.live ? <LiveChip label="Live" /> : null}
                                                 </div>

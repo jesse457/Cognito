@@ -3,6 +3,7 @@ import { ArrowRight, CheckCircle, ClipboardText, Clock } from '@phosphor-icons/r
 import EmptyState from '@/components/ui/EmptyState';
 import { cn, formatMoment } from '@/lib/utils';
 import type { StudentAssignmentView } from '@/types';
+import { routes } from '@/lib/routes';
 
 /**
  * Props for the student assignments page.
@@ -60,7 +61,7 @@ export default function StudentAssignments({ assignments, stats }: AssignmentsPr
 
                         return (
                             <li key={assignment.id} className="card">
-                                <Link href={assignment.url} className="flex flex-wrap items-center gap-4 p-4">
+                                <Link href={routes.student.assignment(assignment.id)} className="flex flex-wrap items-center gap-4 p-4">
                                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
                                         {submission?.status === 'graded' ? (
                                             <CheckCircle size={19} weight="fill" aria-hidden="true" />

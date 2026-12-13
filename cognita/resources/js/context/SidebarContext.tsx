@@ -105,7 +105,10 @@ export const SidebarProvider: React.FC<{ children: React.ReactNode }> = ({
         return { roles: names.length > 0 ? names : primary === null ? [] : [primary], role: primary };
     }, [authUser, extraRoles]);
 
-    const [isExpanded, setIsExpanded] = useState(true);
+    // The collapsed preference survives reloads; expanded is the default.
+    const [isExpanded, setIsExpanded] = useState(
+        () => typeof window === 'undefined' || window.localStorage.getItem('cognita.sidebar') !== 'collapsed',
+    );
     const [isMobileOpen, setIsMobileOpen] = useState(false);
     const [isMobile, setIsMobile] = useState(false);
     const [isHovered, setIsHovered] = useState(false);
@@ -131,7 +134,17 @@ export const SidebarProvider: React.FC<{ children: React.ReactNode }> = ({
     }, []);
 
     const toggleSidebar = () => {
-        setIsExpanded((prev) => !prev);
+        setIsExpanded((prev) => {
+            const next = !prev;
+
+            try {
+                window.localStorage.setItem('cognita.sidebar', next ? 'expanded' : 'collapsed');
+            } catch {
+                // Storage can be unavailable (private mode); the toggle still works.
+            }
+
+            return next;
+        });
     };
 
     const toggleMobileSidebar = () => {

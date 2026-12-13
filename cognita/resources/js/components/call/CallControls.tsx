@@ -2,6 +2,7 @@ import {
     ChartBar,
     ChatCircleDots,
     ClipboardText,
+    DotsThree,
     EyeSlash,
     FlagCheckered,
     HandPalm,
@@ -16,6 +17,8 @@ import {
     Stop,
     Users,
 } from '@phosphor-icons/react';
+import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { formatClock } from '@/lib/recording';
 import { cn } from '@/lib/utils';
 
@@ -53,39 +56,102 @@ interface CallControlsProps {
     onHideControls?: () => void;
 }
 
+interface ControlButtonProps {
+    icon: ReactNode;
+    label: string;
+    onClick?: () => void;
+    active?: boolean;
+    live?: boolean;
+    danger?: boolean;
+    pressed?: boolean;
+    disabled?: boolean;
+    badge?: ReactNode;
+    badgeLive?: boolean;
+    count?: number;
+    title: string;
+    ariaLabel?: string;
+    className?: string;
+}
+
 /**
- * The control bar shown at the bottom of the call screen.
+ * One button in the call control bar.
  *
- * The bar contains the microphone, screen share, hand, board, recording,
- * panel, and leave controls for the current participant.
+ * On phones the bar is a thumb bar: icon over a 10px label, at least 48px
+ * tall, counts shown as a small badge so buttons never widen. From md up
+ * the same button lays out in a row with its label and count inline.
+ *
+ * @param props - Icon, label, state, and callbacks for the button.
+ * @returns The control button element.
+ */
+function ControlButton({
+    icon,
+    label,
+    onClick,
+    active = false,
+    live = false,
+    danger = false,
+    pressed,
+    disabled = false,
+    badge,
+    badgeLive = false,
+    count,
+    title,
+    ariaLabel,
+    className,
+}: ControlButtonProps) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            disabled={disabled}
+            className={cn(
+                'callbar-btn',
+                active && 'callbar-btn-on',
+                live && 'callbar-btn-live',
+                danger && 'callbar-btn-danger',
+                className,
+            )}
+            aria-pressed={pressed}
+            aria-disabled={disabled || onClick === undefined}
+            aria-label={ariaLabel ?? label}
+            title={title}
+        >
+            {icon}
+            <span className="callbar-btn-label">{label}</span>
+            {count !== undefined && count > 0 ? <span className="hidden tabular md:inline">{count}</span> : null}
+            {badge !== undefined ? (
+                <span className={cn('callbar-badge md:hidden', badgeLive && 'callbar-badge-live')} aria-hidden="true">
+                    {badge}
+                </span>
+            ) : null}
+        </button>
+    );
+}
+
+interface SecondaryAction {
+    key: string;
+    icon: ReactNode;
+    label: string;
+    title: string;
+    onClick: () => void;
+    active?: boolean;
+    live?: boolean;
+    danger?: boolean;
+    pressed?: boolean;
+    badge?: ReactNode;
+    badgeLive?: boolean;
+    count?: number;
+}
+
+/**
+ * The control bar pinned to the bottom of the call screen.
+ *
+ * The frequent actions (microphone, hand, board, people, leave) are always
+ * visible as a thumb bar on phones. Everything else sits behind "More" in
+ * a grid sheet there, and joins the same row inline from md up, where the
+ * bar is a centred pill.
  *
  * @param props - Call state, counts, permissions, and callbacks.
- * @param props.micEnabled - Whether the local microphone is on.
- * @param props.canTalk - Whether the participant is allowed to publish audio.
- * @param props.screenShareEnabled - Whether the local screen is being shared.
- * @param props.canShareScreen - Whether the participant is allowed to share their screen.
- * @param props.handRaised - Whether the local participant has a raised hand.
- * @param props.boardOpen - Whether the shared board is open.
- * @param props.panel - The side panel that is currently open, or null.
- * @param props.audioBlocked - Whether the browser is holding audio playback until the user allows it.
- * @param props.participantCount - The number of participants in the call.
- * @param props.commentCount - The number of comments posted in the call.
- * @param props.pollCount - The number of polls in the call.
- * @param props.assignmentCount - The number of assignments set during the call.
- * @param props.canAssign - Instructor only. Whether the current user can set assignments from the call.
- * @param props.recording - Whether the lesson is being recorded on this device.
- * @param props.recordingSeconds - The elapsed recording time in seconds.
- * @param props.canRecord - Instructor only. Whether this browser can record the lesson on this device.
- * @param props.onToggleRecording - Called to start or stop recording.
- * @param props.onToggleMic - Called to mute or unmute the microphone, or to raise or lower the hand when talking is not allowed.
- * @param props.onToggleScreenShare - Called to start or stop sharing the screen.
- * @param props.onToggleHand - Called to raise or lower the hand.
- * @param props.onToggleBoard - Called to show or hide the shared board.
- * @param props.onPanel - Called with the panel to open, or null to close the open panel.
- * @param props.onEnableAudio - Called when the user allows audio playback.
- * @param props.onLeave - Called when the participant leaves the call.
- * @param props.onEndClass - Instructor only. Called to end the class session for everyone.
- * @param props.onHideControls - Called in fullscreen view to hide the call controls. Shown only in fullscreen view.
  * @returns The call control bar element.
  */
 export default function CallControls({
@@ -116,207 +182,326 @@ export default function CallControls({
     onEndClass,
     onHideControls,
 }: CallControlsProps) {
+    const [moreOpen, setMoreOpen] = useState(false);
+
+    useEffect(() => {
+        if (!moreOpen) {
+            return;
+        }
+
+        function onKey(event: KeyboardEvent): void {
+            if (event.key === 'Escape') {
+                setMoreOpen(false);
+            }
+        }
+
+        window.addEventListener('keydown', onKey);
+
+        return () => window.removeEventListener('keydown', onKey);
+    }, [moreOpen]);
+
+    function togglePanel(next: Panel): void {
+        setMoreOpen(false);
+        onPanel(panel === next ? null : next);
+    }
+
+    const secondary: SecondaryAction[] = [
+        {
+            key: 'share',
+            icon: (
+                <MonitorArrowUp size={20} weight={screenShareEnabled ? 'fill' : 'regular'} aria-hidden="true" />
+            ),
+            label: screenShareEnabled ? 'Stop' : 'Share',
+            title: !canShareScreen
+                ? 'Raise your hand and wait for the instructor to open your microphone before sharing'
+                : screenShareEnabled
+                  ? 'Stop sharing your screen'
+                  : 'Share your screen with the class',
+            active: screenShareEnabled,
+            pressed: screenShareEnabled,
+            onClick: () => {
+                setMoreOpen(false);
+
+                if (canShareScreen) {
+                    onToggleScreenShare();
+                }
+            },
+        },
+        {
+            key: 'comments',
+            icon: <ChatCircleDots size={20} aria-hidden="true" />,
+            label: 'Comments',
+            title: 'Class comments',
+            active: panel === 'comments',
+            pressed: panel === 'comments',
+            badge: commentCount > 0 ? commentCount : undefined,
+            count: commentCount,
+            onClick: () => togglePanel('comments'),
+        },
+        {
+            key: 'polls',
+            icon: <ChartBar size={20} aria-hidden="true" />,
+            label: 'Polls',
+            title: 'Live polls',
+            active: panel === 'polls',
+            pressed: panel === 'polls',
+            badge: pollCount > 0 ? pollCount : undefined,
+            badgeLive: pollCount > 0,
+            count: pollCount,
+            onClick: () => togglePanel('polls'),
+        },
+        ...(canAssign
+            ? [
+                  {
+                      key: 'assign',
+                      icon: <ClipboardText size={20} aria-hidden="true" />,
+                      label: 'Assign',
+                      title: 'Set work for the class',
+                      active: panel === 'assignments',
+                      pressed: panel === 'assignments',
+                      badge: assignmentCount > 0 ? assignmentCount : undefined,
+                      count: assignmentCount,
+                      onClick: () => togglePanel('assignments'),
+                  } satisfies SecondaryAction,
+              ]
+            : []),
+        ...(canRecord
+            ? [
+                  {
+                      key: 'record',
+                      icon: recording ? (
+                          <Stop size={20} weight="fill" aria-hidden="true" />
+                      ) : (
+                          <Record size={20} weight="fill" aria-hidden="true" />
+                      ),
+                      label: recording ? `Stop ${formatClock(recordingSeconds)}` : 'Record',
+                      title: recording
+                          ? 'Stop recording and download the file to this device'
+                          : 'Record this lesson on this device. The recording is not uploaded.',
+                      danger: recording,
+                      pressed: recording,
+                      onClick: () => {
+                          setMoreOpen(false);
+                          onToggleRecording();
+                      },
+                  } satisfies SecondaryAction,
+              ]
+            : []),
+        ...(audioBlocked
+            ? [
+                  {
+                      key: 'audio',
+                      icon: <SpeakerHigh size={20} aria-hidden="true" />,
+                      label: 'Sound',
+                      title: 'The browser is holding playback until you allow it',
+                      live: true,
+                      onClick: () => {
+                          setMoreOpen(false);
+                          onEnableAudio();
+                      },
+                  } satisfies SecondaryAction,
+              ]
+            : []),
+        ...(onHideControls !== undefined
+            ? [
+                  {
+                      key: 'hide',
+                      icon: <EyeSlash size={20} aria-hidden="true" />,
+                      label: 'Hide',
+                      title: 'Hide the controls and keep the board',
+                      onClick: () => {
+                          setMoreOpen(false);
+                          onHideControls();
+                      },
+                  } satisfies SecondaryAction,
+              ]
+            : []),
+        ...(onEndClass !== undefined
+            ? [
+                  {
+                      key: 'end',
+                      icon: <FlagCheckered size={20} weight="fill" aria-hidden="true" />,
+                      label: 'End',
+                      title: 'End the class for everyone',
+                      danger: true,
+                      onClick: () => {
+                          setMoreOpen(false);
+                          onEndClass();
+                      },
+                  } satisfies SecondaryAction,
+              ]
+            : []),
+    ];
+
+    const moreBadge = recording
+        ? 'REC'
+        : pollCount > 0
+          ? pollCount
+          : commentCount > 0
+            ? commentCount
+            : screenShareEnabled
+              ? '•'
+              : undefined;
+
     return (
-        <div className="safe-bottom flex justify-center px-3 pb-3">
-            <div className="callbar">
-                <button
-                    type="button"
-                    onClick={canTalk ? onToggleMic : onToggleHand}
-                    className={cn(
-                        'call-control',
-                        !canTalk ? 'text-stage-ink/50' : micEnabled ? 'call-control-live' : 'call-control-danger',
-                    )}
-                    aria-pressed={canTalk && micEnabled}
-                    aria-disabled={!canTalk}
+        <div className="safe-bottom relative w-full shrink-0 px-2 pb-2 sm:px-3 md:flex md:justify-center">
+            {moreOpen ? (
+                <>
+                    <button
+                        type="button"
+                        className="fixed inset-0 z-30 touch-manipulation md:hidden"
+                        aria-label="Close more controls"
+                        onClick={() => setMoreOpen(false)}
+                    />
+                    <div
+                        className="sheet-in absolute inset-x-2 bottom-full z-40 mb-2 rounded-[22px] border border-stage-line bg-stage-raised/95 p-3 shadow-stage backdrop-blur md:hidden"
+                        role="menu"
+                        aria-label="More call controls"
+                    >
+                        <div className="grid grid-cols-4 gap-1.5">
+                            {secondary.map((action) => (
+                                <button
+                                    key={action.key}
+                                    type="button"
+                                    onClick={action.onClick}
+                                    className="relative flex min-h-16 touch-manipulation flex-col items-center justify-center gap-1.5 rounded-2xl px-1 py-2 text-[11px] font-medium text-stage-ink/80 transition hover:bg-stage-ink/10 active:scale-[0.96]"
+                                    aria-pressed={action.pressed}
+                                    title={action.title}
+                                >
+                                    <span
+                                        className={cn(
+                                            'relative flex h-11 w-11 items-center justify-center rounded-full bg-stage-ink/10',
+                                            (action.active || action.pressed) && 'bg-stage-ink text-stage',
+                                            action.live && 'bg-stage-live/20 text-stage-live',
+                                            action.danger && 'bg-stage-danger text-stage',
+                                        )}
+                                    >
+                                        {action.icon}
+                                        {action.badge !== undefined ? (
+                                            <span
+                                                className={cn(
+                                                    'callbar-badge',
+                                                    action.badgeLive && 'callbar-badge-live',
+                                                )}
+                                                aria-hidden="true"
+                                            >
+                                                {action.badge}
+                                            </span>
+                                        ) : null}
+                                    </span>
+                                    <span className="tabular max-w-full truncate">{action.label}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </>
+            ) : null}
+
+            <div className="callbar" role="toolbar" aria-label="Call controls">
+                <ControlButton
+                    className="flex-1 md:flex-none"
+                    onClick={() => (canTalk ? onToggleMic() : onToggleHand())}
+                    icon={
+                        !canTalk ? (
+                            handRaised ? (
+                                <HandPalm size={20} weight="fill" aria-hidden="true" />
+                            ) : (
+                                <LockSimple size={20} aria-hidden="true" />
+                            )
+                        ) : micEnabled ? (
+                            <Microphone size={20} aria-hidden="true" />
+                        ) : (
+                            <MicrophoneSlash size={20} aria-hidden="true" />
+                        )
+                    }
+                    label={!canTalk ? (handRaised ? 'Hand up' : 'Ask') : micEnabled ? 'Mute' : 'Unmute'}
+                    live={canTalk && micEnabled}
+                    danger={canTalk && !micEnabled}
+                    pressed={canTalk ? micEnabled : handRaised}
                     title={
                         !canTalk
                             ? handRaised
-                                  ? 'Your hand is raised. Your instructor can open your microphone.'
-                                  : 'Raise your hand to ask your instructor to let you talk'
+                                ? 'Your hand is raised. Your instructor can open your microphone.'
+                                : 'Raise your hand to ask your instructor to let you talk'
                             : micEnabled
                               ? 'Mute your microphone'
                               : 'Unmute your microphone'
                     }
-                >
-                    {!canTalk ? (
-                        handRaised ? (
-                            <HandPalm size={17} weight="fill" aria-hidden="true" />
-                        ) : (
-                            <LockSimple size={17} aria-hidden="true" />
-                        )
-                    ) : micEnabled ? (
-                        <Microphone size={17} aria-hidden="true" />
-                    ) : (
-                        <MicrophoneSlash size={17} aria-hidden="true" />
-                    )}
-                    <span className="hidden sm:inline">
-                        {!canTalk ? (handRaised ? 'Hand raised' : 'Ask to talk') : micEnabled ? 'Mute' : 'Unmute'}
-                    </span>
-                </button>
+                />
 
-                <button
-                    type="button"
-                    onClick={canShareScreen ? onToggleScreenShare : undefined}
-                    className={cn(
-                        'call-control',
-                        !canShareScreen && 'opacity-40',
-                        screenShareEnabled && 'call-control-on',
-                    )}
-                    aria-pressed={screenShareEnabled}
-                    aria-disabled={!canShareScreen}
-                    title={
-                        !canShareScreen
-                            ? 'Raise your hand and wait for the instructor to open your microphone before sharing'
-                            : screenShareEnabled
-                              ? 'Stop sharing your screen'
-                              : 'Share your screen with the class'
-                    }
-                >
-                    <MonitorArrowUp size={17} weight={screenShareEnabled ? 'fill' : 'regular'} aria-hidden="true" />
-                    <span className="hidden sm:inline">{screenShareEnabled ? 'Stop share' : 'Share'}</span>
-                </button>
-
-                <button
-                    type="button"
+                <ControlButton
+                    className="flex-1 md:flex-none"
                     onClick={onToggleHand}
-                    className={cn('call-control', handRaised && 'bg-stage-warn/20 text-stage-warn hover:bg-stage-warn/30 hover:text-stage-warn')}
-                    aria-pressed={handRaised}
+                    icon={<HandPalm size={20} weight={handRaised ? 'fill' : 'regular'} aria-hidden="true" />}
+                    label={handRaised ? 'Hand up' : 'Hand'}
+                    active={handRaised}
+                    pressed={handRaised}
                     title={handRaised ? 'Lower your hand' : 'Raise your hand'}
-                >
-                    <HandPalm size={17} weight={handRaised ? 'fill' : 'regular'} aria-hidden="true" />
-                    <span className="hidden sm:inline">{handRaised ? 'Hand up' : 'Hand'}</span>
-                </button>
+                />
 
-                <button
-                    type="button"
+                <ControlButton
+                    className="flex-1 md:flex-none"
                     onClick={onToggleBoard}
-                    className={cn('call-control', boardOpen && 'call-control-on')}
-                    aria-pressed={boardOpen}
+                    icon={<SquaresFour size={20} weight={boardOpen ? 'fill' : 'regular'} aria-hidden="true" />}
+                    label={boardOpen ? 'Hide' : 'Board'}
+                    active={boardOpen}
+                    pressed={boardOpen}
                     title="Show or hide the shared board"
-                >
-                    <SquaresFour size={17} weight={boardOpen ? 'fill' : 'regular'} aria-hidden="true" />
-                    <span className="hidden sm:inline">{boardOpen ? 'Hide board' : 'Board'}</span>
-                </button>
+                />
 
-                {canRecord ? (
-                    <button
-                        type="button"
-                        onClick={onToggleRecording}
-                        className={cn('call-control', recording && 'call-control-danger')}
-                        aria-pressed={recording}
-                        aria-label={recording ? 'Stop recording and save the file' : 'Record this lesson to this device'}
-                        title={
-                            recording
-                                ? 'Stop recording and download the file to this device'
-                                : 'Record this lesson on this device. The recording is not uploaded.'
-                        }
-                    >
-                        {recording ? (
-                            <Stop size={17} weight="fill" aria-hidden="true" />
-                        ) : (
-                            <Record size={17} weight="fill" aria-hidden="true" />
-                        )}
-                        <span className="hidden sm:inline">
-                            {recording ? `Stop ${formatClock(recordingSeconds)}` : 'Record'}
-                        </span>
-                        {recording ? <span className="tabular sm:hidden">{formatClock(recordingSeconds)}</span> : null}
-                    </button>
-                ) : null}
-
-                <button
-                    type="button"
-                    onClick={() => onPanel(panel === 'polls' ? null : 'polls')}
-                    className={cn('call-control', panel === 'polls' && 'call-control-on')}
-                    aria-pressed={panel === 'polls'}
-                    title="Live polls"
-                >
-                    <ChartBar size={17} aria-hidden="true" />
-                    <span className="hidden sm:inline">Polls</span>
-                    {pollCount > 0 ? <span className="tabular">{pollCount}</span> : null}
-                </button>
-
-                {canAssign ? (
-                    <button
-                        type="button"
-                        onClick={() => onPanel(panel === 'assignments' ? null : 'assignments')}
-                        className={cn('call-control', panel === 'assignments' && 'call-control-on')}
-                        aria-pressed={panel === 'assignments'}
-                        title="Set work for the class"
-                    >
-                        <ClipboardText size={17} aria-hidden="true" />
-                        <span className="hidden sm:inline">Assign</span>
-                        {assignmentCount > 0 ? <span className="tabular">{assignmentCount}</span> : null}
-                    </button>
-                ) : null}
-
-                <button
-                    type="button"
-                    onClick={() => onPanel(panel === 'comments' ? null : 'comments')}
-                    className={cn('call-control', panel === 'comments' && 'call-control-on')}
-                    aria-pressed={panel === 'comments'}
-                    title="Class comments"
-                >
-                    <ChatCircleDots size={17} aria-hidden="true" />
-                    <span className="hidden sm:inline">Comments</span>
-                    {commentCount > 0 ? <span className="tabular">{commentCount}</span> : null}
-                </button>
-
-                <button
-                    type="button"
-                    onClick={() => onPanel(panel === 'people' ? null : 'people')}
-                    className={cn('call-control', panel === 'people' && 'call-control-on')}
-                    aria-pressed={panel === 'people'}
+                <ControlButton
+                    className="flex-1 md:flex-none"
+                    onClick={() => togglePanel('people')}
+                    icon={<Users size={20} aria-hidden="true" />}
+                    label="People"
+                    active={panel === 'people'}
+                    pressed={panel === 'people'}
+                    badge={participantCount}
+                    count={participantCount}
                     title="Participants"
-                >
-                    <Users size={17} aria-hidden="true" />
-                    <span className="tabular">{participantCount}</span>
-                </button>
+                />
 
-                {onHideControls !== undefined ? (
-                    <button
-                        type="button"
-                        onClick={onHideControls}
-                        className="call-control"
-                        title="Hide the controls and keep the board"
-                    >
-                        <EyeSlash size={17} aria-hidden="true" />
-                        <span className="hidden sm:inline">Hide</span>
-                    </button>
-                ) : null}
+                {/* Secondary actions: inline in the pill from md up. */}
+                <span className="hidden items-center gap-1.5 md:flex">
+                    {secondary.map((action) => (
+                        <ControlButton
+                            key={action.key}
+                            icon={action.icon}
+                            label={action.label}
+                            active={action.active}
+                            live={action.live}
+                            danger={action.danger}
+                            pressed={action.pressed}
+                            badge={action.badge}
+                            badgeLive={action.badgeLive}
+                            count={action.count}
+                            title={action.title}
+                            onClick={action.onClick}
+                        />
+                    ))}
+                </span>
 
-                {audioBlocked ? (
-                    <button
-                        type="button"
-                        onClick={onEnableAudio}
-                        className="call-control call-control-live"
-                        title="The browser is holding playback until you allow it"
-                    >
-                        <SpeakerHigh size={17} aria-hidden="true" />
-                        <span className="hidden sm:inline">Enable sound</span>
-                    </button>
-                ) : null}
+                <ControlButton
+                    className="flex-1 md:hidden"
+                    onClick={() => setMoreOpen((open) => !open)}
+                    icon={<DotsThree size={20} weight="bold" aria-hidden="true" />}
+                    label="More"
+                    active={moreOpen}
+                    pressed={moreOpen}
+                    badge={moreBadge}
+                    badgeLive={recording || pollCount > 0}
+                    title="More call controls"
+                    ariaLabel="More call controls"
+                />
 
-                {onEndClass !== undefined ? (
-                    <button
-                        type="button"
-                        onClick={onEndClass}
-                        className="call-control call-control-danger px-4"
-                        title="End the class for everyone"
-                    >
-                        <FlagCheckered size={17} weight="fill" aria-hidden="true" />
-                        <span className="hidden sm:inline">End class</span>
-                    </button>
-                ) : null}
-
-                <button
-                    type="button"
+                <ControlButton
+                    className="flex-1 md:flex-none md:px-4"
                     onClick={onLeave}
-                    className={cn('call-control px-4', onEndClass === undefined && 'call-control-danger')}
+                    danger
+                    icon={<PhoneDisconnect size={20} weight="fill" aria-hidden="true" />}
+                    label="Leave"
                     title={onEndClass === undefined ? 'Leave the call' : 'Leave the call without ending the class'}
-                >
-                    <PhoneDisconnect size={17} weight="fill" aria-hidden="true" />
-                    <span className="hidden sm:inline">Leave</span>
-                </button>
+                />
             </div>
         </div>
     );

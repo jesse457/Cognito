@@ -22,7 +22,7 @@ import {
     SquaresFour,
     TextAa,
 } from '@phosphor-icons/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import PdfLibrary from '@/components/board/PdfLibrary';
 import { ERASER_WIDTHS, INK_COLORS, INK_WIDTHS, SURFACE_LABEL, TOOLS, ZOOM } from '@/lib/board';
@@ -142,7 +142,26 @@ export default function BoardToolbar(props: BoardToolbarProps) {
     } = props;
 
     const fileInput = useRef<HTMLInputElement | null>(null);
+    const toolsRef = useRef<HTMLDivElement | null>(null);
     const [libraryOpen, setLibraryOpen] = useState(false);
+    const [toolsAtEnd, setToolsAtEnd] = useState(false);
+
+    // The tools row scrolls sideways on phones; its right-edge fade hint is
+    // only shown while there is more to scroll to, and drops away at the end.
+    useEffect(() => {
+        function measure(): void {
+            const node = toolsRef.current;
+
+            if (node !== null) {
+                setToolsAtEnd(node.scrollWidth <= node.clientWidth + 4);
+            }
+        }
+
+        measure();
+        window.addEventListener('resize', measure);
+
+        return () => window.removeEventListener('resize', measure);
+    }, []);
 
     /** Switches to the open document. If no document is open, opens the document library or the file picker. */
     function choosePdf(): void {
@@ -217,7 +236,7 @@ export default function BoardToolbar(props: BoardToolbarProps) {
                     </>
                 ) : null}
 
-                <div className="ml-auto flex items-center gap-1">
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
                     {canManage ? (
                         <>
                             <div className="flex items-center rounded-full bg-stage-ink/5">
@@ -228,7 +247,7 @@ export default function BoardToolbar(props: BoardToolbarProps) {
                                 >
                                     <Minus size={14} aria-hidden="true" />
                                 </ControlButton>
-                                <span className="min-w-[44px] text-center text-[11px] font-medium text-stage-ink/75 tabular">
+                                <span className="min-w-9 text-center text-[11px] font-medium text-stage-ink/75 tabular sm:min-w-[44px]">
                                     {Math.round(zoom * 100)}%
                                 </span>
                                 <ControlButton
@@ -247,7 +266,7 @@ export default function BoardToolbar(props: BoardToolbarProps) {
                             >
                                 <ArrowLeft size={15} aria-hidden="true" />
                             </ControlButton>
-                            <span className="min-w-[52px] text-center text-[12px] font-medium text-stage-ink/75 tabular">
+                            <span className="min-w-10 text-center text-[12px] font-medium text-stage-ink/75 tabular sm:min-w-[52px]">
                                 {page} / {Math.max(1, pages)}
                             </span>
                             <ControlButton
@@ -290,8 +309,16 @@ export default function BoardToolbar(props: BoardToolbarProps) {
                 </div>
             </div>
 
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-stage-ink/10 pt-1.5">
-                <div className="flex flex-wrap items-center gap-0.5" role="group" aria-label="Drawing tool">
+            <div className="relative mt-1.5 border-t border-stage-ink/10 pt-1.5 pb-0.5">
+                <div
+                    ref={toolsRef}
+                    className="no-scrollbar flex items-center gap-1.5 overflow-x-auto overscroll-x-contain"
+                    onScroll={(event) => {
+                        const node = event.currentTarget;
+                        setToolsAtEnd(node.scrollLeft + node.clientWidth >= node.scrollWidth - 4);
+                    }}
+                >
+                <div className="flex items-center gap-0.5" role="group" aria-label="Drawing tool">
                     {TOOLS.map((item) => {
                         const Icon = TOOL_ICON[item.value];
 
@@ -335,16 +362,18 @@ export default function BoardToolbar(props: BoardToolbarProps) {
                                 type="button"
                                 disabled={!canDraw}
                                 onClick={() => props.onEraserWidth(value)}
-                                className={cn(
-                                    'flex h-8 w-8 items-center justify-center rounded-full transition disabled:pointer-events-none disabled:opacity-40',
-                                    eraserWidth === value ? 'bg-stage-ink/20' : 'hover:bg-stage-ink/10',
-                                )}
+                                className="flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-full transition hover:bg-stage-ink/10 disabled:pointer-events-none disabled:opacity-40"
                                 aria-label={`Eraser size ${index + 1}`}
                                 aria-pressed={eraserWidth === value}
                                 title={['Small eraser', 'Large eraser', 'Extra-large eraser'][index]}
                             >
                                 <span
-                                    className="rounded-full border-2 border-stage-ink/60 bg-stage-ink/10"
+                                    className={cn(
+                                        'rounded-full border-2 bg-stage-ink/10 transition',
+                                        eraserWidth === value
+                                            ? 'scale-110 border-stage-ink ring-2 ring-stage-ink/60 ring-offset-1 ring-offset-transparent'
+                                            : 'border-stage-ink/60',
+                                    )}
                                     style={{ width: 9 + index * 6, height: 9 + index * 6 }}
                                 />
                             </button>
@@ -366,14 +395,20 @@ export default function BoardToolbar(props: BoardToolbarProps) {
                                         onClick={() => {
                                             props.onColor(value);
                                         }}
-                                        className={cn(
-                                            'h-6 w-6 rounded-full border-2 transition disabled:pointer-events-none disabled:opacity-40',
-                                            color === value ? 'scale-105 border-stage-ink' : 'border-stage-ink/25 hover:border-stage-ink/60',
-                                        )}
-                                        style={{ backgroundColor: value }}
+                                        className="flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-full transition disabled:pointer-events-none disabled:opacity-40"
                                         aria-label={`Ink colour ${value}`}
                                         aria-pressed={color === value}
-                                    />
+                                    >
+                                        <span
+                                            className={cn(
+                                                'h-5 w-5 rounded-full border-2 transition',
+                                                color === value
+                                                    ? 'scale-110 border-stage-ink ring-2 ring-stage-ink/70 ring-offset-2 ring-offset-transparent'
+                                                    : 'border-stage-ink/25 hover:border-stage-ink/60',
+                                            )}
+                                            style={{ backgroundColor: value }}
+                                        />
+                                    </button>
                                 ))}
                             </div>
                         ) : null}
@@ -389,15 +424,16 @@ export default function BoardToolbar(props: BoardToolbarProps) {
                                     type="button"
                                     disabled={!canDraw}
                                     onClick={() => props.onWidth(value)}
-                                    className={cn(
-                                        'flex h-6 w-6 items-center justify-center rounded-full transition disabled:pointer-events-none disabled:opacity-40',
-                                        width === value ? 'bg-stage-ink/20' : 'hover:bg-stage-ink/10',
-                                    )}
+                                    className="flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-full transition hover:bg-stage-ink/10 disabled:pointer-events-none disabled:opacity-40"
                                     aria-label={`Stroke size ${index + 1}`}
                                     aria-pressed={width === value}
                                 >
                                     <span
-                                        className="rounded-full bg-stage-ink/80"
+                                        className={cn(
+                                            'rounded-full bg-stage-ink/80 transition',
+                                            width === value &&
+                                                'scale-125 ring-2 ring-stage-ink/70 ring-offset-1 ring-offset-transparent',
+                                        )}
                                         style={{ width: 4 + index * 4, height: 4 + index * 3 }}
                                     />
                                 </button>
@@ -426,7 +462,14 @@ export default function BoardToolbar(props: BoardToolbarProps) {
                     <ArrowClockwise size={15} aria-hidden="true" />
                     <span className="hidden sm:inline">Redo</span>
                 </button>
+                </div>
 
+                {!toolsAtEnd ? (
+                    <div
+                        className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[color-mix(in_srgb,var(--color-stage-raised)_90%,transparent)] to-transparent sm:hidden"
+                        aria-hidden="true"
+                    />
+                ) : null}
             </div>
         </div>
     );
@@ -459,7 +502,7 @@ function ControlButton({
     return (
         <button
             type="button"
-            className={cn('call-control h-9 min-w-9 px-2', className)}
+            className={cn('call-control h-10 min-w-10 shrink-0 px-2 sm:h-9 sm:min-w-9', className)}
             onClick={onClick}
             disabled={disabled}
             title={label}

@@ -255,7 +255,7 @@ export default function PollsPanel({
                         {polls.length === 0 ? 'No polls yet.' : pluralize(polls.length, 'poll')}
                     </span>
                 </p>
-                <button type="button" onClick={onClose} className="call-control h-7 min-w-7 px-1" aria-label="Close polls">
+                <button type="button" onClick={onClose} className="call-control h-11 min-w-11 px-2 sm:h-9 sm:min-w-9" aria-label="Close polls">
                     <X size={14} aria-hidden="true" />
                 </button>
             </div>
@@ -282,7 +282,7 @@ export default function PollsPanel({
                                     type="button"
                                     onClick={() => setKind('choice')}
                                     className={cn(
-                                        'rounded-full px-2.5 py-1 text-[11px] font-medium transition',
+                                        'inline-flex min-h-10 touch-manipulation items-center rounded-full px-3 py-1 text-[12px] font-medium transition',
                                         kind === 'choice' ? 'bg-stage-ink text-stage' : 'text-stage-ink/55 hover:bg-stage-ink/10 hover:text-stage-ink',
                                     )}
                                 >
@@ -292,7 +292,7 @@ export default function PollsPanel({
                                     type="button"
                                     onClick={() => setKind('open')}
                                     className={cn(
-                                        'rounded-full px-2.5 py-1 text-[11px] font-medium transition',
+                                        'inline-flex min-h-10 touch-manipulation items-center rounded-full px-3 py-1 text-[12px] font-medium transition',
                                         kind === 'open' ? 'bg-stage-ink text-stage' : 'text-stage-ink/55 hover:bg-stage-ink/10 hover:text-stage-ink',
                                     )}
                                 >
@@ -306,7 +306,7 @@ export default function PollsPanel({
                                 rows={2}
                                 maxLength={240}
                                 placeholder="Ask the class a question…"
-                                className="mt-2 w-full resize-none rounded-xl border border-stage-ink/15 bg-stage-ink/5 px-3 py-2 text-[12px] leading-relaxed text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none"
+                                className="mt-2 w-full resize-none rounded-xl border border-stage-ink/15 bg-stage-ink/5 px-3 py-2 text-[16px] leading-relaxed sm:text-[13px] text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none"
                             />
 
                             {kind === 'choice' ? (
@@ -325,7 +325,7 @@ export default function PollsPanel({
                                                 }
                                                 maxLength={120}
                                                 placeholder={`Option ${index + 1}`}
-                                                className="min-w-0 flex-1 rounded-lg border border-stage-ink/15 bg-stage-ink/5 px-2.5 py-1.5 text-[12px] text-stage-ink placeholder:text-stage-ink/30 focus:border-stage-ink/40 focus:outline-none"
+                                                className="min-h-11 min-w-0 flex-1 rounded-lg border border-stage-ink/15 bg-stage-ink/5 px-2.5 py-1.5 text-[16px] text-stage-ink placeholder:text-stage-ink/30 focus:border-stage-ink/40 focus:outline-none sm:min-h-9 sm:text-[13px]"
                                             />
                                             {options.length > 2 ? (
                                                 <button
@@ -360,7 +360,7 @@ export default function PollsPanel({
                                         type="button"
                                         onClick={() => setDuration(item.value)}
                                         className={cn(
-                                            'rounded-full px-2 py-0.5 text-[10px] font-medium transition',
+                                            'inline-flex min-h-9 touch-manipulation items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium transition',
                                             duration === item.value
                                                 ? 'bg-stage-ink/15 text-stage-ink'
                                                 : 'text-stage-ink/40 hover:bg-stage-ink/10 hover:text-stage-ink',
@@ -374,7 +374,7 @@ export default function PollsPanel({
                             <button
                                 type="submit"
                                 disabled={busy}
-                                className="call-control call-control-on mt-2 h-8 w-full px-3 text-[12px]"
+                                className="call-control call-control-on mt-2 min-h-11 w-full px-3 text-[13px] sm:min-h-9"
                             >
                                 <ChartBar size={14} aria-hidden="true" />
                                 {busy ? 'Starting…' : 'Start poll'}
@@ -427,7 +427,7 @@ export default function PollsPanel({
                                                 type="button"
                                                 onClick={() => setChoice(option.id)}
                                                 className={cn(
-                                                    'flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-[12px] transition',
+                                                    'flex min-h-11 touch-manipulation items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-[13px] transition',
                                                     choice === option.id
                                                         ? 'border-stage-ink/40 bg-stage-ink/12 text-stage-ink'
                                                         : 'border-stage-ink/10 text-stage-ink/70 hover:bg-stage-ink/5 hover:text-stage-ink',
@@ -452,7 +452,7 @@ export default function PollsPanel({
                                         rows={2}
                                         maxLength={500}
                                         placeholder="Your answer…"
-                                        className="w-full resize-none rounded-xl border border-stage-ink/15 bg-stage-ink/5 px-3 py-2 text-[12px] leading-relaxed text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none"
+                                                    className="min-h-11 w-full resize-none rounded-xl border border-stage-ink/15 bg-stage-ink/5 px-3 py-2 text-[16px] leading-relaxed text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none sm:text-[13px]"
                                     />
                                 )}
 
@@ -460,7 +460,7 @@ export default function PollsPanel({
                                     type="button"
                                     onClick={() => void submitAnswer()}
                                     disabled={busy}
-                                    className="call-control call-control-on mt-2 h-8 w-full justify-center px-3 text-[12px]"
+                                    className="call-control call-control-on mt-2 min-h-11 w-full justify-center px-3 text-[13px] sm:min-h-9"
                                 >
                                     <PaperPlaneRight size={14} weight="fill" aria-hidden="true" />
                                     {busy ? 'Saving…' : active.my_response === null ? 'Submit answer' : 'Update answer'}
@@ -485,7 +485,7 @@ export default function PollsPanel({
                                     type="button"
                                     onClick={() => void closePoll(active)}
                                     disabled={busy}
-                                    className="call-control mt-2 h-8 w-full justify-center border border-stage-ink/15 px-3 text-[12px]"
+                                    className="call-control mt-2 min-h-11 w-full justify-center border border-stage-ink/15 px-3 text-[13px] sm:min-h-9"
                                 >
                                     Close poll
                                 </button>

@@ -1,4 +1,13 @@
-import { ArrowLeft, CalendarCheck, Check, Copy, HandPalm, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
+import {
+    ArrowLeft,
+    CalendarCheck,
+    Check,
+    Copy,
+    HandPalm,
+    SpeakerHigh,
+    SpeakerSlash,
+    Users,
+} from '@phosphor-icons/react';
 import { Link } from '@inertiajs/react';
 import { formatClock } from '@/lib/recording';
 import { cn } from '@/lib/utils';
@@ -70,52 +79,41 @@ export default function CallHeader({
     onShowHands,
 }: CallHeaderProps) {
     return (
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-stage-line px-3 sm:px-4">
-            <Link href={backUrl} className="call-control h-9 min-w-9 px-2" aria-label="Back to the class list">
-                <ArrowLeft size={17} aria-hidden="true" />
+        <header className="safe-top flex min-h-14 shrink-0 items-center gap-1.5 border-b border-stage-line px-2 pb-1 sm:gap-3 sm:px-4 sm:pb-0">
+            <Link
+                href={backUrl}
+                className="call-control h-11 min-w-11 shrink-0 px-2 sm:h-9 sm:min-w-9"
+                aria-label="Back to the class list"
+            >
+                <ArrowLeft size={18} aria-hidden="true" />
             </Link>
 
             <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-medium text-stage-ink">{name}</p>
-                <p className="truncate text-[11px] text-stage-ink/50">
+                <p className="truncate text-[13px] font-semibold text-stage-ink">{name}</p>
+                <p className="hidden truncate text-[11px] text-stage-ink/50 min-[420px]:block">
                     {[course, instructor].filter(Boolean).join(' · ') || 'Live class'}
                 </p>
             </div>
 
-            <button
-                type="button"
-                onClick={onCopyKey}
-                className="call-control h-8 px-2.5 text-[11px]"
-                title="Copy the class key"
-            >
-                <span className="font-mono tracking-[0.18em]">{joinCode}</span>
-                {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-            </button>
-
-            {attendanceUrl !== null ? (
-                <a
-                    href={attendanceUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="call-control h-9 min-w-9 px-2"
-                    title="Attendance for this class. Opens in a new tab so the call stays open."
-                    aria-label="Open attendance in a new tab"
-                >
-                    <CalendarCheck size={16} aria-hidden="true" />
-                </a>
-            ) : null}
-
             {inCall ? (
-                <span className={cn('stage-chip hidden sm:inline-flex', reconnecting ? 'stage-chip-warn' : 'stage-chip-live')}>
+                <span
+                    className={cn(
+                        'stage-chip shrink-0 sm:inline-flex',
+                        reconnecting ? 'stage-chip-warn' : 'stage-chip-live',
+                    )}
+                    role="status"
+                >
                     <span className="live-dot" aria-hidden="true" />
-                    {reconnecting ? 'Reconnecting' : 'Live'}
+                    <span className="hidden sm:inline">{reconnecting ? 'Reconnecting' : 'Live'}</span>
+                    <span className="sr-only sm:hidden">{reconnecting ? 'Reconnecting' : 'Live now'}</span>
                 </span>
             ) : null}
 
             {inCall && recording ? (
-                <span className="stage-chip stage-chip-rec hidden sm:inline-flex" title="Recording to this device">
+                <span className="stage-chip stage-chip-rec shrink-0" title="Recording to this device" role="status">
                     <span className="live-dot" aria-hidden="true" />
-                    REC <span className="tabular">{formatClock(recordingSeconds)}</span>
+                    <span className="hidden sm:inline">REC</span>
+                    <span className="tabular">{formatClock(recordingSeconds)}</span>
                 </span>
             ) : null}
 
@@ -123,7 +121,7 @@ export default function CallHeader({
                 <button
                     type="button"
                     onClick={onShowHands}
-                    className="stage-chip stage-chip-warn transition hover:brightness-110"
+                    className="stage-chip stage-chip-warn min-h-8 shrink-0 touch-manipulation transition hover:brightness-110"
                     title={`${raisedHands} hand(s) raised. Open the participants panel.`}
                 >
                     <HandPalm size={13} weight="fill" aria-hidden="true" />
@@ -132,8 +130,33 @@ export default function CallHeader({
                 </button>
             ) : null}
 
+            <button
+                type="button"
+                onClick={onCopyKey}
+                className="call-control h-11 shrink-0 gap-1.5 px-2.5 text-[11px] sm:h-8 sm:px-2.5"
+                title={`Copy the class key ${joinCode}`}
+                aria-label={`Copy the class key ${joinCode}`}
+            >
+                <span className="hidden font-mono tracking-[0.18em] min-[480px]:inline">{joinCode}</span>
+                {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+            </button>
+
+            {attendanceUrl !== null ? (
+                <a
+                    href={attendanceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="call-control h-11 min-w-11 shrink-0 px-2 sm:h-9 sm:min-w-9"
+                    title="Attendance for this class. Opens in a new tab so the call stays open."
+                    aria-label="Open attendance in a new tab"
+                >
+                    <CalendarCheck size={17} aria-hidden="true" />
+                </a>
+            ) : null}
+
             {inCall ? (
-                <span className="stage-chip hidden md:inline-flex" title="People in this call">
+                <span className="stage-chip hidden shrink-0 lg:inline-flex" title="People in this call">
+                    <Users size={12} aria-hidden="true" />
                     {participantCount}
                 </span>
             ) : null}
@@ -141,12 +164,12 @@ export default function CallHeader({
             <button
                 type="button"
                 onClick={onToggleSound}
-                className={cn('call-control h-9 min-w-9 px-2', soundMuted && 'text-stage-ink/50')}
+                className={cn('call-control h-11 min-w-11 shrink-0 px-2 sm:h-9 sm:min-w-9', soundMuted && 'text-stage-ink/50')}
                 aria-pressed={!soundMuted}
                 title={soundMuted ? 'Turn notification sounds on' : 'Turn notification sounds off'}
                 aria-label={soundMuted ? 'Turn notification sounds on' : 'Turn notification sounds off'}
             >
-                {soundMuted ? <SpeakerSlash size={16} aria-hidden="true" /> : <SpeakerHigh size={16} aria-hidden="true" />}
+                {soundMuted ? <SpeakerSlash size={17} aria-hidden="true" /> : <SpeakerHigh size={17} aria-hidden="true" />}
             </button>
         </header>
     );

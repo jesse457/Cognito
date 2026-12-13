@@ -1,6 +1,8 @@
 import { Link, usePage } from '@inertiajs/react';
-import { CaretLineLeft, CaretLineRight, ChatsCircle, List } from '@phosphor-icons/react';
+import { CaretLineLeft, CaretLineRight, ChatsCircle, List, MagnifyingGlass } from '@phosphor-icons/react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import CommandPalette from '@/components/ui/CommandPalette';
 import AppSidebar, { isActive, navItems } from '@/components/AppSideBar';
 import { SidebarProvider, useSidebar } from '@/context/SidebarContext';
 import { AccountMenu, ShellFooter, SkipLink } from '@/layouts/chrome';
@@ -50,6 +52,8 @@ function DashboardFrame({ children }: { children: ReactNode }): ReactNode {
         return <>{children}</>;
     }
 
+    const [paletteOpen, setPaletteOpen] = useState(false);
+
     const showRail = isExpanded || isHovered;
     const current = navItems.find((item) => isActive(path, item.path, item.exact));
 
@@ -61,19 +65,43 @@ function DashboardFrame({ children }: { children: ReactNode }): ReactNode {
         }
     };
 
+    // "[" collapses or expands the sidebar, like Linear. Form fields keep it.
+    useEffect(() => {
+        function onKey(event: KeyboardEvent): void {
+            if (event.metaKey || event.ctrlKey || event.altKey || event.key !== '[') {
+                return;
+            }
+
+            const target = event.target as HTMLElement | null;
+
+            if (target !== null && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) {
+                return;
+            }
+
+            if (window.innerWidth >= 1024) {
+                toggleSidebar();
+            }
+        }
+
+        window.addEventListener('keydown', onKey);
+
+        return () => window.removeEventListener('keydown', onKey);
+    }, [toggleSidebar]);
+
     return (
         <div className="min-h-[100dvh] bg-canvas">
             <SkipLink />
 
             <AppSidebar />
             <Backdrop />
+            <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
 
             <div
                 className={`flex min-h-[100dvh] flex-col transition-[margin-left] duration-200 ease-out motion-reduce:transition-none ${
-                    showRail ? 'lg:ml-[290px]' : 'lg:ml-[90px]'
+                    showRail ? 'lg:ml-[256px]' : 'lg:ml-[72px]'
                 } ${isMobileOpen ? 'ml-0' : ''}`}
             >
-                <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-canvas/95 px-4 backdrop-blur-md sm:px-6">
+                <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas/95 px-4 backdrop-blur-md sm:px-6">
                     <button
                         type="button"
                         onClick={toggleRail}
@@ -97,7 +125,26 @@ function DashboardFrame({ children }: { children: ReactNode }): ReactNode {
                         {current?.name ?? 'Dashboard'}
                     </p>
 
+                    <button
+                        type="button"
+                        onClick={() => setPaletteOpen(true)}
+                        className="hidden h-9 w-52 shrink-0 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-[13px] text-ink-soft transition hover:border-line-strong hover:text-ink md:flex xl:w-72"
+                        aria-label="Search or jump to a page"
+                    >
+                        <MagnifyingGlass size={15} aria-hidden="true" />
+                        <span className="flex-1 text-left">Search or jump to…</span>
+                        <span className="kbd">⌘K</span>
+                    </button>
+
                     <div className="ml-auto flex items-center gap-1.5">
+                        <button
+                            type="button"
+                            onClick={() => setPaletteOpen(true)}
+                            className="btn btn-quiet btn-icon btn-sm md:hidden"
+                            aria-label="Search or jump to a page"
+                        >
+                            <MagnifyingGlass size={18} aria-hidden="true" />
+                        </button>
                         <AccountMenu user={user} />
                     </div>
                 </header>

@@ -30,7 +30,7 @@ export default function ParticipantTile({
         return (
             <div
                 className={cn(
-                    'tile-in flex w-[132px] shrink-0 items-center gap-2 rounded-xl border px-2 py-1.5 transition-colors duration-200 lg:w-full',
+                    'tile-in flex w-[136px] shrink-0 snap-start items-center gap-2 rounded-xl border px-2 py-1.5 transition-colors duration-200 lg:w-full lg:py-2',
                     participant.isSpeaking
                         ? 'speaking-glow border-stage-live/60 bg-stage-live/10'
                         : 'border-stage-line bg-stage-raised',

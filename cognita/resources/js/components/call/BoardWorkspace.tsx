@@ -25,6 +25,8 @@ interface BoardWorkspaceProps {
     fullscreenPanel?: ReactNode;
     showFullscreenControls?: boolean;
     onShowFullscreenControls?: () => void;
+    /** Whether a side panel (comments, people, polls…) is open beside the board. */
+    sidePanelOpen?: boolean;
 }
 
 /**
@@ -50,6 +52,7 @@ interface BoardWorkspaceProps {
  * @param props.fullscreenPanel - The panel shown beside the board in fullscreen view.
  * @param props.showFullscreenControls - Whether the fullscreen controls are shown. Defaults to true.
  * @param props.onShowFullscreenControls - Called when the user asks to show the fullscreen controls again.
+ * @param props.sidePanelOpen - Whether a side panel is open beside the board. Below xl the participant strip then hides so the board keeps the room; it returns at xl and whenever the panel closes.
  * @returns The board workspace element.
  */
 export default function BoardWorkspace({
@@ -67,6 +70,7 @@ export default function BoardWorkspace({
     fullscreenPanel,
     showFullscreenControls = true,
     onShowFullscreenControls,
+    sidePanelOpen = false,
 }: BoardWorkspaceProps) {
     const state = board.board;
 
@@ -136,11 +140,11 @@ export default function BoardWorkspace({
         >
             <div
                 className={cn(
-                    'flex min-h-0 flex-1 gap-2',
+                    'flex min-h-0 min-w-0 flex-1 gap-2',
                     active && fullscreenPanel !== undefined ? 'flex-col sm:flex-row' : 'flex-col',
                 )}
             >
-                <div className="flex min-h-0 flex-1 flex-col gap-2">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
                     {active && !showFullscreenControls ? null : (
                     <BoardToolbar
                         surface={state.surface}
@@ -176,12 +180,7 @@ export default function BoardWorkspace({
                     />
                 )}
 
-                <div
-                    className={cn(
-                        'relative',
-                        active ? 'min-h-0 flex-1' : 'min-h-[52vh] flex-1 sm:min-h-[440px] lg:min-h-0',
-                    )}
-                >
+                <div className="relative min-h-0 min-w-0 flex-1">
                     <BoardStage
                         surface={state.surface}
                         documentUrl={state.document === null ? null : routes.boardDocumentShow(state.document.classroom_id, state.document.id)}
@@ -218,7 +217,8 @@ export default function BoardWorkspace({
                     <button
                         type="button"
                         onClick={onShowFullscreenControls}
-                        className="absolute right-4 bottom-4 z-30 inline-flex items-center gap-2 rounded-full border border-stage-ink/15 bg-stage-raised/95 px-3.5 py-2 text-[12px] font-medium text-stage-ink/80 shadow-[0_16px_40px_rgba(0,0,0,0.5)] transition hover:bg-stage-raised hover:text-stage-ink"
+                        className="absolute right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 inline-flex min-h-11 touch-manipulation items-center gap-2 rounded-full border border-stage-ink/15 bg-stage-raised/95 px-4 py-2 text-[12px] font-medium text-stage-ink/80 shadow-[0_16px_40px_rgba(0,0,0,0.5)] transition hover:bg-stage-raised hover:text-stage-ink"
+                        aria-label="Show the call controls"
                         title="Show the call controls"
                     >
                         <Eye size={16} aria-hidden="true" />
@@ -227,8 +227,14 @@ export default function BoardWorkspace({
                 )
             ) : null}
 
-            {/* Hide the participant strip in fullscreen view so the board uses the full space. */}
-            {active ? null : <CallStage participants={participants} hands={hands} layout="strip" />}
+            {/* Hide the participant strip in fullscreen view so the board uses the full space.
+                Below xl it also yields while a side panel is open; the board sheet
+                repacks into the freed space instead of clipping the strip and panel. */}
+            {active ? null : (
+                <div className={sidePanelOpen ? 'hidden xl:contents' : 'contents'}>
+                    <CallStage participants={participants} hands={hands} layout="strip" />
+                </div>
+            )}
         </div>
     );
 }

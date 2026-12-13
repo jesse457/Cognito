@@ -110,7 +110,7 @@ export default function AssignmentsPanel({
                 <button
                     type="button"
                     onClick={onClose}
-                    className="call-control h-7 min-w-7 px-1"
+                    className="call-control h-11 min-w-11 px-2 sm:h-9 sm:min-w-9"
                     aria-label="Close assignments"
                 >
                     <X size={14} aria-hidden="true" />
@@ -154,12 +154,12 @@ export default function AssignmentsPanel({
                                 </div>
                                 <div className="mt-2 flex flex-wrap gap-1.5">
                                     {assignment.has_file ? (
-                                        <a href={routes.instructor.assignmentBrief(assignment.id)} className="call-control h-7 px-2 text-[10.5px]">
+                                        <a href={routes.instructor.assignmentBrief(assignment.id)} className="call-control min-h-10 px-3 text-[12px] sm:min-h-8">
                                             <DownloadSimple size={12} aria-hidden="true" />
                                             Brief
                                         </a>
                                     ) : null}
-                                    <a href={routes.instructor.assignment(assignment.id)} className="call-control h-7 px-2 text-[10.5px]">
+                                    <a href={routes.instructor.assignment(assignment.id)} className="call-control min-h-10 px-3 text-[12px] sm:min-h-8">
                                         Review
                                     </a>
                                 </div>
@@ -181,7 +181,7 @@ export default function AssignmentsPanel({
                                 value={form.title}
                                 onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
                                 placeholder="Momentum problem set"
-                                className="rounded-lg border border-stage-ink/15 bg-stage-ink/5 px-2.5 py-1.5 text-[12px] text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none"
+                                className="rounded-lg border border-stage-ink/15 bg-stage-ink/5 min-h-11 px-2.5 py-1.5 text-[16px] sm:min-h-9 sm:text-[13px] text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none"
                             />
                         </label>
 
@@ -194,7 +194,7 @@ export default function AssignmentsPanel({
                                 }
                                 rows={2}
                                 placeholder="What students need to hand in."
-                                className="resize-none rounded-lg border border-stage-ink/15 bg-stage-ink/5 px-2.5 py-1.5 text-[12px] text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none"
+                                className="resize-none rounded-lg border border-stage-ink/15 bg-stage-ink/5 min-h-11 px-2.5 py-1.5 text-[16px] sm:min-h-9 sm:text-[13px] text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none"
                             />
                         </label>
 
@@ -207,7 +207,7 @@ export default function AssignmentsPanel({
                                 }
                                 rows={3}
                                 placeholder="Questions and how the work will be marked."
-                                className="resize-none rounded-lg border border-stage-ink/15 bg-stage-ink/5 px-2.5 py-1.5 text-[12px] text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none"
+                                className="resize-none rounded-lg border border-stage-ink/15 bg-stage-ink/5 min-h-11 px-2.5 py-1.5 text-[16px] sm:min-h-9 sm:text-[13px] text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none"
                             />
                         </label>
 
@@ -233,7 +233,7 @@ export default function AssignmentsPanel({
                                     onChange={(event) =>
                                         setForm((current) => ({ ...current, max_points: event.target.value }))
                                     }
-                                    className="rounded-lg border border-stage-ink/15 bg-stage-ink/5 px-2.5 py-1.5 text-[12px] text-stage-ink focus:border-stage-ink/40 focus:outline-none"
+                                    className="rounded-lg border border-stage-ink/15 bg-stage-ink/5 min-h-11 px-2.5 py-1.5 text-[16px] sm:min-h-9 sm:text-[13px] text-stage-ink focus:border-stage-ink/40 focus:outline-none"
                                 />
                             </label>
                         </div>
@@ -255,7 +255,7 @@ export default function AssignmentsPanel({
                             <button
                                 type="submit"
                                 disabled={busy}
-                                className="call-control call-control-on h-8 flex-1 justify-center px-3 text-[11px]"
+                                className="call-control call-control-on min-h-11 flex-1 justify-center px-3 text-[13px] sm:min-h-9"
                             >
                                 <CheckCircle size={13} aria-hidden="true" />
                                 {busy ? 'Creating…' : 'Create assignment'}
@@ -266,7 +266,7 @@ export default function AssignmentsPanel({
                                     reset();
                                     setComposerOpen(false);
                                 }}
-                                className="call-control h-8 px-3 text-[11px]"
+                                className="call-control min-h-11 px-3 text-[13px] sm:min-h-9"
                             >
                                 Cancel
                             </button>
@@ -276,7 +276,7 @@ export default function AssignmentsPanel({
                     <button
                         type="button"
                         onClick={() => setComposerOpen(true)}
-                        className="call-control h-9 justify-center text-[11.5px]"
+                        className="call-control min-h-11 justify-center text-[13px] sm:min-h-9"
                     >
                         <Plus size={14} aria-hidden="true" />
                         New assignment

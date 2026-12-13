@@ -79,10 +79,12 @@ export default function ScreenShareView({
         >
             <video ref={video} autoPlay playsInline muted className="h-full w-full object-contain" />
 
-            <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-stage/75 px-2.5 py-1 text-[11px] font-medium text-stage-ink/90 backdrop-blur">
-                <MonitorArrowUp size={13} weight="fill" aria-hidden="true" />
-                {participant.name}
-                {participant.isLocal ? ' (you)' : ''} is sharing
+            <span className="absolute top-2 left-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 truncate rounded-full bg-stage/75 px-2.5 py-1 text-[11px] font-medium text-stage-ink/90 backdrop-blur sm:top-3 sm:left-3">
+                <MonitorArrowUp size={13} weight="fill" className="shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                    {participant.name}
+                    {participant.isLocal ? ' (you)' : ''} is sharing
+                </span>
             </span>
         </div>
     );

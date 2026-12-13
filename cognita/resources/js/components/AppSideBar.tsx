@@ -141,14 +141,14 @@ const AppSidebar: React.FC = () => {
 
     return (
         <aside
-            className={`fixed top-0 left-0 z-50 flex h-[100dvh] flex-col border-r border-line bg-surface px-4 text-ink transition-[width,transform] duration-200 ease-out motion-reduce:transition-none ${
-                showLabel ? 'w-[290px]' : 'w-[90px]'
+            className={`fixed top-0 left-0 z-50 flex h-[100dvh] flex-col border-r border-line bg-chrome px-3 text-ink transition-[width,transform] duration-200 ease-out motion-reduce:transition-none ${
+                showLabel ? 'w-[256px]' : 'w-[72px]'
             } ${isMobileOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}
             aria-label="Sidebar"
             onMouseEnter={() => !isExpanded && setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
         >
-            <div className={`flex h-16 shrink-0 items-center ${showLabel ? 'justify-between' : 'justify-center'}`}>
+            <div className={`flex h-14 shrink-0 items-center ${showLabel ? 'justify-between' : 'justify-center'}`}>
                 <BrandLink
                     appName={appName}
                     showName={showLabel}
@@ -195,12 +195,12 @@ const AppSidebar: React.FC = () => {
                                                             toggleMobileSidebar();
                                                         }
                                                     }}
-                                                    className={`group flex h-11 items-center gap-3 rounded-lg px-3 transition-colors ${
+                                                    className={`group flex h-10 items-center gap-3 rounded-lg px-3 transition-colors ${
                                                         showLabel ? '' : 'justify-center px-0'
                                                     } ${
                                                         active
-                                                            ? 'bg-brand-soft text-brand'
-                                                            : 'text-ink-muted hover:bg-surface-sunken hover:text-ink'
+                                                            ? 'bg-surface font-medium text-ink shadow-card'
+                                                            : 'text-ink-muted hover:bg-surface/70 hover:text-ink'
                                                     }`}
                                                 >
                                                     <span
@@ -208,6 +208,7 @@ const AppSidebar: React.FC = () => {
                                                             active ? 'text-brand' : 'text-ink-soft group-hover:text-ink'
                                                         }`}
                                                     >
+
                                                         <Glyph size={22} weight={active ? 'fill' : 'regular'} aria-hidden="true" />
                                                     </span>
 

@@ -97,7 +97,7 @@ export default function BoardStage({
     const draftRef = useRef<BoardStroke | null>(null);
     const lastCursor = useRef(0);
 
-    const [box, setBox] = useState({ width: 0, height: 0 });
+    const [box, setBox] = useState({ width: 0, height: 0, scrollY: false });
     const [version, setVersion] = useState(0);
     const [textDraft, setTextDraft] = useState<TextDraft | null>(null);
     const [flipping, setFlipping] = useState(false);
@@ -163,25 +163,35 @@ export default function BoardStage({
 
             // Use a smaller margin on narrow screens and in fullscreen view so
             // that the sheet fills the available space.
-            const pad = immersive ? 4 : entry.contentRect.width < 640 ? 6 : 14;
+            const narrow = entry.contentRect.width < 640;
+            const pad = immersive ? 4 : narrow ? 6 : 14;
             const availableWidth = Math.max(160, entry.contentRect.width - pad * 2);
             const availableHeight = Math.max(200, entry.contentRect.height - pad * 2);
 
             let fitWidth = availableWidth;
             let fitHeight = fitWidth / ratio;
+            let scrollY = false;
 
             if (fitHeight > availableHeight) {
-                fitHeight = availableHeight;
-                fitWidth = fitHeight * ratio;
+                // A portrait PDF page on a phone: filling the width and
+                // scrolling vertically keeps the text readable, instead of
+                // shrinking the page to a thumbnail. Only while the overflow
+                // stays moderate; extreme cases keep the fit-inside shrink.
+                if (isPdf && narrow && fitHeight <= availableHeight * 1.45) {
+                    scrollY = true;
+                } else {
+                    fitHeight = availableHeight;
+                    fitWidth = fitHeight * ratio;
+                }
             }
 
-            setBox({ width: Math.round(fitWidth * zoom), height: Math.round(fitHeight * zoom) });
+            setBox({ width: Math.round(fitWidth * zoom), height: Math.round(fitHeight * zoom), scrollY });
         });
 
         observer.observe(node);
 
         return () => observer.disconnect();
-    }, [ratio, zoom, immersive]);
+    }, [ratio, zoom, immersive, isPdf]);
 
     // Clear the text draft and show a short transition when the page or surface changes.
     useEffect(() => {
@@ -493,15 +503,30 @@ export default function BoardStage({
     const textPx = Math.max(12, Math.min(160, width * box.width * 6));
     const showBrushCursor = canDraw && ['pen', 'marker', 'eraser'].includes(tool);
 
+    // In the fit-width phone mode (and for viewers who cannot draw) touch
+    // pans the sheet instead of drawing; draw tools keep the canvas locked.
+    const canPanByTouch = box.scrollY && (!canDraw || tool === 'laser' || tool === 'spotlight');
+    const canvasTouch = !canPanByTouch
+        ? 'touch-none'
+        : zoomed
+          ? '[touch-action:pan-x_pan-y]'
+          : 'touch-pan-y';
+
     return (
-        <div
-            ref={wrapRef}
-            className={cn(
-                // The stage box has an explicit pixel size, so the sheet is sized from measured pixels.
-                'absolute inset-0 flex items-center overflow-hidden',
-                zoomed ? 'justify-start overflow-x-auto overscroll-x-contain' : 'justify-center',
-            )}
-        >
+        <div className="absolute inset-0">
+            <div
+                ref={wrapRef}
+                className={cn(
+                    // The stage box has an explicit pixel size, so the sheet is sized from measured pixels.
+                    // Overflowing sheets anchor to the start corner so every edge stays reachable by scroll.
+                    'absolute inset-0 flex',
+                    zoomed
+                        ? 'items-start justify-start overflow-auto overscroll-contain'
+                        : box.scrollY
+                          ? 'items-start justify-center overflow-x-hidden overflow-y-auto overscroll-contain'
+                          : 'items-center justify-center overflow-hidden',
+                )}
+            >
             <div
                 className={cn('board-paper board-surface relative', flipping && 'page-flip')}
                 style={{
@@ -519,7 +544,7 @@ export default function BoardStage({
                 <canvas ref={paperRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
                 <canvas
                     ref={inkRef}
-                    className="absolute inset-0 h-full w-full touch-none"
+                    className={cn('absolute inset-0 h-full w-full', canvasTouch)}
                     onPointerDown={startStroke}
                     onPointerMove={extendStroke}
                     onPointerUp={endStroke}
@@ -612,16 +637,21 @@ export default function BoardStage({
                     </div>
                 ) : null}
 
-                <div className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-ink/70 px-2 py-0.5 text-[11px] font-medium text-white">
-                    Page {page}
-                </div>
-
-                {canDraw ? null : (
-                    <div className="pointer-events-none absolute top-2 right-2 rounded-full bg-ink/70 px-2.5 py-1 text-[11px] font-medium text-white">
-                        View only
-                    </div>
-                )}
             </div>
+            </div>
+
+            {/* Stage HUD: pinned to the stage corners in the non-scrolling
+                outer layer, clear of the sheet content, and still visible
+                while a zoomed or fit-width sheet is scrolled. */}
+            <div className="pointer-events-none absolute bottom-2 left-2 z-20 rounded-full bg-ink/70 px-2 py-0.5 text-[11px] font-medium text-white">
+                Page {page}
+            </div>
+
+            {canDraw ? null : (
+                <div className="pointer-events-none absolute top-2 right-2 z-20 rounded-full bg-ink/70 px-2.5 py-1 text-[11px] font-medium text-white">
+                    View only
+                </div>
+            )}
         </div>
     );
 }

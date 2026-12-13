@@ -66,7 +66,7 @@ export default function PdfLibrary({
         <div ref={wrap} className="relative">
             <button
                 type="button"
-                className="call-control h-9 min-w-9 px-2.5 text-[12px]"
+                className="call-control h-10 min-w-10 touch-manipulation px-2.5 text-[12px] sm:h-9 sm:min-w-9"
                 onClick={() => onOpenChange(!open)}
                 disabled={uploading}
                 aria-expanded={open}

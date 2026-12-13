@@ -52,7 +52,7 @@ export default function CallNotices({ notices }: { notices: Notice[] }) {
     }
 
     return (
-        <div className="flex flex-col gap-1.5 px-3 pb-2">
+        <div className="flex flex-col gap-1.5" aria-live="polite">
             {notices.map((notice) => {
                 const tone = TONE[notice.tone];
                 const Icon = tone.icon;
@@ -61,24 +61,25 @@ export default function CallNotices({ notices }: { notices: Notice[] }) {
                     <div
                         key={notice.id}
                         role={notice.tone === 'error' ? 'alert' : 'status'}
-                        className={cn('notice-in flex items-start gap-2 rounded-xl border px-3 py-2 text-[12px] leading-relaxed', tone.className)}
+                        className={cn(
+                            'notice-in flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[11.5px] leading-snug sm:px-3 sm:py-2 sm:text-[12px] sm:leading-relaxed',
+                            tone.className,
+                        )}
                     >
-                        <Icon size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
-                        <div className="min-w-0 flex-1">
+                        <Icon size={15} className="shrink-0" aria-hidden="true" />
+                        <p className="min-w-0 flex-1">
                             <span className="font-medium">{notice.title}</span>
-                            {notice.description ? (
-                                <span className="ml-1 opacity-70">{notice.description}</span>
-                            ) : null}
-                            {notice.action ? (
-                                <button
-                                    type="button"
-                                    onClick={notice.action.onClick}
-                                    className="ml-1 underline underline-offset-2 hover:opacity-100"
-                                >
-                                    {notice.action.label}
-                                </button>
-                            ) : null}
-                        </div>
+                            {notice.description ? <span className="opacity-70"> {notice.description}</span> : null}
+                        </p>
+                        {notice.action ? (
+                            <button
+                                type="button"
+                                onClick={notice.action.onClick}
+                                className="inline-flex min-h-8 shrink-0 touch-manipulation items-center rounded-full bg-stage-ink/10 px-2.5 text-[11px] font-medium transition hover:bg-stage-ink/20"
+                            >
+                                {notice.action.label}
+                            </button>
+                        ) : null}
                     </div>
                 );
             })}

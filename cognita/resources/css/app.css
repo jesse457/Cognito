@@ -36,6 +36,9 @@
     --color-ink-soft: #98a2b3;
     --color-line: #e7edf0;
     --color-line-strong: #d0d9df;
+    /* Quiet chrome: the sidebar sits a step dimmer than the canvas and the
+       white content cards, so the frame recedes and the data leads. */
+    --color-chrome: #edf1f4;
 
     --color-brand: #00b87c;
     --color-brand-strong: #009e6a;
@@ -96,6 +99,7 @@ html.dark {
     --color-ink-soft: #7e8a99;
     --color-line: #202b36;
     --color-line-strong: #33414f;
+    --color-chrome: #0c1219;
 
     --color-brand: #34d399;
     --color-brand-strong: #6ee7b7;
@@ -441,11 +445,16 @@ html.dark {
     }
 
     .th {
-        @apply border-b border-line px-4 py-2.5 text-left text-[11px] font-medium tracking-[0.04em] text-ink-soft uppercase;
+        @apply border-b border-line px-4 py-2 text-left text-[11px] font-medium tracking-[0.04em] text-ink-soft uppercase;
     }
 
     .td {
-        @apply border-b border-line/70 px-4 py-2.5 align-middle text-ink-muted;
+        @apply border-b border-line/70 px-4 py-2 align-middle text-ink-muted;
+    }
+
+    /* Keyboard hint chip (⌘K, ↑↓, esc) in menus and the command palette. */
+    .kbd {
+        @apply inline-flex items-center justify-center rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] leading-none text-ink-muted;
     }
 
     .row-hover {
@@ -453,22 +462,48 @@ html.dark {
     }
 
     /* --- Call stage ---------------------------------------------------- */
+    /*
+    | The call is an app, not a page: it owns exactly one viewport height
+    | and never scrolls as a whole. The stage, the board, and each panel
+    | scroll inside their own box, so thumb controls stay reachable and
+    | drawing never fights page scroll. 100svh is the floor for browsers
+    | without dvh; dvh then tracks the mobile browser chrome.
+    */
     .call-shell {
-        @apply flex min-h-[100dvh] flex-col bg-stage text-stage-ink;
+        @apply flex h-screen flex-col overflow-hidden bg-stage text-stage-ink overscroll-none;
+        height: 100dvh;
     }
 
     /* Keep tap controls clear of the iPhone home indicator. */
     .safe-bottom {
-        padding-bottom: max(1rem, env(safe-area-inset-bottom));
+        padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
     }
 
-    /* Call stage: single-column flow on phones, full stage on desktop. */
+    .safe-top {
+        padding-top: env(safe-area-inset-top);
+    }
+
+    /* Call main: header, notices and controls stay put; the stage between
+       them is the only scrolling region, and only when it must. */
     .call-main {
-        @apply flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-visible;
+        @apply flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden;
     }
 
     .participant-strip {
-        @apply flex gap-2 overflow-x-auto pb-1 lg:w-[190px] lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:pb-0;
+        @apply flex shrink-0 snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain lg:w-[190px] lg:snap-none lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto;
+        scrollbar-width: none;
+    }
+
+    .participant-strip::-webkit-scrollbar {
+        display: none;
+    }
+
+    .no-scrollbar {
+        scrollbar-width: none;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+        display: none;
     }
 
     .call-tile {
@@ -483,12 +518,47 @@ html.dark {
         @apply truncate rounded-md bg-stage-ink/75 px-1.5 py-0.5 text-[11px] font-medium text-stage/90;
     }
 
+    /*
+    | The control bar. On phones it is a thumb bar: a single non-wrapping
+    | row pinned to the bottom edge, icon over a 10px label, every target
+    | at least 48px tall, counts as a badge rather than widening text.
+    | From md up it becomes the centred floating pill with inline labels;
+    | secondary actions join it there (the phone "More" sheet hides).
+    */
     .callbar {
-        @apply flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-stage-line bg-stage-raised/90 px-2 py-1.5 shadow-stage backdrop-blur;
+        @apply flex w-full items-end justify-center gap-0.5 rounded-[26px] border border-stage-line bg-stage-raised/95 px-1.5 py-1.5 shadow-stage backdrop-blur md:w-auto md:items-center md:gap-1.5 md:rounded-full md:px-2.5;
+    }
+
+    .callbar-btn {
+        @apply relative inline-flex h-12 min-w-12 shrink-0 touch-manipulation flex-col items-center justify-center gap-[3px] rounded-[20px] px-1.5 text-[10px] leading-none font-medium text-stage-ink/75 transition duration-150 select-none hover:bg-stage-ink/10 hover:text-stage-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-live active:scale-[0.94] disabled:pointer-events-none disabled:opacity-40 sm:min-w-14 md:h-10 md:min-w-10 md:flex-row md:gap-2 md:rounded-full md:px-3 md:text-[12.5px];
+    }
+
+    .callbar-btn-label {
+        @apply max-w-full truncate text-[10px] leading-none md:text-[12.5px];
+    }
+
+    .callbar-btn-on {
+        @apply bg-stage-ink text-stage hover:bg-stage-ink hover:text-stage;
+    }
+
+    .callbar-btn-live {
+        @apply bg-stage-live/15 text-stage-live hover:bg-stage-live/20 hover:text-stage-live;
+    }
+
+    .callbar-btn-danger {
+        @apply bg-stage-danger text-stage hover:bg-stage-danger/90 hover:text-stage;
+    }
+
+    .callbar-badge {
+        @apply absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-stage-ink px-1 text-[9px] leading-none font-semibold text-stage tabular-nums md:top-0.5 md:right-0.5;
+    }
+
+    .callbar-badge-live {
+        @apply bg-stage-live text-white;
     }
 
     .call-control {
-        @apply inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-full px-3 text-[12.5px] font-medium text-stage-ink/80 transition duration-150 hover:bg-stage-ink/10 hover:text-stage-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-ink/70 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40;
+        @apply inline-flex h-10 min-w-10 touch-manipulation items-center justify-center gap-2 rounded-full px-3 text-[12.5px] font-medium text-stage-ink/80 transition duration-150 select-none hover:bg-stage-ink/10 hover:text-stage-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-live active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40;
     }
 
     .call-control-on {
@@ -503,12 +573,17 @@ html.dark {
         @apply bg-stage-danger text-stage hover:bg-stage-danger/90;
     }
 
+    /*
+    | A call side panel. Inside the mobile bottom sheet (Room) the sheet
+    | owns the height and this fills it; beside the stage on desktop it is
+    | a 340px column. Either way it is a flex column whose middle scrolls.
+    */
     .call-panel {
-        @apply flex w-full shrink-0 flex-col border-stage-line bg-stage-raised/80 lg:w-[330px] lg:border-l;
+        @apply flex min-h-0 w-full flex-1 flex-col border-stage-line bg-stage-raised/80;
     }
 
     .call-panel-item {
-        @apply flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-stage-ink/80;
+        @apply flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-stage-ink/80;
     }
 
     /* Fullscreen board: the native Fullscreen API when the browser has it, a
@@ -516,6 +591,14 @@ html.dark {
     .board-shell-immersive {
         @apply fixed inset-0 z-50 flex flex-col gap-2 bg-stage;
         padding: max(0.375rem, env(safe-area-inset-top)) 0.375rem max(0.375rem, env(safe-area-inset-bottom));
+    }
+
+    /* Fullscreen stage (video grid / shared screen): same overlay contract
+       as the board, so iPhone Safari gets a true edge-to-edge view even
+       though it offers no element fullscreen API. */
+    .stage-shell-immersive {
+        @apply fixed inset-0 z-50 flex flex-col bg-stage text-stage-ink;
+        padding: max(0.5rem, env(safe-area-inset-top)) 0.5rem max(0.5rem, env(safe-area-inset-bottom));
     }
 
     .board-surface {
@@ -678,7 +761,7 @@ html.dark {
     }
 
     .surface-tab {
-        @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium text-stage-ink/70 transition hover:bg-stage-ink/10 hover:text-stage-ink disabled:pointer-events-none disabled:opacity-40;
+        @apply inline-flex h-10 shrink-0 touch-manipulation items-center gap-1.5 rounded-full px-3 text-[12px] font-medium text-stage-ink/70 transition hover:bg-stage-ink/10 hover:text-stage-ink disabled:pointer-events-none disabled:opacity-40 sm:h-8;
     }
 
     .surface-tab-active {
@@ -686,7 +769,7 @@ html.dark {
     }
 
     .tool-button {
-        @apply inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-stage-ink/70 transition duration-150 hover:bg-stage-ink/10 hover:text-stage-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-ink/70 active:scale-[0.97];
+        @apply inline-flex h-10 shrink-0 touch-manipulation items-center gap-1.5 rounded-full px-3 text-[12px] font-medium text-stage-ink/70 transition duration-150 hover:bg-stage-ink/10 hover:text-stage-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-live active:scale-[0.97] sm:h-8 sm:px-2.5;
     }
 
     .tool-button-active {
@@ -694,12 +777,13 @@ html.dark {
     }
 
     .pdf-library {
-        @apply absolute top-11 left-0 z-40 w-[280px] rounded-xl border border-stage-line bg-stage-raised p-1.5 shadow-stage;
+        @apply absolute top-12 left-0 z-40 max-w-[calc(100vw-2rem)] rounded-xl border border-stage-line bg-stage-raised p-1.5 shadow-stage sm:top-11;
+        width: min(280px, calc(100vw - 2rem));
     }
 
     /* --- Live call lobby ---------------------------------------------- */
     .join-button {
-        @apply inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-[13px] font-semibold text-brand-ink transition duration-150 hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand active:translate-y-px disabled:pointer-events-none disabled:opacity-70;
+        @apply inline-flex min-h-12 touch-manipulation items-center justify-center gap-2 rounded-xl bg-brand px-4 text-[14px] font-semibold text-brand-ink transition duration-150 hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand active:translate-y-px disabled:pointer-events-none disabled:opacity-70 sm:min-h-10 sm:rounded-lg sm:text-[13px];
     }
 
     .live-dot {
@@ -786,6 +870,19 @@ html.dark {
     to {
         opacity: 1;
         transform: translateX(0);
+    }
+}
+
+/* The mobile panel sheet rises from the thumb edge; on desktop the
+   sidebar keeps the gentler panel-in drift instead. */
+@keyframes sheet-in {
+    from {
+        opacity: 0;
+        transform: translateY(32px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
     }
 }
 
@@ -947,6 +1044,10 @@ html.dark {
 
 .panel-in {
     animation: panel-in 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.sheet-in {
+    animation: sheet-in 260ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .drawer-in {

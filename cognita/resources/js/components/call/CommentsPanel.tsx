@@ -52,7 +52,7 @@ export default function CommentsPanel({ open, comments, draft, myName, onDraft, 
                 <p className="text-[12px] font-semibold text-stage-ink">
                     Comments <span className="font-normal text-stage-ink/45">{pluralize(comments.length, 'comment')}</span>
                 </p>
-                <button type="button" onClick={onClose} className="call-control h-7 min-w-7 px-1" aria-label="Close comments">
+                <button type="button" onClick={onClose} className="call-control h-11 min-w-11 px-2 sm:h-9 sm:min-w-9" aria-label="Close comments">
                     <X size={14} aria-hidden="true" />
                 </button>
             </div>
@@ -96,12 +96,12 @@ export default function CommentsPanel({ open, comments, draft, myName, onDraft, 
                         rows={1}
                         maxLength={500}
                         placeholder={`Write a comment as ${myName}`}
-                        className="max-h-24 min-h-[38px] flex-1 resize-none rounded-xl border border-stage-ink/15 bg-stage-ink/5 px-3 py-2 text-[12px] text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none"
+                        className="max-h-24 min-h-11 flex-1 resize-none rounded-xl border border-stage-ink/15 bg-stage-ink/5 px-3 py-2 text-[16px] text-stage-ink placeholder:text-stage-ink/35 focus:border-stage-ink/40 focus:outline-none sm:text-[13px]"
                     />
                     <button
                         type="submit"
                         disabled={draft.trim() === ''}
-                        className="call-control call-control-on h-9 min-w-9 px-2.5"
+                        className="call-control call-control-on h-11 min-w-11 px-2.5 sm:h-10 sm:min-w-10"
                         aria-label="Send comment"
                     >
                         <PaperPlaneRight size={16} weight="fill" aria-hidden="true" />

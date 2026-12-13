@@ -94,7 +94,7 @@ export default function PeoplePanel({
                         {pluralize(Math.max(participants.length, 1), 'person', 'people')}
                     </span>
                 </p>
-                <button type="button" onClick={onClose} className="call-control h-7 min-w-7 px-1" aria-label="Close participants">
+                <button type="button" onClick={onClose} className="call-control h-11 min-w-11 px-2 sm:h-9 sm:min-w-9" aria-label="Close participants">
                     <X size={14} aria-hidden="true" />
                 </button>
             </div>
@@ -119,7 +119,7 @@ export default function PeoplePanel({
                                             type="button"
                                             onClick={() => onSetTalkPermission(participant, true)}
                                             disabled={permissionBusy === participant.identity}
-                                            className="rounded-md bg-stage-warn/15 px-2 py-0.5 text-[10.5px] font-medium text-stage-warn transition hover:bg-stage-warn/25 disabled:opacity-50"
+                                            className="inline-flex min-h-9 touch-manipulation items-center rounded-md bg-stage-warn/15 px-3 text-[11px] font-medium text-stage-warn transition hover:bg-stage-warn/25 disabled:opacity-50"
                                         >
                                             {permissionBusy === participant.identity ? 'Opening…' : 'Allow to talk'}
                                         </button>
@@ -154,8 +154,8 @@ export default function PeoplePanel({
                                     type="button"
                                     onClick={() => onSetTalkPermission(participant, false)}
                                     disabled={permissionBusy === participant.identity}
-                                    className={cn(
-                                        'rounded-full p-1 transition hover:bg-stage-ink/10 disabled:opacity-40',
+                                        className={cn(
+                                            'inline-flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-full transition hover:bg-stage-ink/10 disabled:opacity-40',
                                         participant.micEnabled
                                             ? 'text-stage-live hover:text-stage-warn'
                                             : 'text-stage-ink/40 hover:text-stage-warn',
@@ -177,7 +177,7 @@ export default function PeoplePanel({
                                     type="button"
                                     onClick={() => onRemove(participant)}
                                     disabled={kicking === participant.identity}
-                                    className="rounded-full p-1 text-stage-ink/40 transition hover:bg-stage-ink/10 hover:text-stage-danger disabled:opacity-40"
+                                    className="inline-flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-full text-stage-ink/40 transition hover:bg-stage-ink/10 hover:text-stage-danger disabled:opacity-40"
                                     title={`Remove ${participant.name} from the call`}
                                     aria-label={`Remove ${participant.name} from the call`}
                                 >
@@ -205,7 +205,7 @@ export default function PeoplePanel({
                                     <label
                                         key={student.id}
                                         className={cn(
-                                            'flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 text-[12px] text-stage-ink/75 hover:bg-stage-ink/5',
+                                            'flex min-h-11 cursor-pointer touch-manipulation items-center gap-2.5 rounded-lg px-2 py-1 text-[13px] text-stage-ink/75 hover:bg-stage-ink/5',
                                             drawBusy === student.id && 'opacity-50',
                                         )}
                                     >
@@ -214,7 +214,7 @@ export default function PeoplePanel({
                                             checked={student.can_draw}
                                             disabled={drawBusy === student.id}
                                             onChange={() => onToggleStudentDrawing(student)}
-                                            className="h-3.5 w-3.5 rounded border-stage-ink/25 bg-transparent text-stage-live focus:ring-stage-live/50"
+                                            className="h-5 w-5 shrink-0 rounded border-stage-ink/25 bg-transparent text-stage-live focus:ring-stage-live/50"
                                         />
                                         <span className="min-w-0 flex-1 truncate">{student.name}</span>
                                         {student.can_draw ? (

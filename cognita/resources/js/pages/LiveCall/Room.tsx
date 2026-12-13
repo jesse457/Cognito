@@ -1168,42 +1168,59 @@ export default function LiveCallRoom({
                     onShowHands={() => setPanel('people')}
                 />
 
-                <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+                {/*
+                  App layout, one viewport tall. On phones the stage flexes
+                  between a pinned header and a pinned thumb bar; panels
+                  open as a bottom sheet over a backdrop instead of pushing
+                  the call down the page. From lg up the same panel becomes
+                  the familiar right-hand column beside the stage.
+                */}
+                <div className="relative flex min-h-0 flex-1">
                     <main className="call-main">
                         {call.inCall ? (
                             <>
-                                {boardOpen ? (
-                                    <BoardWorkspace
-                                        board={board}
-                                        presence={presence.frames}
-                                        now={presence.now}
-                                        canManage={canManageBoard}
-                                        live={call.session !== null}
-                                        participants={call.participants}
-                                        hands={hands}
-                                        onCursor={(point) => presence.update({ cursor: point })}
-                                        onNewRoom={() => void call.startFreshRoom()}
-                                        onFullscreenChange={handleFullscreenChange}
-                                        fullscreenControls={callControls}
-                                        fullscreenPanel={sidePanel ?? undefined}
+                                {notices.length > 0 ? (
+                                    <div className="shrink-0 px-2 pt-2 sm:px-3">
+                                        <div className="max-h-[30dvh] overflow-y-auto overscroll-contain">
+                                            <CallNotices notices={notices} />
+                                        </div>
+                                    </div>
+                                ) : null}
+
+                                <div className="relative flex min-h-0 flex-1 flex-col">
+                                    {boardOpen ? (
+                                        <BoardWorkspace
+                                            board={board}
+                                            presence={presence.frames}
+                                            now={presence.now}
+                                            canManage={canManageBoard}
+                                            live={call.session !== null}
+                                            participants={call.participants}
+                                            hands={hands}
+                                            onCursor={(point) => presence.update({ cursor: point })}
+                                            onNewRoom={() => void call.startFreshRoom()}
+                                            onFullscreenChange={handleFullscreenChange}
+                                            fullscreenControls={callControls}
+                                            fullscreenPanel={sidePanel ?? undefined}
                                         showFullscreenControls={fullscreenControlsVisible}
                                         onShowFullscreenControls={() => setFullscreenControlsVisible(true)}
+                                        sidePanelOpen={panel !== null}
                                     />
-                                ) : (
-                                    <CallStage
-                                        participants={call.participants}
-                                        hands={hands}
-                                        layout="grid"
-                                        onScreenShareSize={call.reportScreenShareSize}
-                                    />
-                                )}
-
-                                <CallNotices notices={notices} />
+                                    ) : (
+                                        <CallStage
+                                            participants={call.participants}
+                                            hands={hands}
+                                            layout="grid"
+                                            onScreenShareSize={call.reportScreenShareSize}
+                                        />
+                                    )}
+                                </div>
 
                                 {fullscreenBoard ? null : callControls}
                             </>
                         ) : (
-                            <CallLobby
+                            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                                <CallLobby
                                 classroom={classroom}
                                 role={role}
                                 sessionState={session.state}
@@ -1225,11 +1242,39 @@ export default function LiveCallRoom({
                                 doctorBusy={call.doctorBusy}
                                 onJoin={() => void call.join()}
                                 onRunDoctor={() => void call.runDoctor()}
-                            />
+                                />
+                            </div>
                         )}
                     </main>
 
-                    {fullscreenBoard ? null : sidePanel}
+                    {fullscreenBoard || sidePanel === null ? null : (
+                        <>
+                            <button
+                                type="button"
+                                className="fade-in fixed inset-0 z-40 touch-manipulation bg-stage-ink/45 backdrop-blur-[2px] lg:hidden"
+                                aria-label="Close panel"
+                                onClick={() => setPanel(null)}
+                            />
+                            <div
+                                className="sheet-in fixed inset-x-0 bottom-0 z-50 flex max-h-[86dvh] flex-col rounded-t-[22px] bg-stage-raised pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_48px_rgba(0,0,0,0.35)] lg:static lg:z-auto lg:max-h-none lg:w-[340px] lg:shrink-0 lg:rounded-none lg:border-l lg:border-stage-line lg:bg-transparent lg:pb-0 lg:shadow-none lg:[animation:none]"
+                                role="region"
+                                aria-label={
+                                    panel === 'people'
+                                        ? 'Participants panel'
+                                        : panel === 'comments'
+                                          ? 'Comments panel'
+                                          : panel === 'polls'
+                                            ? 'Polls panel'
+                                            : 'Assignments panel'
+                                }
+                            >
+                                <div className="flex shrink-0 justify-center pt-2 pb-1 lg:hidden" aria-hidden="true">
+                                    <span className="h-1.5 w-10 rounded-full bg-stage-ink/20" />
+                                </div>
+                                {sidePanel}
+                            </div>
+                        </>
+                    )}
                 </div>
             </div>
 
