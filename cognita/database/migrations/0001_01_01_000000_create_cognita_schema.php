@@ -50,8 +50,8 @@ return new class extends Migration
         Schema::dropIfExists('attendance_records');
         Schema::dropIfExists('session_materials');
         Schema::dropIfExists('call_sessions');
-        Schema::dropIfExists('class_documents');
         Schema::dropIfExists('class_boards');
+        Schema::dropIfExists('class_documents');
         Schema::dropIfExists('assignment_submissions');
         Schema::dropIfExists('assignments');
         Schema::dropIfExists('student_weaknesses');
@@ -114,6 +114,8 @@ return new class extends Migration
             $table->string('payment_url')->nullable();
             $table->text('payment_instructions')->nullable();
             $table->timestamps();
+
+            $table->index(['instructor_id', 'status']);
         });
     }
 
@@ -157,6 +159,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['user_id', 'lesson_id']);
+            $table->index(['user_id', 'status']);
         });
     }
 
@@ -190,6 +193,9 @@ return new class extends Migration
             $table->string('name');
             $table->string('join_code', 12)->unique();
             $table->timestamps();
+
+            $table->index('instructor_id');
+            $table->index('course_id');
         });
     }
 
@@ -217,6 +223,7 @@ return new class extends Migration
 
             $table->unique(['course_id', 'student_id']);
             $table->index(['student_id', 'status']);
+            $table->index(['course_id', 'payment_status']);
         });
     }
 
@@ -231,6 +238,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['classroom_id', 'student_id']);
+            $table->index(['student_id', 'classroom_id']);
         });
     }
 
@@ -336,6 +344,7 @@ return new class extends Migration
 
             $table->index(['classroom_id', 'due_at']);
             $table->index(['course_id', 'due_at']);
+            $table->index('created_by');
         });
 
         Schema::create('assignment_submissions', function (Blueprint $table): void {
@@ -356,6 +365,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['assignment_id', 'student_id']);
+            $table->index(['student_id', 'status']);
         });
     }
 
@@ -383,6 +393,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['instructor_id', 'status']);
+            $table->index('enrollment_id');
         });
     }
 
@@ -403,6 +414,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['instructor_id', 'created_at']);
+            $table->index(['instructor_id', 'status']);
         });
     }
 
@@ -505,6 +517,7 @@ return new class extends Migration
 
             $table->index(['classroom_id', 'attended_on']);
             $table->index(['user_id', 'attended_on']);
+            $table->index(['user_id', 'classroom_id', 'attended_on']);
             $table->unique(['call_session_id', 'user_id']);
         });
     }

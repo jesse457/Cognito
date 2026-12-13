@@ -20,7 +20,6 @@ class SchemaTest extends TestCase
         $this->assertSame([
             '0001_01_01_000000_create_cognita_schema.php',
             '0001_01_01_000001_create_permission_tables.php',
-            '2026_12_10_090300_add_query_indexes.php',
         ], array_map('basename', $files));
     }
 
