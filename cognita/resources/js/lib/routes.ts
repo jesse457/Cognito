@@ -21,19 +21,29 @@ export const routes = {
     welcome: '/',
     login: '/login',
     register: '/register',
+    passwordRequest: '/forgot-password',
+    passwordEmail: '/forgot-password',
+    passwordReset: (token: string, email?: string) =>
+        `/reset-password/${encodeURIComponent(token)}${email === undefined || email === '' ? '' : `?email=${encodeURIComponent(email)}`}`,
+    passwordStore: '/reset-password',
     logout: '/logout',
     dashboard: '/dashboard',
     profile: '/profile',
+    notifications: '/notifications',
+    notificationsReadAll: '/notifications/read-all',
+    notificationsRead: (id: string) => `/notifications/${id}/read`,
     join: '/join',
 
     admin: {
         dashboard: '/admin',
         users: '/admin/users',
+        usersInvite: '/admin/users/invite',
         courses: '/admin/courses',
         classrooms: '/admin/classrooms',
         user: (id: number) => `/admin/users/${id}`,
         userDestroy: (id: number) => `/admin/users/${id}`,
         userRole: (id: number) => `/admin/users/${id}/role`,
+        usersResendInvitation: (id: number) => `/admin/users/${id}/resend-invitation`,
         assistant: '/admin/assistant',
         assistantChat: '/admin/assistant/chat',
     },
@@ -145,6 +155,7 @@ export const routes = {
     callAttendanceLeave: (classroomId: number, attendanceId: number) =>
         `/classes/${classroomId}/call/attendance/${attendanceId}/leave`,
     callToken: (classroomId: number) => `/classes/${classroomId}/call/token`,
+    callSchoolId: (classroomId: number) => `/classes/${classroomId}/call/school-id`,
     callParticipantRemove: (classroomId: number, identity: string) =>
         `/classes/${classroomId}/call/participants/${encodeURIComponent(identity)}/remove`,
     callParticipantPermission: (classroomId: number, identity: string) =>

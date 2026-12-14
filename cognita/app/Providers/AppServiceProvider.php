@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Contracts\RealtimeProvider;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Foundation\DevCommands;
 use Illuminate\Support\ServiceProvider;
 use RuntimeException;
 
@@ -35,6 +36,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Run the Reverb websocket server alongside the web server, queue,
+        // logs, and Vite when the development processes are started.
+        if ($this->app->runningInConsole()) {
+            DevCommands::artisan('reverb:start', 'reverb');
+        }
     }
 }

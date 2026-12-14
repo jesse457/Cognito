@@ -17,6 +17,10 @@ use Illuminate\Support\Str;
 /** Creates and updates assignments and stores student submissions. This service writes assignments and submissions to the database. It also stores uploaded files on the media disk. */
 class AssignmentService
 {
+    public function __construct(
+        private readonly ClassNotifier $notifier,
+    ) {}
+
     /**
      * Creates an assignment for a classroom, a course, or both. A classroom assignment also records the course of the classroom for grouping. If no classroom is given, the assignment applies to students enrolled in the course. This method writes the assignment to the database and stores an uploaded handout file if one is given.
      *
@@ -45,7 +49,11 @@ class AssignmentService
             $this->storeHandout($assignment, $file);
         }
 
-        return $assignment->refresh();
+        $assignment = $assignment->refresh();
+
+        $this->notifier->assignmentPosted($assignment);
+
+        return $assignment;
     }
 
     /**

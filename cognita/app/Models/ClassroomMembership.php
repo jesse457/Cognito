@@ -19,6 +19,7 @@ class ClassroomMembership extends Model
     protected $fillable = [
         'classroom_id',
         'student_id',
+        'school_id',
         'joined_at',
     ];
 

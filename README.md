@@ -154,46 +154,51 @@ Handy shortcuts inside the call: `B` board, `F` fullscreen, `M` microphone, `H` 
 
 ## Run it locally
 
-The supported way to run Cognita is Docker Compose from the repository root — one stack of
-official upstream images, no local PHP or Node required:
+Both Compose files live in `cognita/`. In development they run the backing services in
+Docker (PostgreSQL, Redis, MinIO and LiveKit) while the Laravel app runs natively on the host.
 
 | Service | Image | Host port | What it does |
 | --- | --- | --- | --- |
-| app | built from `cognita/Dockerfile` (`dunglas/frankenphp:1.13.4-php8.4.27-alpine`) | 8080 (`APP_PORT`) | Laravel Octane (FrankenPHP) + scheduler under Supervisor; queue worker off in dev |
 | db | `postgres:16-alpine` | 5432 (`DB_HOST_PORT`) | PostgreSQL |
 | redis | `redis:7-alpine` | 6379 (`REDIS_HOST_PORT`) | live room state (draw access and presence helpers) |
 | minio + minio-mc | `minio/minio`, `minio/mc` | 9000 API, 9001 console | private S3 storage for PDFs and uploads; `mc` creates the bucket on every start |
 | livekit | `livekit/livekit-server:v1.13` | 7880 signal, 7881 TCP fallback, 7882/UDP media, 3478/UDP TURN | voice, screen share and board strokes |
 
 ```bash
-# 1) environment (from the repository root)
-cp cognita/.env.example cognita/.env
+cd cognita
 
-# 2) build and start everything (app, db, redis, minio, livekit)
-docker compose up -d --build
+# 1) environment
+cp .env.example .env
 
-# 3) first boot only: app key + demo data (migrations run automatically on app start)
-docker compose exec app php artisan key:generate
-docker compose exec app php artisan migrate:fresh --seed
+# 2) install PHP and JS dependencies
+composer install && npm install
+
+# 3) start the backing services
+docker compose up -d
+
+# 4) first boot only: app key + demo data
+php artisan key:generate
+php artisan migrate:fresh --seed
+
+# 5) run the app
+php artisan serve
 ```
 
-Open <http://localhost:8080>. A port in use? Override it for the run, e.g.
-`APP_PORT=8081 docker compose up -d` (same pattern for `DB_HOST_PORT`, `REDIS_HOST_PORT`,
-`LIVEKIT_PORT`, or put them in a root `.env`).
+Open <http://localhost:8000>. A port in use? Override it for the run, e.g.
+`DB_HOST_PORT=5434 docker compose up -d` (same pattern for `REDIS_HOST_PORT` and
+`LIVEKIT_PORT`, or put them in `cognita/.env`).
 
 Configuration notes:
 
-- **LiveKit keys must match on both sides.** `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` in
-  `cognita/.env` and the `livekit` service's `LIVEKIT_KEYS` both default to
-  `devkey` / `change-me` from `.env.example` — change them together everywhere outside
-  local development. Server settings live in `docker/livekit/livekit.yaml`.
-- **Inside Docker, service names are hosts.** `docker-compose.yml` overrides `DB_HOST=db`,
-  `REDIS_HOST=redis` and `AWS_ENDPOINT=http://minio:9000` for the app container. The
-  `127.0.0.1` values in `.env.example` are for running artisan natively against the
-  published ports instead (see `cognita/README.md`).
-- **Frontend changes are baked into the app image.** Rebuild with
-  `docker compose up -d --build app` after changing `resources/js`, or run the Vite dev
-  server on the host against the same backend (`cd cognita && npm install && npm run dev`).
+- **LiveKit keys always match.** Both Compose files interpolate `LIVEKIT_KEYS` from
+  `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` in `cognita/.env`, which is also where the app
+  reads them. Change them there and restart the `livekit` service; server settings live in
+  `cognita/docker/livekit/livekit.yaml`.
+- **Native app, Docker services.** With the app on the host, `cognita/.env` keeps the
+  published `127.0.0.1` host values. In production, `docker-compose.prod.yml` runs the app
+  in Docker and overrides `DB_HOST=db` and `REDIS_HOST=redis` inside the network.
+- **Frontend changes.** Rebuild assets with `npm run build`, or run `npm run dev` in
+  `cognita/` against the same backend.
 - **Microphone needs a secure origin.** `localhost` counts as secure; a phone on a plain
   HTTP LAN address does not (the board works, voice capture is blocked by the browser).
   Put any HTTPS tunnel or reverse proxy in front for LAN testing — see

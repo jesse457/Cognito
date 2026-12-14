@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\AttendanceTracker;
 use App\Services\BoardSessions;
 use App\Services\CallSeats;
+use App\Services\ClassNotifier;
 use App\Services\DrawPermissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -32,6 +33,7 @@ class CallSessionController extends Controller
         private readonly RealtimeProvider $realtime,
         private readonly CallSeats $seats,
         private readonly DrawPermissions $draw,
+        private readonly ClassNotifier $notifier,
     ) {}
 
     /**
@@ -82,6 +84,8 @@ class CallSessionController extends Controller
         if (array_key_exists('document_ids', $data)) {
             $session->materials()->sync($data['document_ids']);
         }
+
+        $this->notifier->sessionScheduled($session, $classroom);
 
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
             return response()->json([

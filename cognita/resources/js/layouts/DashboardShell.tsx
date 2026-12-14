@@ -3,12 +3,14 @@ import { CaretLineLeft, CaretLineRight, ChatsCircle, List, MagnifyingGlass } fro
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import CommandPalette from '@/components/ui/CommandPalette';
+import NotificationBell from '@/components/NotificationBell';
 import AppSidebar, { isActive, navItems } from '@/components/AppSideBar';
 import { SidebarProvider, useSidebar } from '@/context/SidebarContext';
 import { AccountMenu, ShellFooter, SkipLink } from '@/layouts/chrome';
 import { routes } from '@/lib/routes';
 import ErrorBanner from '@/components/ui/ErrorBanner';
 import Flash from '@/components/ui/Flash';
+import { useNotifications } from '@/hooks/useNotifications';
 import type { SharedProps } from '@/types';
 
 /**
@@ -53,6 +55,8 @@ function DashboardFrame({ children }: { children: ReactNode }): ReactNode {
     }
 
     const [paletteOpen, setPaletteOpen] = useState(false);
+
+    useNotifications();
 
     const showRail = isExpanded || isHovered;
     const current = navItems.find((item) => isActive(path, item.path, item.exact));
@@ -145,6 +149,7 @@ function DashboardFrame({ children }: { children: ReactNode }): ReactNode {
                         >
                             <MagnifyingGlass size={18} aria-hidden="true" />
                         </button>
+                        <NotificationBell />
                         <AccountMenu user={user} />
                     </div>
                 </header>

@@ -17,6 +17,20 @@ class UserPolicy
         return $actor->hasPermission(Permission::ManageUsers);
     }
 
+    /** Determines whether the user may invite a new instructor account. */
+    public function invite(User $actor): bool
+    {
+        return $actor->hasPermission(Permission::ManageUsers);
+    }
+
+    /** Determines whether a previously sent instructor invitation may be resent. */
+    public function resendInvitation(User $actor, User $target): bool
+    {
+        return $actor->hasPermission(Permission::ManageUsers)
+            && $target->isInstructor()
+            && $target->invited_at !== null;
+    }
+
     /** Determines whether the user may view the target user. */
     public function view(User $actor, User $target): bool
     {

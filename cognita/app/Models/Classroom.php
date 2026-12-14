@@ -36,6 +36,8 @@ class Classroom extends Model
         'instructor_id',
         'name',
         'join_code',
+        'requires_school_id',
+        'school_id_label',
     ];
 
     /** Registers model event handlers. A join code is generated when a classroom is created, and a board is created after the classroom is created. */
@@ -71,6 +73,32 @@ class Classroom extends Model
     public static function normalizeJoinCode(string $code): string
     {
         return preg_replace('/[^A-Z0-9]/', '', Str::upper($code)) ?? '';
+    }
+
+    /**
+     * Returns the attribute casts for this model.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'requires_school_id' => 'boolean',
+        ];
+    }
+
+    /** Returns whether students must enter a school identifier before entering a live session. */
+    public function requiresSchoolId(): bool
+    {
+        return (bool) $this->requires_school_id;
+    }
+
+    /** Returns the label shown for the school identifier field, or a sensible default. */
+    public function schoolIdLabel(): string
+    {
+        $label = trim((string) $this->school_id_label);
+
+        return $label !== '' ? $label : 'School ID';
     }
 
     /** Returns the course relation for this classroom. @return BelongsTo<Course, $this> */

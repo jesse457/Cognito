@@ -130,6 +130,8 @@ class AttendanceController extends Controller
                 'name' => (string) $classroom->name,
                 'join_code' => (string) $classroom->join_code,
                 'course' => $classroom->course?->title,
+                'requires_school_id' => $classroom->requiresSchoolId(),
+                'school_id_label' => $classroom->schoolIdLabel(),
             ],
             'report' => [
                 'date' => $report['date'],

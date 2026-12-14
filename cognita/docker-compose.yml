@@ -1,43 +1,18 @@
-# Cognita development stack. First run:
-#   cp cognita/.env.example cognita/.env
-#   docker compose up -d --build
-#   docker compose exec app php artisan key:generate
-#   docker compose exec app php artisan migrate:fresh --seed
-# App: http://localhost:8080 (APP_PORT). Migrations run on app start.
+# Cognita development stack. Run from the cognita/ directory:
+#   cp .env.example .env
+#   docker compose up -d
+#   php artisan key:generate
+#   php artisan migrate:fresh --seed
+# LiveKit keys come from .env (LIVEKIT_API_KEY / LIVEKIT_API_SECRET) and
+# must match the keys the app uses to mint call tokens.
+# App: run locally on http://localhost:8000; infrastructure below is in Docker.
 name: cognita-dev
 
 services:
-  # Laravel on Octane (port 8000 in-container). Queue worker off in dev.
-  app:
-    build:
-      context: ./cognita
-    container_name: cognita-app
-    ports:
-      - "${APP_PORT:-8080}:8000"
-    env_file:
-      - ./cognita/.env
-    environment:
-      # Service names are hosts inside the compose network.
-      DB_HOST: db
-      DB_PORT: "5432"
-      REDIS_HOST: redis
-      AWS_ENDPOINT: http://minio:9000
-      RUN_MIGRATIONS: "1"
-      SUPERVISOR_WORKER: "false"
-    volumes:
-      - cognita_storage:/var/www/html/storage/app
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_started
-      minio:
-        condition: service_started
-    restart: unless-stopped
 
   # PostgreSQL database.
   db:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     container_name: cognita-db
     environment:
       POSTGRES_DB: cognita
@@ -65,13 +40,23 @@ services:
       - cognita_redis:/data
     restart: unless-stopped
 
+  # Catches invitation and password reset email during development.
+  # The web inbox is at http://localhost:8025 and the app sends SMTP to 1025.
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: cognita-mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    restart: unless-stopped
+
   # Private S3 storage for PDFs/uploads (the app uses the s3 driver).
   minio:
     image: minio/minio:latest
     container_name: cognita-minio
     command: server /data --console-address ":9001"
     environment:
-      # Must match AWS_* in cognita/.env.
+      # Must match AWS_* in .env.
       MINIO_ROOT_USER: cognita
       MINIO_ROOT_PASSWORD: cognita-minio-secret
     ports:
@@ -93,7 +78,8 @@ services:
       mc mb --ignore-existing local/cognita"
     restart: no
 
-  # Voice, screen share, board strokes. Keys must match cognita/.env.
+  # Voice, screen share, board strokes. Keys come from .env so the app
+  # and the LiveKit server always use the same key and secret.
   # UDP 7882/3478 must reach browsers directly (host firewall).
   livekit:
     image: livekit/livekit-server:v1.13
@@ -102,7 +88,7 @@ services:
       --config /etc/livekit.yaml
       ${LIVEKIT_NODE_IP:+--node-ip ${LIVEKIT_NODE_IP}}
     environment:
-      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-devkey}: ${LIVEKIT_API_SECRET:-change-me}"
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY in .env}: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in .env}"
     ports:
       - "${LIVEKIT_PORT:-7880}:7880"
       - "7881:7881"

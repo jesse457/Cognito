@@ -17,6 +17,10 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    ->withBroadcasting(
+        channels: __DIR__.'/../routes/channels.php',
+        attributes: ['middleware' => ['web']],
+    )
     ->withMiddleware(function (Middleware $middleware): void {
         // This middleware records every controller action with its actor,
         // outcome, and duration.

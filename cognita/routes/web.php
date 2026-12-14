@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BoardController;
 use App\Http\Controllers\BoardDocumentController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\CourseMaterialController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\JoinController;
 use App\Http\Controllers\LiveCallController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PollController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StripeWebhookController;
@@ -51,6 +53,14 @@ Route::middleware('guest')->group(function (): void {
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::get('register', [AuthController::class, 'showRegister'])->name('register');
     Route::post('register', [AuthController::class, 'register'])->middleware('throttle:10,1');
+
+    // These routes use the framework password broker. The broker stores an
+    // expiring token for the email address and verifies it before the new
+    // password is saved. Invited instructors set their first password here.
+    Route::get('forgot-password', [PasswordResetController::class, 'request'])->name('password.request');
+    Route::post('forgot-password', [PasswordResetController::class, 'email'])->middleware('throttle:6,1')->name('password.email');
+    Route::get('reset-password/{token}', [PasswordResetController::class, 'reset'])->name('password.reset');
+    Route::post('reset-password', [PasswordResetController::class, 'store'])->middleware('throttle:6,1')->name('password.store');
 });
 
 // These routes require a signed-in user.
@@ -58,6 +68,12 @@ Route::middleware('auth')->group(function (): void {
     Route::post('logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('dashboard', DashboardController::class)->name('dashboard');
     Route::get('profile', [ProfileController::class, 'show'])->name('profile');
+
+    // These routes feed the dashboard notification bell. The panel lists the
+    // stored copies of the alerts that are also broadcast over Reverb.
+    Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.readAll');
+    Route::post('notifications/{id}/read', [NotificationController::class, 'read'])->whereUuid('id')->name('notifications.read');
 
     // This route serves a private course file. Access is checked against
     // the course audience policy.
@@ -75,6 +91,13 @@ Route::middleware('auth')->group(function (): void {
         ->whereNumber('classroom')
         ->middleware('throttle:30,1')
         ->name('call.token');
+
+    // This route records the school identifier a student must supply before
+    // entering a session when the instructor requires one.
+    Route::post('classes/{classroom}/call/school-id', [LiveCallController::class, 'schoolId'])
+        ->whereNumber('classroom')
+        ->middleware('throttle:20,1')
+        ->name('call.school-id');
 
     // This route returns a connection health report for the requesting
     // user's address. It is shown when joining a call fails.

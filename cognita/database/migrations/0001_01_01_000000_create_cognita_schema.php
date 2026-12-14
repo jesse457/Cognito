@@ -19,6 +19,7 @@ return new class extends Migration
     public function up(): void
     {
         $this->users();
+        $this->authSupport();
         $this->courses();
         $this->curriculum();
         $this->lessonAssessments();
@@ -67,6 +68,8 @@ return new class extends Migration
         Schema::dropIfExists('sections');
         Schema::dropIfExists('courses');
         Schema::dropIfExists('sessions');
+        Schema::dropIfExists('notifications');
+        Schema::dropIfExists('password_reset_tokens');
         Schema::dropIfExists('users');
     }
 
@@ -78,6 +81,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();
+            $table->timestamp('invited_at')->nullable();
             $table->string('password');
             $table->rememberToken();
             $table->string('role')->default(UserRole::Student->value)->index();
@@ -95,6 +99,30 @@ return new class extends Migration
             $table->text('user_agent')->nullable();
             $table->longText('payload');
             $table->integer('last_activity')->index();
+        });
+    }
+
+    /**
+     * This method creates the framework tables for password resets and
+     * database notifications. The password reset table powers the forgotten
+     * password broker and the instructor invitation email. The notifications
+     * table stores the in-app alerts that are also broadcast over Reverb.
+     */
+    private function authSupport(): void
+    {
+        Schema::create('password_reset_tokens', function (Blueprint $table): void {
+            $table->string('email')->primary();
+            $table->string('token');
+            $table->timestamp('created_at')->nullable();
+        });
+
+        Schema::create('notifications', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->string('type');
+            $table->morphs('notifiable');
+            $table->text('data');
+            $table->timestamp('read_at')->nullable();
+            $table->timestamps();
         });
     }
 
@@ -192,6 +220,8 @@ return new class extends Migration
             $table->foreignId('course_id')->nullable()->constrained('courses')->nullOnDelete();
             $table->string('name');
             $table->string('join_code', 12)->unique();
+            $table->boolean('requires_school_id')->default(false);
+            $table->string('school_id_label', 60)->nullable();
             $table->timestamps();
 
             $table->index('instructor_id');
@@ -234,6 +264,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('classroom_id')->constrained('classrooms')->cascadeOnDelete();
             $table->foreignId('student_id')->constrained('users')->cascadeOnDelete();
+            $table->string('school_id', 120)->nullable();
             $table->timestamp('joined_at')->useCurrent();
             $table->timestamps();
 
@@ -508,6 +539,7 @@ return new class extends Migration
             $table->foreignId('classroom_id')->constrained()->cascadeOnDelete();
             $table->foreignId('call_session_id')->nullable()->constrained('call_sessions')->nullOnDelete();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->string('school_id', 120)->nullable();
             $table->date('attended_on');
             $table->timestamp('joined_at');
             $table->timestamp('last_seen_at');

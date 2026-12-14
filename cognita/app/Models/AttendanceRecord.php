@@ -19,6 +19,7 @@ class AttendanceRecord extends Model
         'classroom_id',
         'call_session_id',
         'user_id',
+        'school_id',
         'attended_on',
         'joined_at',
         'last_seen_at',

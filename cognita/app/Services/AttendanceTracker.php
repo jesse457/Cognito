@@ -45,6 +45,7 @@ class AttendanceTracker
             $record->forceFill([
                 'left_at' => null,
                 'last_seen_at' => $now,
+                'school_id' => $record->school_id ?? $this->schoolIdFor($classroom, $student),
             ])->save();
 
             return $record;
@@ -54,6 +55,7 @@ class AttendanceTracker
             'classroom_id' => $classroom->getKey(),
             'call_session_id' => $session->getKey(),
             'user_id' => $student->getKey(),
+            'school_id' => $this->schoolIdFor($classroom, $student),
             'attended_on' => $now->toDateString(),
             'joined_at' => $now,
             'last_seen_at' => $now,
@@ -68,19 +70,30 @@ class AttendanceTracker
     {
         $now = now();
 
-        return AttendanceRecord::query()->firstOrCreate(
+        $record = AttendanceRecord::query()->firstOrCreate(
             [
                 'call_session_id' => $session->getKey(),
                 'user_id' => $student->getKey(),
             ],
             [
                 'classroom_id' => $classroom->getKey(),
+                'school_id' => $this->schoolIdFor($classroom, $student),
                 'attended_on' => $now->toDateString(),
                 'joined_at' => $now,
                 'last_seen_at' => $now,
                 'present_seconds' => 0,
             ],
         );
+
+        if (blank($record->school_id)) {
+            $schoolId = $this->schoolIdFor($classroom, $student);
+
+            if ($schoolId !== null) {
+                $record->forceFill(['school_id' => $schoolId])->save();
+            }
+        }
+
+        return $record;
     }
 
     /** Records a heartbeat for an attendance record. Accumulates attendance time and updates the last seen time in the database. If the call has ended, the record is returned unchanged. */
@@ -179,6 +192,8 @@ class AttendanceTracker
      *
      * @return array{
      *     classroom: string,
+     *     requires_school_id: bool,
+     *     school_id_label: string,
      *     date: string,
      *     date_label: string,
      *     present: int,
@@ -187,6 +202,7 @@ class AttendanceTracker
      *         id: int,
      *         name: string,
      *         email: string,
+     *         school_id: string|null,
      *         status: string,
      *         first_joined: string,
      *         last_seen: string,
@@ -208,17 +224,34 @@ class AttendanceTracker
             ->get()
             ->groupBy('user_id');
 
-        $rows = $students->map(function (User $student) use ($records): array {
+        $memberships = $classroom->memberships()
+            ->get(['student_id', 'school_id'])
+            ->keyBy('student_id');
+
+        $rows = $students->map(function (User $student) use ($records, $memberships): array {
             /** @var Collection<int, AttendanceRecord> $sessions */
             $sessions = $records->get($student->getKey(), collect());
             $first = $sessions->sortBy('joined_at')->first();
             $last = $sessions->sortByDesc('last_seen_at')->first();
             $seconds = (int) $sessions->sum(fn (AttendanceRecord $record): int => $record->seconds());
 
+            $schoolId = null;
+
+            foreach ($sessions as $sessionRecord) {
+                if (filled($sessionRecord->school_id)) {
+                    $schoolId = $sessionRecord->school_id;
+
+                    break;
+                }
+            }
+
+            $schoolId ??= $memberships->get((int) $student->getKey())?->school_id;
+
             return [
                 'id' => (int) $student->getKey(),
                 'name' => (string) $student->name,
                 'email' => (string) $student->email,
+                'school_id' => $schoolId,
                 'status' => $sessions->isNotEmpty() ? 'Present' : 'Absent',
                 'first_joined' => $first?->joined_at->format('H:i') ?? '-',
                 'last_seen' => $last?->last_seen_at->format('H:i') ?? '-',
@@ -232,6 +265,8 @@ class AttendanceTracker
 
         return [
             'classroom' => (string) $classroom->name,
+            'requires_school_id' => $classroom->requiresSchoolId(),
+            'school_id_label' => $classroom->schoolIdLabel(),
             'date' => $date,
             'date_label' => Carbon::createFromFormat('Y-m-d', $date)->format('D, j M Y'),
             'present' => $present,
@@ -252,6 +287,14 @@ class AttendanceTracker
         }
 
         return now()->toDateString();
+    }
+
+    /** Returns the school identifier recorded on the student's membership, when the class collects one. */
+    private function schoolIdFor(Classroom $classroom, User $student): ?string
+    {
+        $schoolId = $classroom->membershipFor($student)?->school_id;
+
+        return is_string($schoolId) && trim($schoolId) !== '' ? trim($schoolId) : null;
     }
 
     /**

@@ -13,7 +13,7 @@ const appName = import.meta.env.VITE_APP_NAME || 'Cognita';
 const BARE_PAGES = ['LiveCall/Room'];
 
 /** Pages rendered inside the guest shell. */
-const GUEST_PAGES = ['Welcome', 'Auth/SignIn', 'Auth/Register'];
+const GUEST_PAGES = ['Welcome', 'Auth/SignIn', 'Auth/Register', 'Auth/ForgotPassword', 'Auth/ResetPassword'];
 
 const withBare = (page: ReactNode) => page;
 

@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowRight, HandPalm, LockSimple, ShieldCheck, Sparkle, Spinner, Users } from '@phosphor-icons/react';
-import { Link, router } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
+import type { FormEvent } from 'react';
 import DoctorReportView from '@/components/call/DoctorReportView';
 import WaitingRoom from '@/components/call/WaitingRoom';
 import { JOIN_PHASE_LABEL, type CallRole, type DoctorReport, type JoinPhase } from '@/realtime';
@@ -8,7 +9,7 @@ import { routes } from '@/lib/routes';
 import { cn, formatMoment } from '@/lib/utils';
 
 interface CallLobbyProps {
-    classroom: { name: string; join_code: string; course: string | null; instructor: string | null };
+    classroom: { id: number; name: string; join_code: string; course: string | null; instructor: string | null };
     role: CallRole;
     driver: string;
     previewOnly: boolean;
@@ -25,6 +26,9 @@ interface CallLobbyProps {
     sessionDescription: string | null;
     sessionStartsAt: string | null;
     payment: PaymentState;
+    schoolId: string | null;
+    schoolIdRequired: boolean;
+    schoolIdLabel: string;
     onJoin: () => void;
     onRunDoctor: () => void;
     touchUrl: string;
@@ -82,12 +86,78 @@ export default function CallLobby({
     sessionDescription,
     sessionStartsAt,
     payment,
+    schoolId,
+    schoolIdRequired,
+    schoolIdLabel,
     onJoin,
     onRunDoctor,
     touchUrl,
     backUrl,
 }: CallLobbyProps) {
     const startsAt = formatMoment(sessionStartsAt);
+    const schoolForm = useForm({ school_id: schoolId ?? '' });
+
+    function saveSchoolId(event: FormEvent): void {
+        event.preventDefault();
+        schoolForm.post(routes.callSchoolId(classroom.id), { preserveScroll: true });
+    }
+
+    if (role === 'participant' && schoolIdRequired && (schoolId === null || schoolId.trim() === '')) {
+        return (
+            <div className="flex min-h-0 flex-1 items-center justify-center px-4 py-8">
+                <div className="lobby-in w-full max-w-md rounded-xl border border-stage-line bg-stage-raised p-6 shadow-stage">
+                    <div className="flex items-center gap-2">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-stage-live/15 text-stage-live">
+                            <ShieldCheck size={17} aria-hidden="true" />
+                        </span>
+                        <p className="text-[11.5px] font-medium text-stage-ink/55">One more step before you join</p>
+                    </div>
+
+                    <h1 className="mt-3 text-[22px] font-semibold tracking-[-0.02em] text-stage-ink">
+                        {schoolIdLabel}
+                    </h1>
+                    <p className="mt-2 text-[13px] leading-relaxed text-stage-ink/65">
+                        {classroom.instructor ?? 'Your instructor'} requires this identifier before you can enter{' '}
+                        {classroom.name}. It is saved on your class membership and used only for this class.
+                    </p>
+
+                    <form onSubmit={saveSchoolId} className="mt-5 flex flex-col gap-3">
+                        <label className="text-[11.5px] font-medium text-stage-ink/55" htmlFor="school-id">
+                            {schoolIdLabel}
+                        </label>
+                        <input
+                            id="school-id"
+                            value={schoolForm.data.school_id}
+                            onChange={(event) => schoolForm.setData('school_id', event.target.value)}
+                            disabled={schoolForm.processing}
+                            autoComplete="off"
+                            className="h-10 rounded-lg border border-stage-line bg-stage-ink/5 px-3 text-[13px] text-stage-ink outline-none focus:border-stage-live"
+                            placeholder="e.g. 2024-01873"
+                            autoFocus
+                        />
+                        {schoolForm.errors.school_id !== undefined ? (
+                            <p className="text-[12px] text-stage-danger" role="alert">
+                                {schoolForm.errors.school_id}
+                            </p>
+                        ) : null}
+
+                        <button type="submit" disabled={schoolForm.processing} className="join-button w-full">
+                            {schoolForm.processing ? (
+                                <Spinner size={16} className="animate-spin" aria-hidden="true" />
+                            ) : null}
+                            {schoolForm.processing ? 'Saving…' : 'Save and continue'}
+                            {schoolForm.processing ? null : <ArrowRight size={16} weight="bold" aria-hidden="true" />}
+                        </button>
+                    </form>
+
+                    <Link href={backUrl} className="mt-3 flex items-center justify-center gap-1.5 text-[12px] text-stage-ink/50 transition hover:text-stage-ink">
+                        <ArrowLeft size={13} aria-hidden="true" />
+                        Back to my classes
+                    </Link>
+                </div>
+            </div>
+        );
+    }
 
     if (role === 'participant' && payment.required && !payment.can_access) {
         return (

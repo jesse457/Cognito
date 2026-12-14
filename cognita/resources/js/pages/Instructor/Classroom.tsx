@@ -45,6 +45,8 @@ interface ClassroomPageProps {
         course: string | null;
         requires_payment: boolean;
         price_label: string | null;
+        requires_school_id: boolean;
+        school_id_label: string | null;
         created_at: string | null;
         board: {
             surface: string;
@@ -55,6 +57,7 @@ interface ClassroomPageProps {
         id: number;
         name: string;
         email: string;
+        school_id: string | null;
         joined_at: string | null;
         attendance_status: string;
         payment_status: string;
@@ -121,6 +124,8 @@ export default function InstructorClassroom({
     const settings = useForm({
         name: classroom.name,
         course_id: classroom.course_id === null ? '' : String(classroom.course_id),
+        requires_school_id: classroom.requires_school_id,
+        school_id_label: classroom.school_id_label ?? '',
     });
     const destroy = useForm({});
     const schedule = useForm({
@@ -615,7 +620,14 @@ export default function InstructorClassroom({
                                     {students.map((student) => (
                                         <tr key={student.id} className="row-hover">
                                             <td className="td font-medium text-ink">{student.name}</td>
-                                            <td className="td">{student.email}</td>
+                                            <td className="td">
+                                                {student.email}
+                                                {classroom.requires_school_id ? (
+                                                    <span className="block text-xs text-ink-soft">
+                                                        {classroom.school_id_label}: {student.school_id ?? 'Not recorded'}
+                                                    </span>
+                                                ) : null}
+                                            </td>
                                             <td className="td">
                                                 <span
                                                     className={cn(
@@ -708,6 +720,40 @@ export default function InstructorClassroom({
                                     />
                                 )}
                             </Field>
+
+                            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-surface-sunken/40 px-3 py-2.5">
+                                <input
+                                    type="checkbox"
+                                    checked={settings.data.requires_school_id}
+                                    onChange={(event) => settings.setData('requires_school_id', event.target.checked)}
+                                    className="mt-0.5 h-4 w-4 rounded border-line-strong accent-brand"
+                                />
+                                <span className="text-[12.5px] leading-relaxed text-ink-muted">
+                                    <span className="block font-medium text-ink">
+                                        Require a school ID before entering a session
+                                    </span>
+                                    Students must record this identifier on their class membership before the live
+                                    room will issue them a call token.
+                                </span>
+                            </label>
+
+                            {settings.data.requires_school_id ? (
+                                <Field
+                                    label="School ID label"
+                                    error={settings.errors.school_id_label}
+                                    hint="Shown to students in the lobby. Defaults to “School ID”."
+                                >
+                                    {(id) => (
+                                        <TextInput
+                                            id={id}
+                                            value={settings.data.school_id_label}
+                                            onChange={(event) => settings.setData('school_id_label', event.target.value)}
+                                            invalid={Boolean(settings.errors.school_id_label)}
+                                            placeholder="Student number"
+                                        />
+                                    )}
+                                </Field>
+                            ) : null}
 
                             <Button type="submit" variant="outline" disabled={settings.processing}>
                                 {settings.processing ? 'Saving' : 'Save changes'}

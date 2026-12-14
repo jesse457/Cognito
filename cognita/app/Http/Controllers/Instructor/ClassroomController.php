@@ -187,6 +187,8 @@ class ClassroomController extends Controller
                 'course' => $classroom->course?->title,
                 'requires_payment' => $classroom->requiresPayment(),
                 'price_label' => $classroom->requiresPayment() ? $classroom->course?->priceLabel() : null,
+                'requires_school_id' => $classroom->requiresSchoolId(),
+                'school_id_label' => $classroom->school_id_label,
                 'created_at' => $classroom->created_at?->toDateString(),
                 'board' => [
                     'surface' => $classroom->board?->surface->value ?? 'canvas',
@@ -203,6 +205,7 @@ class ClassroomController extends Controller
                         'id' => (int) $membership->student_id,
                         'name' => (string) $membership->student?->name,
                         'email' => (string) $membership->student?->email,
+                        'school_id' => $membership->school_id,
                         'joined_at' => $membership->joined_at?->toDateString(),
                         'attendance_status' => (string) ($attendanceByStudent->get($membership->student_id)['status'] ?? 'Absent'),
                         'payment_status' => $status->value,
@@ -342,6 +345,8 @@ class ClassroomController extends Controller
             'instructor_id' => $instructor->getKey(),
             'course_id' => $data['course_id'] ?? null,
             'name' => $data['name'],
+            'requires_school_id' => (bool) ($data['requires_school_id'] ?? false),
+            'school_id_label' => $data['school_id_label'] ?? null,
         ]);
 
         return redirect()
@@ -362,13 +367,23 @@ class ClassroomController extends Controller
     {
         $this->authorize('update', $classroom);
 
-        /** @var array{name: string, course_id?: int|null} $data */
+        /** @var array{name: string, course_id?: int|null, requires_school_id?: bool, school_id_label?: string|null} $data */
         $data = $request->validated();
 
-        $classroom->update([
+        $attributes = [
             'name' => $data['name'],
             'course_id' => $data['course_id'] ?? null,
-        ]);
+        ];
+
+        if (array_key_exists('requires_school_id', $data)) {
+            $attributes['requires_school_id'] = (bool) $data['requires_school_id'];
+        }
+
+        if (array_key_exists('school_id_label', $data)) {
+            $attributes['school_id_label'] = $data['school_id_label'];
+        }
+
+        $classroom->update($attributes);
 
         return back()->with('success', 'The class was updated.');
     }

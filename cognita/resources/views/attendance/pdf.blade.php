@@ -38,6 +38,9 @@
             <tr>
                 <th>Student</th>
                 <th>Email</th>
+                @if ($report['requires_school_id'] ?? false)
+                    <th>{{ $report['school_id_label'] ?? 'School ID' }}</th>
+                @endif
                 <th>Status</th>
                 <th>First joined</th>
                 <th>Last seen</th>
@@ -49,6 +52,9 @@
                 <tr>
                     <td>{{ $row['name'] }}</td>
                     <td class="muted">{{ $row['email'] }}</td>
+                    @if ($report['requires_school_id'] ?? false)
+                        <td>{{ $row['school_id'] ?? '—' }}</td>
+                    @endif
                     <td class="{{ strtolower($row['status']) }}">{{ $row['status'] }}</td>
                     <td>{{ $row['first_joined'] }}</td>
                     <td>{{ $row['last_seen'] }}</td>
@@ -56,7 +62,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="6" class="muted">No students have joined this class yet.</td>
+                    <td colspan="{{ ($report['requires_school_id'] ?? false) ? 7 : 6 }}" class="muted">No students have joined this class yet.</td>
                 </tr>
             @endforelse
         </tbody>

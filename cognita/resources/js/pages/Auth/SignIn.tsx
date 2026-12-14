@@ -131,6 +131,15 @@ export default function SignIn() {
                         )}
                     </Field>
 
+                    <div className="-mt-1 flex justify-end">
+                        <Link
+                            href={routes.passwordRequest}
+                            className="text-[12.5px] font-medium text-brand transition-colors hover:text-brand-strong hover:underline"
+                        >
+                            Forgot password?
+                        </Link>
+                    </div>
+
                     {capsLock ? (
                         <p className="flex items-center gap-1.5 text-[12px] text-warn" role="status">
                             <WarningCircle size={13} weight="fill" aria-hidden="true" />

@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Notifications\QueuedResetPassword;
 use Bavix\Wallet\Interfaces\Wallet;
 use Bavix\Wallet\Traits\HasWallet;
 use Database\Factories\UserFactory;
@@ -58,10 +59,25 @@ class User extends Authenticatable implements Wallet
     {
         return [
             'email_verified_at' => 'datetime',
+            'invited_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,
             'status' => UserStatus::class,
         ];
+    }
+
+    /**
+     * Sends the password reset email through the queue.
+     *
+     * The framework broker creates the token as usual. Only delivery differs:
+     * the queued notification keeps SMTP off the request path, so requesting
+     * a reset or an invitation returns immediately.
+     *
+     * @param  string  $token  The password reset token from the broker.
+     */
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        $this->notify(new QueuedResetPassword($token));
     }
 
     /**

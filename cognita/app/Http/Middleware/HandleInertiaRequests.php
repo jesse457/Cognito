@@ -45,9 +45,21 @@ class HandleInertiaRequests extends Middleware
 
         $user?->loadMissing('roles');
 
+        $reverb = config('broadcasting.connections.reverb', []);
+
         return [
             ...parent::share($request),
             'appName' => config('app.name'),
+            'broadcasting' => [
+                'enabled' => config('broadcasting.default') === 'reverb' && ($reverb['key'] ?? null) !== null,
+                'key' => $reverb['key'] ?? null,
+                'host' => $reverb['options']['host'] ?? null,
+                'port' => (int) ($reverb['options']['port'] ?? 8080),
+                'scheme' => $reverb['options']['scheme'] ?? 'http',
+            ],
+            'notifications' => [
+                'unread' => $user?->unreadNotifications()->count() ?? 0,
+            ],
             'auth' => [
                 'user' => $user === null ? null : [
                     'id' => (int) $user->getKey(),

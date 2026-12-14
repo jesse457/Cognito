@@ -13,6 +13,7 @@ import { cn, pluralize } from '@/lib/utils';
  * @property id - The student ID.
  * @property name - The student's name.
  * @property email - The student's email address.
+ * @property school_id - The school identifier recorded for this class, or null.
  * @property status - The student's attendance status for the day.
  * @property first_joined - The time the student first joined a call that day.
  * @property last_seen - The time the student last left a call that day.
@@ -24,6 +25,7 @@ interface AttendanceRow {
     id: number;
     name: string;
     email: string;
+    school_id: string | null;
     status: string;
     first_joined: string;
     last_seen: string;
@@ -45,6 +47,8 @@ interface AttendancePageProps {
         name: string;
         join_code: string;
         course: string | null;
+        requires_school_id: boolean;
+        school_id_label: string;
     };
     report: {
         date: string;
@@ -203,6 +207,7 @@ export default function InstructorAttendance({ classroom, report, today }: Atten
                                 <thead>
                                     <tr>
                                         <th className="th">Student</th>
+                                        {classroom.requires_school_id ? <th className="th">{classroom.school_id_label}</th> : null}
                                         <th className="th">Status</th>
                                         <th className="th">First joined</th>
                                         <th className="th">Last seen</th>
@@ -220,6 +225,9 @@ export default function InstructorAttendance({ classroom, report, today }: Atten
                                                     <span className="block font-medium text-ink">{row.name}</span>
                                                     <span className="block text-xs text-ink-soft">{row.email}</span>
                                                 </td>
+                                                {classroom.requires_school_id ? (
+                                                    <td className="td tabular">{row.school_id ?? '—'}</td>
+                                                ) : null}
                                                 <td className="td">
                                                     <span className={cn('chip', present ? 'chip-live' : 'chip-neutral')}>
                                                         {row.status}

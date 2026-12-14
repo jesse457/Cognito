@@ -42,6 +42,8 @@ class StoreClassroomRequest extends FormRequest
                 'integer',
                 Rule::exists('courses', 'id')->where('instructor_id', $user->getKey()),
             ],
+            'requires_school_id' => ['sometimes', 'boolean'],
+            'school_id_label' => ['nullable', 'string', 'max:60'],
         ];
     }
 }

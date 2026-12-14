@@ -17,6 +17,7 @@ use App\Services\CoursePayments;
 use App\Services\DrawPermissions;
 use App\Services\LiveKitProvider;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -98,7 +99,10 @@ class LiveCallController extends Controller
                 'join_code' => $classroom->join_code,
                 'course' => $classroom->course?->title,
                 'instructor' => $classroom->instructor?->name,
+                'requires_school_id' => $classroom->requiresSchoolId(),
+                'school_id_label' => $classroom->schoolIdLabel(),
             ],
+            'schoolId' => $role === 'participant' ? $classroom->membershipFor($user)?->school_id : null,
             'role' => $role,
             'session' => [
                 'state' => $sessionState,
@@ -154,6 +158,10 @@ class LiveCallController extends Controller
         // A student receives a token only for a session that is live.
         // Waiting and passed sessions do not provide a token.
         if ($role === 'participant') {
+            if ($classroom->requiresSchoolId() && blank($classroom->membershipFor($user)?->school_id)) {
+                abort(403, 'Your instructor requires a school ID before you can enter this session.');
+            }
+
             $state = $this->sessions->stateFor($classroom);
 
             if ($state !== 'live') {
@@ -188,6 +196,46 @@ class LiveCallController extends Controller
                     : null,
             ],
         ]);
+    }
+
+    /**
+     * Records the school identifier a student must provide before entering a
+     * session when the instructor requires one.
+     *
+     * Saves the identifier on the student's classroom membership. Returns the
+     * stored value as JSON, or redirects back with a success flash message.
+     *
+     * @param  Request  $request  Request with a `school_id` value.
+     * @param  Classroom  $classroom  Classroom that owns the call.
+     * @return JsonResponse|RedirectResponse JSON responses contain a `data` key with the stored `school_id`.
+     */
+    public function schoolId(Request $request, Classroom $classroom): JsonResponse|RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $this->authorize('joinCall', $classroom);
+
+        /** @var array{school_id: string} $data */
+        $data = $request->validate([
+            'school_id' => ['required', 'string', 'max:120'],
+        ]);
+
+        $membership = $classroom->membershipFor($user);
+
+        if ($membership === null) {
+            abort(403, 'Only students in this class can record a school ID.');
+        }
+
+        $membership->forceFill(['school_id' => trim($data['school_id'])])->save();
+
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return response()->json([
+                'data' => ['school_id' => $membership->school_id],
+            ]);
+        }
+
+        return back()->with('success', 'Your school ID was saved. You can join the session now.');
     }
 
     /**

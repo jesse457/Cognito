@@ -1,20 +1,20 @@
 # Cognita — production deployment (single host, Docker Compose)
 #
-#   cp cognita/.env.example cognita/.env   # then set production values:
+#   cp .env.example .env                    # then set production values:
 #                                          # APP_URL=https://your-domain,
 #                                          # LIVEKIT_URL_MODE=fixed,
 #                                          # LIVEKIT_URL=wss://livekit.your-domain,
 #                                          # QUEUE_CONNECTION=redis, real secrets
 #   php artisan key:generate  (inside the app container, or locally first)
-#   docker compose --env-file cognita/.env -f docker-compose.prod.yml pull
-#   docker compose --env-file cognita/.env -f docker-compose.prod.yml up -d
+#   docker compose --env-file .env -f docker-compose.prod.yml pull
+#   docker compose --env-file .env -f docker-compose.prod.yml up -d
 #   (--env-file feeds DB_PASSWORD / LIVEKIT_API_* / AWS_* interpolation below)
 #
 # The app image is pulled, never built here. Publish it first, e.g.:
-#   docker build -t ghcr.io/<you>/cognito:v1 cognita && docker push ghcr.io/<you>/cognito:v1
-# then set APP_IMAGE=ghcr.io/<you>/cognito:v1 in the environment or root .env.
+#   docker build -t ghcr.io/<you>/cognito:v1 . && docker push ghcr.io/<you>/cognito:v1
+# then set APP_IMAGE=ghcr.io/<you>/cognito:v1 in the environment or a local .env.
 #
-# Storage: point MEDIA_DISK=s3 at AWS S3 or Cloudflare R2 in cognita/.env
+# Storage: point MEDIA_DISK=s3 at AWS S3 or Cloudflare R2 in .env
 # (see .env.example). MinIO below is optional self-hosting behind the
 # local-storage profile: add `--profile local-storage` and
 # AWS_ENDPOINT=http://minio:9000 to cognita/.env to use it instead.
@@ -22,6 +22,9 @@
 # TLS: Octane serves plain HTTP on 8000 (published as HTTP_PORT) — terminate
 # HTTPS at your own reverse proxy. LiveKit 7881 TCP + 7882/3478 UDP must
 # reach browsers directly (see docker/livekit/livekit.prod.yaml).
+#
+# LiveKit keys are interpolated from .env so the app and the LiveKit server
+# always use the same LIVEKIT_API_KEY / LIVEKIT_API_SECRET.
 
 services:
   db:
@@ -76,7 +79,7 @@ services:
       --config /etc/livekit.yaml
       ${LIVEKIT_NODE_IP:+--node-ip ${LIVEKIT_NODE_IP}}
     environment:
-      # Must match LIVEKIT_API_KEY / LIVEKIT_API_SECRET in cognita/.env.
+      # Interpolated from .env: the app uses the same key and secret.
       LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET}"
     ports:
       - "${LIVEKIT_PORT:-7880}:7880"    # signalling (put wss:// proxy in front)
@@ -99,10 +102,10 @@ services:
     ports:
       - "${HTTP_PORT:-80}:8000"
     env_file:
-      - ./cognita/.env
+      - ./.env
     environment:
       # Inside the compose network the service names are the hosts.
-      # Storage endpoint comes from cognita/.env (empty for AWS S3,
+      # Storage endpoint comes from .env (empty for AWS S3,
       # the R2 endpoint for Cloudflare, http://minio:9000 for MinIO).
       DB_HOST: db
       DB_PORT: "5432"

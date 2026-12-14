@@ -17,7 +17,7 @@ class AttendanceExport implements FromCollection, WithColumnWidths, WithHeadings
     /**
      * Creates an export from the given attendance report.
      *
-     * @param  array{classroom: string, date: string, date_label: string, present: int, absent: int, rows: list<array<string, mixed>>}  $report
+     * @param  array{classroom: string, requires_school_id?: bool, school_id_label?: string, date: string, date_label: string, present: int, absent: int, rows: list<array<string, mixed>>}  $report
      */
     public function __construct(private readonly array $report) {}
 
@@ -28,14 +28,22 @@ class AttendanceExport implements FromCollection, WithColumnWidths, WithHeadings
      */
     public function collection(): Collection
     {
-        return collect($this->report['rows'])->map(static fn (array $row): array => [
-            $row['name'],
-            $row['email'],
-            $row['status'],
-            $row['first_joined'],
-            $row['last_seen'],
-            $row['duration'],
-        ]);
+        $requiresSchoolId = (bool) ($this->report['requires_school_id'] ?? false);
+
+        return collect($this->report['rows'])->map(static function (array $row) use ($requiresSchoolId): array {
+            $values = [$row['name'], $row['email']];
+
+            if ($requiresSchoolId) {
+                $values[] = $row['school_id'] ?? '';
+            }
+
+            $values[] = $row['status'];
+            $values[] = $row['first_joined'];
+            $values[] = $row['last_seen'];
+            $values[] = $row['duration'];
+
+            return $values;
+        });
     }
 
     /**
@@ -45,7 +53,18 @@ class AttendanceExport implements FromCollection, WithColumnWidths, WithHeadings
      */
     public function headings(): array
     {
-        return ['Student', 'Email', 'Status', 'First joined', 'Last seen', 'Time in class'];
+        $headings = ['Student', 'Email'];
+
+        if ((bool) ($this->report['requires_school_id'] ?? false)) {
+            $headings[] = (string) ($this->report['school_id_label'] ?? 'School ID');
+        }
+
+        $headings[] = 'Status';
+        $headings[] = 'First joined';
+        $headings[] = 'Last seen';
+        $headings[] = 'Time in class';
+
+        return $headings;
     }
 
     /**
@@ -55,6 +74,18 @@ class AttendanceExport implements FromCollection, WithColumnWidths, WithHeadings
      */
     public function columnWidths(): array
     {
+        if ((bool) ($this->report['requires_school_id'] ?? false)) {
+            return [
+                'A' => 30,
+                'B' => 36,
+                'C' => 18,
+                'D' => 12,
+                'E' => 15,
+                'F' => 15,
+                'G' => 16,
+            ];
+        }
+
         return [
             'A' => 30,
             'B' => 36,

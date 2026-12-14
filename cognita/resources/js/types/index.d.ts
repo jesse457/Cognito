@@ -243,15 +243,36 @@ export interface FlashMessages {
  *
  * @property appName - The application name.
  * @property auth - Authentication data. user is null when signed out.
+ * @property notifications - Unread notification count for the dashboard bell.
+ * @property broadcasting - Reverb client settings shared by the server.
  * @property flash - Flash messages for the current request.
  * @property errors - Validation errors keyed by field name.
  */
 export interface SharedProps {
     appName: string;
     auth: { user: AuthUser | null };
+    notifications: { unread: number };
+    broadcasting: BroadcastingConfig;
     flash: FlashMessages;
     errors: Record<string, string>;
     [key: string]: unknown;
+}
+
+/**
+ * Reverb connection settings exposed to the browser.
+ *
+ * @property enabled - Whether a Reverb key is configured.
+ * @property key - The Reverb application key, or null when not configured.
+ * @property host - The Reverb websocket host, or null to use the page host.
+ * @property port - The Reverb websocket port.
+ * @property scheme - The websocket scheme, http or https.
+ */
+export interface BroadcastingConfig {
+    enabled: boolean;
+    key: string | null;
+    host: string | null;
+    port: number;
+    scheme: string;
 }
 
 /**

@@ -15,6 +15,7 @@ import ConfirmDialog, { type ConfirmRequest } from '@/components/ui/ConfirmDialo
 import { friendlyErrorMessage, notify, notifyError, warnBeforeLeavingCall } from '@/lib/alerts';
 import { useBoard, type BoardApi } from '@/hooks/useBoard';
 import { useCall } from '@/hooks/useCall';
+import { useNotifications } from '@/hooks/useNotifications';
 import { usePolls } from '@/hooks/usePolls';
 import { usePresence, type PresenceApi } from '@/hooks/usePresence';
 import { patchJson, postJson } from '@/lib/http';
@@ -53,7 +54,15 @@ import type { BoardState, ClassAssignmentView, CommentEntry, PaymentState, RoomS
  * @property canSeeAttendance - Whether the viewer can open the attendance register.
  */
 interface RoomPageProps {
-    classroom: { id: number; name: string; join_code: string; course: string | null; instructor: string | null };
+    classroom: {
+        id: number;
+        name: string;
+        join_code: string;
+        course: string | null;
+        instructor: string | null;
+        requires_school_id: boolean;
+        school_id_label: string;
+    };
     role: CallRole;
     /** The state of the session this room belongs to. */
     session: {
@@ -67,6 +76,8 @@ interface RoomPageProps {
     };
     /** Whether the live room is unlocked for this viewer. */
     payment: PaymentState;
+    /** The school identifier this student supplied, when one is required. */
+    schoolId: string | null;
     viewerId: number;
     viewerName: string;
     students: RoomStudent[];
@@ -114,6 +125,7 @@ export default function LiveCallRoom({
     role,
     session,
     payment,
+    schoolId,
     viewerId,
     viewerName,
     students: initialStudents,
@@ -125,6 +137,8 @@ export default function LiveCallRoom({
 }: RoomPageProps) {
     const backUrl = role === 'host' ? routes.instructor.classroom(classroom.id) : routes.student.home;
     const attendanceUrl = canSeeAttendance ? routes.instructor.classroomAttendance(classroom.id) : null;
+
+    useNotifications();
 
     const [soundOn, setSoundOn] = useState(() => !soundMuted());
     const [boardOpen, setBoardOpen] = useState(false);
@@ -1228,6 +1242,9 @@ export default function LiveCallRoom({
                                 sessionDescription={session.description}
                                 sessionStartsAt={session.starts_at}
                                 payment={payment}
+                                schoolId={schoolId}
+                                schoolIdRequired={classroom.requires_school_id}
+                                schoolIdLabel={classroom.school_id_label}
                                 touchUrl={routes.callSessionTouch(classroom.id)}
                                 backUrl={backUrl}
                                 driver={call.driver}
