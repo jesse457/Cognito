@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { Bell, Checks } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -72,6 +72,32 @@ export default function NotificationBell(): ReactNode {
     useEffect(() => {
         setUnread(sharedUnread);
     }, [sharedUnread]);
+
+    // Live badge: a Reverb notification bumps the count and joins the open
+    // panel immediately, with no click or reload required.
+    useEffect(() => {
+        function onLive(event: Event): void {
+            const payload = (event as CustomEvent<{ id?: string; data?: Partial<NotificationItem>; title?: string; body?: string; kind?: string; url?: string | null }>).detail;
+            const data = payload.data ?? payload;
+
+            const item: NotificationItem = {
+                id: payload.id ?? `live-${Date.now()}`,
+                title: data.title ?? 'Class update',
+                body: data.body ?? '',
+                kind: data.kind ?? 'notification',
+                url: data.url ?? null,
+                read: false,
+                created_at: 'Just now',
+            };
+
+            setUnread((current) => current + 1);
+            setItems((current) => [item, ...current.filter((entry) => entry.id !== item.id)].slice(0, 20));
+        }
+
+        window.addEventListener('cognita:notification', onLive);
+
+        return () => window.removeEventListener('cognita:notification', onLive);
+    }, []);
 
     useEffect(() => {
         if (!open) {
@@ -237,6 +263,16 @@ export default function NotificationBell(): ReactNode {
                             ))}
                         </ul>
                     )}
+
+                    <div className="border-t border-line px-4 py-2.5 text-center">
+                        <Link
+                            href={routes.notifications}
+                            onClick={() => setOpen(false)}
+                            className="text-[12.5px] font-medium text-brand transition-colors hover:text-brand-strong hover:underline"
+                        >
+                            View all notifications
+                        </Link>
+                    </div>
                 </div>
             ) : null}
         </div>

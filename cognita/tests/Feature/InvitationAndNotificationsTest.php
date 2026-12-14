@@ -168,6 +168,31 @@ class InvitationAndNotificationsTest extends TestCase
             ->assertJsonPath('data.0.read', true);
     }
 
+    public function test_the_notifications_page_lists_all_notifications(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
+        $student = User::factory()->student()->create();
+        $this->membershipFor($student, $classroom);
+
+        $this->actingAs($instructor)
+            ->post(route('instructor.assignments.store'), [
+                'classroom_id' => $classroom->id,
+                'title' => 'Page worksheet',
+                'max_points' => 10,
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($student)
+            ->get(route('notifications.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Notifications/Index')
+                ->where('unread', 1)
+                ->has('notifications.data', 1)
+                ->where('notifications.data.0.title', 'New assignment'));
+    }
+
     public function test_a_required_school_id_must_be_recorded_before_joining(): void
     {
         $instructor = User::factory()->instructor()->create();

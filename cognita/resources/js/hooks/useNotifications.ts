@@ -69,6 +69,12 @@ export function useNotifications(): void {
                 tone: 'info',
                 duration: 8_000,
             });
+
+            // Let the dashboard bell update its unread badge (and any open
+            // panel or notifications page) immediately, without a reload.
+            if (typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('cognita:notification', { detail: payload }));
+            }
         });
 
         return () => {
