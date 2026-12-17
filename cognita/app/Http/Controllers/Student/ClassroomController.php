@@ -15,6 +15,7 @@ use App\Services\BoardSessions;
 use App\Services\ClassroomAccess;
 use App\Services\CoursePayments;
 use App\Support\HumanTime;
+use App\Support\MediaResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
@@ -207,6 +208,8 @@ class ClassroomController extends Controller
                 'description' => $assignment->description,
                 'classroom' => $assignment->classroom?->name,
                 'file_name' => $assignment?->file_name,
+                'mime_type' => $assignment->mime_type,
+                'preview_kind' => MediaResponse::previewKind($assignment->mime_type, $assignment->file_name),
                 'course' => $assignment->course?->title,
                 'due_at' => $assignment->due_at?->toIso8601String(),
                 'overdue' => $assignment->isOverdue(),

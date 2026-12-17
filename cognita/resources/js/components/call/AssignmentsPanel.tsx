@@ -154,7 +154,7 @@ export default function AssignmentsPanel({
                                 </div>
                                 <div className="mt-2 flex flex-wrap gap-1.5">
                                     {assignment.has_file ? (
-                                        <a href={routes.instructor.assignmentBrief(assignment.id)} className="call-control min-h-10 px-3 text-[12px] sm:min-h-8">
+                                        <a href={`${routes.instructor.assignmentBrief(assignment.id)}?download=1`} className="call-control min-h-10 px-3 text-[12px] sm:min-h-8">
                                             <DownloadSimple size={12} aria-hidden="true" />
                                             Brief
                                         </a>
@@ -246,6 +246,7 @@ export default function AssignmentsPanel({
                                 label="Choose a brief file"
                                 disabled={busy}
                                 onChange={(file) => setForm((current) => ({ ...current, file }))}
+                                accept="application/pdf,image/png,image/jpeg,image/webp,image/gif"
                             />
                         </div>
 

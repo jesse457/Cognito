@@ -477,7 +477,7 @@ export default function InstructorClassroom({
                                     </div>
                                     {item.has_file ? (
                                         <a
-                                            href={routes.instructor.assignmentBrief(item.id)}
+                                            href={`${routes.instructor.assignmentBrief(item.id)}?download=1`}
                                             className="btn btn-quiet btn-sm"
                                             title={`Download ${item.file_name ?? 'the brief'}`}
                                         >

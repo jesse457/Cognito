@@ -1,5 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, CheckCircle, DownloadSimple, Trash } from '@phosphor-icons/react';
+import { ArrowLeft, CheckCircle, Trash } from '@phosphor-icons/react';
+import AttachmentPreview from '@/components/assignments/AttachmentPreview';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import DateTimePicker from '@/components/ui/DateTimePicker';
 import type { ConfirmRequest } from '@/components/ui/ConfirmDialog';
@@ -63,10 +64,12 @@ function SubmissionCard({ assignment, submission }: { assignment: AssignmentDeta
                     </div>
                 ) : null}
                 {submission.has_file ? (
-                    <a href={routes.instructor.assignmentFile(assignment.id, submission.id)} className="btn btn-outline btn-sm w-fit">
-                        <DownloadSimple size={14} aria-hidden="true" />
-                        {submission.file_name ?? 'Download file'}
-                    </a>
+                    <AttachmentPreview
+                        fileName={submission.file_name}
+                        kind={submission.preview_kind ?? null}
+                        url={routes.instructor.assignmentFile(assignment.id, submission.id)}
+                        title={`${submission.student ?? 'Student'} submission`}
+                    />
                 ) : null}
             </div>
 
@@ -160,12 +163,6 @@ export default function InstructorAssignment({ assignment, submissions }: Assign
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <span className="chip chip-brand">{submissions.length} submissions</span>
-                    {assignment.has_file ? (
-                        <a href={routes.instructor.assignmentBrief(assignment.id)} className="btn btn-outline btn-sm">
-                            <DownloadSimple size={14} aria-hidden="true" />
-                            {assignment.file_name ?? 'Brief'}
-                        </a>
-                    ) : null}
                     {assignment.due_at ? <span className="chip chip-neutral">Due {formatMoment(assignment.due_at)}</span> : null}
                     <button
                         type="button"
@@ -186,6 +183,24 @@ export default function InstructorAssignment({ assignment, submissions }: Assign
 
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
                 <section className="flex flex-col gap-4" aria-labelledby="submissions-heading">
+                    {assignment.has_file ? (
+                        <div className="card overflow-hidden">
+                            <div className="card-head">
+                                <div>
+                                    <p className="eyebrow">Brief</p>
+                                    <h2 className="section-title mt-1">Attached file</h2>
+                                </div>
+                            </div>
+                            <div className="px-4 py-4">
+                                <AttachmentPreview
+                                    fileName={assignment.file_name}
+                                    kind={assignment.preview_kind}
+                                    url={routes.instructor.assignmentBrief(assignment.id)}
+                                    title={`${assignment.title} brief`}
+                                />
+                            </div>
+                        </div>
+                    ) : null}
                     <h2 id="submissions-heading" className="section-title">Submissions</h2>
                     {submissions.length === 0 ? (
                         <div className="card p-4 text-[13px] text-ink-muted">No one has submitted yet.</div>
@@ -231,12 +246,13 @@ export default function InstructorAssignment({ assignment, submissions }: Assign
                         <Field
                             label={assignment.file_name ? 'Replace brief' : 'Brief (optional)'}
                             error={form.errors.file}
-                            hint="Up to 10 MB. Students can download it with the assignment."
+                            hint="Up to 10 MB. Images and PDFs preview in the app; students can download any file."
                         >
                             {(id) => (
                                 <FilePicker
                                     file={form.data.file}
                                     label="Choose a brief file, or drag and drop it here"
+                                    accept="application/pdf,image/png,image/jpeg,image/webp,image/gif"
                                     disabled={form.processing}
                                     onChange={(file) => form.setData('file', file)}
                                 />

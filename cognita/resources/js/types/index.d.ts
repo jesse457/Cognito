@@ -821,6 +821,8 @@ export type TutorStreamEvent =
  * @property email - The student email address, when provided.
  * @property body - The submitted text body, or null.
  * @property file_name - The submitted file name, or null.
+ * @property mime_type - The submitted file MIME type, or null.
+ * @property preview_kind - How the browser can preview the file, or null for a download-only file.
  * @property has_file - Whether a file was submitted.
  * @property assignment_id - The assignment the submission belongs to.
  * @property status - Whether the submission has been graded.
@@ -835,6 +837,8 @@ export interface AssignmentSubmissionView {
     email?: string | null;
     body: string | null;
     file_name: string | null;
+    mime_type?: string | null;
+    preview_kind?: 'image' | 'pdf' | null;
     has_file: boolean;
     assignment_id: number;
     status: 'submitted' | 'graded';
@@ -888,6 +892,8 @@ export interface StudentAssignmentView {
  * @property overdue - Whether the due time has passed.
  * @property max_points - Maximum points for the assignment.
  * @property file_name - Attached file name, or null when no file is attached.
+ * @property mime_type - Attached file MIME type, or null when no file is attached.
+ * @property preview_kind - How the browser can preview the brief, or null for a download-only file.
  * @property has_file - Whether a brief file is attached.
  */
 export interface AssignmentDetailView {
@@ -903,6 +909,8 @@ export interface AssignmentDetailView {
     overdue: boolean;
     max_points: number;
     file_name: string | null;
+    mime_type: string | null;
+    preview_kind: 'image' | 'pdf' | null;
     has_file: boolean;
 }
 
@@ -920,6 +928,8 @@ export interface AssignmentDetailView {
  * @property submissions_count - Number of submissions received.
  * @property graded_count - Number of submissions that have been graded.
  * @property file_name - Attached file name, when provided.
+ * @property mime_type - Attached file MIME type, or null.
+ * @property preview_kind - How the browser can preview the brief, or null for a download-only file.
  * @property has_file - Whether a brief file is attached.
  */
 export interface InstructorAssignmentView {
@@ -934,6 +944,8 @@ export interface InstructorAssignmentView {
     submissions_count: number;
     graded_count: number;
     file_name?: string | null;
+    mime_type?: string | null;
+    preview_kind?: 'image' | 'pdf' | null;
     has_file?: boolean;
 }
 
@@ -948,6 +960,8 @@ export interface InstructorAssignmentView {
  * @property submissions_count - Number of submissions received.
  * @property graded_count - Number of submissions that have been graded.
  * @property file_name - Attached file name, or null when no file is attached.
+ * @property mime_type - Attached file MIME type, or null.
+ * @property preview_kind - How the browser can preview the brief, or null for a download-only file.
  * @property has_file - Whether a brief file is attached.
  */
 export interface ClassAssignmentView {
@@ -959,6 +973,8 @@ export interface ClassAssignmentView {
     submissions_count: number;
     graded_count: number;
     file_name: string | null;
+    mime_type?: string | null;
+    preview_kind?: 'image' | 'pdf' | null;
     has_file: boolean;
 }
 

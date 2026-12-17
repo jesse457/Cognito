@@ -218,11 +218,12 @@ export default function CreateAssignmentModal({
                     </Field>
                 </div>
 
-                <Field label="Brief (optional)" error={form.errors.file} hint="Up to 10 MB. Students can download it with the assignment.">
+                <Field label="Brief (optional)" error={form.errors.file} hint="Up to 10 MB. Images and PDFs preview in the app; students can download any file.">
                     {(id) => (
                         <FilePicker
                             file={form.data.file}
                             label="Choose a brief file, or drag and drop it here"
+                            accept="application/pdf,image/png,image/jpeg,image/webp,image/gif"
                             disabled={form.processing}
                             onChange={(file) => form.setData('file', file)}
                         />

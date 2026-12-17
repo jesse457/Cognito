@@ -110,7 +110,153 @@ class AssignmentTest extends TestCase
         $this->actingAs($student)
             ->get(route('student.assignments.brief', ['assignment' => $assignment]))
             ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Content-Disposition', 'inline; filename=worksheet.pdf');
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.brief', ['assignment' => $assignment, 'download' => 1]))
+            ->assertOk()
             ->assertDownload('worksheet.pdf');
+    }
+
+    public function test_assignment_images_and_pdfs_render_inline_for_students_and_instructors(): void
+    {
+        Storage::fake('local');
+
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->getKey()]);
+        $student = User::factory()->student()->create();
+        $this->membershipFor($student, $classroom);
+
+        $this->actingAs($instructor)
+            ->post(route('instructor.assignments.store'), [
+                'classroom_id' => $classroom->getKey(),
+                'title' => 'Graphing task',
+                'max_points' => 10,
+                'file' => UploadedFile::fake()->create('worksheet.pdf', 12, 'application/pdf'),
+            ])
+            ->assertRedirect();
+
+        $assignment = Assignment::query()->firstOrFail();
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.show', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('assignment.mime_type', 'application/pdf')
+                ->where('assignment.preview_kind', 'pdf')
+            );
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.assignments.show', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('assignment.mime_type', 'application/pdf')
+                ->where('assignment.preview_kind', 'pdf')
+            );
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.brief', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.assignments.brief', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        $this->actingAs($student)
+            ->post(route('student.assignments.submit', ['assignment' => $assignment]), [
+                'body' => 'My graph is attached.',
+                'file' => UploadedFile::fake()->image('graph.png', 20, 20),
+            ])
+            ->assertRedirect(route('student.assignments.show', ['assignment' => $assignment]));
+
+        $submission = AssignmentSubmission::query()->firstOrFail();
+
+        $this->assertSame('image/png', $submission->mime_type);
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.show', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('submission.mime_type', 'image/png')
+                ->where('submission.preview_kind', 'image')
+            );
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.assignments.show', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('submissions.0.mime_type', 'image/png')
+                ->where('submissions.0.preview_kind', 'image')
+            );
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.file', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('Content-Disposition', 'inline; filename=graph.png');
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.file', ['assignment' => $assignment, 'download' => 1]))
+            ->assertOk()
+            ->assertDownload('graph.png');
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.assignments.submissions.file', [
+                'assignment' => $assignment,
+                'submission' => $submission,
+            ]))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('Content-Disposition', 'inline; filename=graph.png');
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.assignments.submissions.file', [
+                'assignment' => $assignment,
+                'submission' => $submission,
+                'download' => 1,
+            ]))
+            ->assertOk()
+            ->assertDownload('graph.png');
+    }
+
+    public function test_non_previewable_assignment_files_are_always_downloaded(): void
+    {
+        Storage::fake('local');
+
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->getKey()]);
+        $student = User::factory()->student()->create();
+        $this->membershipFor($student, $classroom);
+
+        $this->actingAs($instructor)
+            ->post(route('instructor.assignments.store'), [
+                'classroom_id' => $classroom->getKey(),
+                'title' => 'Reading notes',
+                'max_points' => 10,
+                'file' => UploadedFile::fake()->createWithContent('notes.html', '<script>alert(1)</script>'),
+            ])
+            ->assertRedirect();
+
+        $assignment = Assignment::query()->firstOrFail();
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.show', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('assignment.preview_kind', null)
+                ->where('assignment.has_file', true)
+            );
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.brief', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/octet-stream')
+            ->assertHeader('Content-Disposition', 'attachment; filename=notes.html')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 
     public function test_the_live_call_panel_can_create_an_assignment_without_leaving_the_call(): void

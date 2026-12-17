@@ -10,6 +10,7 @@ use App\Models\AssignmentSubmission;
 use App\Models\User;
 use App\Services\AssignmentService;
 use App\Support\MediaDisk;
+use App\Support\MediaResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -102,11 +103,15 @@ class AssignmentController extends Controller
                 'overdue' => $assignment->isOverdue(),
                 'max_points' => (int) $assignment->max_points,
                 'file_name' => $assignment->file_name,
+                'mime_type' => $assignment->mime_type,
+                'preview_kind' => MediaResponse::previewKind($assignment->mime_type, $assignment->file_name),
                 'has_file' => $assignment->file_path !== null,
             ],
             'submission' => $submission === null ? null : [
                 'body' => $submission->body,
                 'file_name' => $submission->file_name,
+                'mime_type' => $submission->mime_type,
+                'preview_kind' => MediaResponse::previewKind($submission->mime_type, $submission->file_name),
                 'has_file' => $submission->file_path !== null,
                 'assignment_id' => (int) $assignment->getKey(),
                 'status' => $submission->status->value,
@@ -163,18 +168,22 @@ class AssignmentController extends Controller
      * No database records are written. Aborts with 404 when the assignment has
      * no file.
      *
-     * @param  Assignment  $assignment  Assignment whose handout file is downloaded.
-     * @return StreamedResponse Download response containing the handout file.
+     * @param  Request  $request  Current request with an optional `download` flag.
+     * @param  Assignment  $assignment  Assignment whose handout file is served.
+     * @return StreamedResponse Response containing the handout file, inline when previewable.
      */
-    public function brief(Assignment $assignment): StreamedResponse
+    public function brief(Request $request, Assignment $assignment): StreamedResponse
     {
         $this->authorize('view', $assignment);
 
         abort_if($assignment->file_path === null, 404);
 
-        return MediaDisk::of(null)->download(
+        return MediaResponse::response(
+            MediaDisk::of(null),
             $assignment->file_path,
-            $assignment->file_name ?? 'assignment',
+            $assignment->file_name,
+            $assignment->mime_type,
+            $request->boolean('download'),
         );
     }
 
@@ -198,9 +207,12 @@ class AssignmentController extends Controller
 
         abort_if($submission->file_path === null, 404);
 
-        return MediaDisk::of(null)->download(
+        return MediaResponse::response(
+            MediaDisk::of(null),
             $submission->file_path,
-            $submission->file_name ?? 'submission',
+            $submission->file_name,
+            $submission->mime_type,
+            $request->boolean('download'),
         );
     }
 

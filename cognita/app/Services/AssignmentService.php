@@ -129,7 +129,7 @@ class AssignmentService
             $attributes += [
                 'file_path' => $path,
                 'file_name' => basename($file->getClientOriginalName()),
-                'mime_type' => $file->getClientMimeType(),
+                'mime_type' => $this->uploadedMime($file),
                 'size' => max(0, (int) $file->getSize()),
             ];
         }
@@ -189,9 +189,23 @@ class AssignmentService
         $assignment->forceFill([
             'file_path' => $path,
             'file_name' => basename($file->getClientOriginalName()),
-            'mime_type' => $file->getClientMimeType(),
+            'mime_type' => $this->uploadedMime($file),
             'size' => max(0, (int) $file->getSize()),
         ])->save();
+    }
+
+    /** Returns the server-detected MIME type of an upload, falling back to the client value when detection is unavailable. */
+    private function uploadedMime(UploadedFile $file): string
+    {
+        $detected = $file->getMimeType();
+
+        if (is_string($detected) && $detected !== '' && $detected !== 'application/octet-stream') {
+            return $detected;
+        }
+
+        $client = $file->getClientMimeType();
+
+        return is_string($client) && $client !== '' ? $client : 'application/octet-stream';
     }
 
     /** Returns the storage folder for files belonging to the assignment. Files for a classroom assignment are stored under the classroom. Other files are stored under the course. */

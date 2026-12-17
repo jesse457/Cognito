@@ -20,6 +20,7 @@ use App\Services\BoardSessions;
 use App\Services\ClassroomAccess;
 use App\Services\DrawPermissions;
 use App\Support\HumanTime;
+use App\Support\MediaResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -258,6 +259,8 @@ class ClassroomController extends Controller
                     'submissions_count' => (int) $assignment->submissions_count,
                     'graded_count' => (int) $assignment->graded_count,
                     'file_name' => $assignment->file_name,
+                    'mime_type' => $assignment->mime_type,
+                    'preview_kind' => MediaResponse::previewKind($assignment->mime_type, $assignment->file_name),
                     'has_file' => $assignment->file_path !== null,
                 ])
                 ->values()
