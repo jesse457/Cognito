@@ -29,12 +29,22 @@ class AttendanceExport implements FromCollection, WithColumnWidths, WithHeadings
     public function collection(): Collection
     {
         $requiresSchoolId = (bool) ($this->report['requires_school_id'] ?? false);
+        $isAggregate = ($this->report['mode'] ?? 'day') === 'aggregate';
 
-        return collect($this->report['rows'])->map(static function (array $row) use ($requiresSchoolId): array {
+        return collect($this->report['rows'])->map(static function (array $row) use ($requiresSchoolId, $isAggregate): array {
             $values = [$row['name'], $row['email']];
 
             if ($requiresSchoolId) {
                 $values[] = $row['school_id'] ?? '';
+            }
+
+            if ($isAggregate) {
+                $values[] = (int) ($row['sessions_attended'] ?? 0).'/'.(int) ($row['total_sessions'] ?? 0);
+                $values[] = ($row['rate'] ?? null) === null ? '' : ((int) $row['rate'].'%');
+                $values[] = $row['duration'];
+                $values[] = $row['last_attended'] ?? '-';
+
+                return $values;
             }
 
             $values[] = $row['status'];
@@ -57,6 +67,15 @@ class AttendanceExport implements FromCollection, WithColumnWidths, WithHeadings
 
         if ((bool) ($this->report['requires_school_id'] ?? false)) {
             $headings[] = (string) ($this->report['school_id_label'] ?? 'School ID');
+        }
+
+        if (($this->report['mode'] ?? 'day') === 'aggregate') {
+            $headings[] = 'Sessions attended';
+            $headings[] = 'Attendance rate';
+            $headings[] = 'Total time in class';
+            $headings[] = 'Last attended';
+
+            return $headings;
         }
 
         $headings[] = 'Status';

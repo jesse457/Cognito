@@ -92,6 +92,10 @@ class LiveCallController extends Controller
             $session === null ? $announced : null,
         );
 
+        // Loaded once and reused for the school-ID prop and the viewer's
+        // display name below, instead of querying the membership twice.
+        $membership = $role === 'participant' ? $classroom->membershipFor($user) : null;
+
         return Inertia::render('LiveCall/Room', [
             'classroom' => [
                 'id' => (int) $classroom->getKey(),
@@ -102,7 +106,7 @@ class LiveCallController extends Controller
                 'requires_school_id' => $classroom->requiresSchoolId(),
                 'school_id_label' => $classroom->schoolIdLabel(),
             ],
-            'schoolId' => $role === 'participant' ? $classroom->membershipFor($user)?->school_id : null,
+            'schoolId' => $membership?->school_id,
             'role' => $role,
             'session' => [
                 'state' => $sessionState,
@@ -115,7 +119,9 @@ class LiveCallController extends Controller
             ],
             'payment' => $payment,
             'viewerId' => (int) $user->getKey(),
-            'viewerName' => (string) $user->name,
+            'viewerName' => $role === 'participant'
+                ? $classroom->displayNameFor($user, $membership?->school_id)
+                : (string) $user->name,
             'students' => $this->students($classroom),
             'assignments' => $canManageBoard ? $this->assignments($classroom) : [],
             'board' => $state,
@@ -186,11 +192,17 @@ class LiveCallController extends Controller
             ? $this->sessions->open($classroom, $user)
             : $this->sessions->touch($this->sessions->live($classroom));
 
+        // The page props already carried the full board. When the client
+        // still holds this board session, answer with light settings
+        // instead of loading documents and strokes a second time.
+        $knownBoardSession = $request->string('board_session')->toString();
+        $light = $room !== null && $knownBoardSession !== '' && hash_equals($room->token, $knownBoardSession);
+
         return response()->json([
             'data' => [
                 ...$grant,
                 'session' => $room?->token,
-                'board' => $classroom->boardOrCreate()->state($room),
+                'board' => $classroom->boardOrCreate()->state($room, withDocuments: ! $light, withStrokes: ! $light),
                 'attendance' => $role === 'participant' && $room !== null
                     ? $this->startAttendance($classroom, $user, $room)
                     : null,
@@ -278,13 +290,18 @@ class LiveCallController extends Controller
 
     /**
      * Lists the students in a classroom with their current drawing permission.
+     * When the class collects school IDs, each student's display name carries
+     * the recorded school ID (e.g. "Jane Doe (SCH-123)").
      *
      * @param  Classroom  $classroom  Classroom whose students are listed.
-     * @return list<array{id: int, name: string, can_draw: bool}>
+     * @return list<array{id: int, name: string, display_name: string, school_id: string|null, can_draw: bool}>
      */
     private function students(Classroom $classroom): array
     {
         $permissions = $this->draw->allowed((int) $classroom->getKey());
+        $schoolIds = $classroom->memberships()
+            ->get(['student_id', 'school_id'])
+            ->keyBy('student_id');
 
         return $classroom->students()
             ->orderBy('users.name')
@@ -292,6 +309,10 @@ class LiveCallController extends Controller
             ->map(static fn (User $student): array => [
                 'id' => (int) $student->getKey(),
                 'name' => (string) $student->name,
+                'display_name' => $classroom->displayNameFor($student, $schoolIds->get((int) $student->getKey())?->school_id),
+                'school_id' => $classroom->requiresSchoolId()
+                    ? $schoolIds->get((int) $student->getKey())?->school_id
+                    : null,
                 'can_draw' => in_array((int) $student->getKey(), $permissions, true),
             ])
             ->values()

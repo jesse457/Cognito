@@ -164,6 +164,12 @@ class CallSessionController extends Controller
 
         $current = $session ?? $this->sessions->nextScheduled($classroom);
 
+        // Heartbeats arrive every few seconds. When the client already
+        // holds this board session, answer with light board settings
+        // instead of re-loading documents and strokes on every poll.
+        $known = $request->input('session');
+        $light = $session !== null && is_string($known) && $known !== '' && hash_equals($session->token, $known);
+
         return response()->json([
             'data' => [
                 'session' => $session?->token,
@@ -171,7 +177,7 @@ class CallSessionController extends Controller
                 'state' => $this->sessions->stateGiven($classroom, $session, $session === null ? $current : null),
                 'starts_at' => $current?->starts_at?->toIso8601String(),
                 'title' => $current?->title,
-                'board' => $session === null ? null : $classroom->boardOrCreate()->state($session),
+                'board' => $session === null ? null : $classroom->boardOrCreate()->state($session, withDocuments: ! $light, withStrokes: ! $light),
                 'attendance' => $attendance,
             ],
         ]);

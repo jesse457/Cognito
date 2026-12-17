@@ -29,6 +29,9 @@ export const routes = {
     logout: '/logout',
     dashboard: '/dashboard',
     profile: '/profile',
+    profileUpdate: '/profile',
+    profilePassword: '/profile/password',
+    profileAvatar: '/profile/avatar',
     notifications: '/notifications',
     notificationsReadAll: '/notifications/read-all',
     notificationsRead: (id: string) => `/notifications/${id}/read`,
@@ -110,6 +113,14 @@ export const routes = {
         assistantChat: '/instructor/assistant/chat',
         attendanceExport: (classroomId: number, format: 'xlsx' | 'pdf', date: string) =>
             `/instructor/classes/${classroomId}/attendance/export/${format}?date=${encodeURIComponent(date)}`,
+        classroomAttendanceSession: (id: number, sessionId: number) =>
+            `/instructor/classes/${id}/attendance?mode=session&session_id=${sessionId}`,
+        classroomAttendanceAggregate: (id: number) =>
+            `/instructor/classes/${id}/attendance?mode=aggregate`,
+        attendanceSessionExport: (classroomId: number, format: 'xlsx' | 'pdf', sessionId: number) =>
+            `/instructor/classes/${classroomId}/attendance/export/${format}?mode=session&session_id=${sessionId}`,
+        attendanceAggregateExport: (classroomId: number, format: 'xlsx' | 'pdf') =>
+            `/instructor/classes/${classroomId}/attendance/export/${format}?mode=aggregate`,
     },
 
     student: {

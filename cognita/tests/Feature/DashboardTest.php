@@ -4,9 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Enums\LessonProgressStatus;
+use App\Enums\LessonStatus;
+use App\Enums\LessonType;
 use App\Models\AttendanceRecord;
 use App\Models\Classroom;
 use App\Models\Course;
+use App\Models\Enrollment;
+use App\Models\Lesson;
+use App\Models\LessonProgress;
+use App\Models\Section;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -20,6 +27,25 @@ class DashboardTest extends TestCase
     private function enroll(User $student, Classroom $classroom): void
     {
         $this->membershipFor($student, $classroom);
+    }
+
+    private function lesson(Course $course, LessonStatus $status = LessonStatus::Published): Lesson
+    {
+        $section = Section::query()->create([
+            'course_id' => $course->getKey(),
+            'title' => 'Week 1 — Foundations',
+            'description' => 'The first steps.',
+            'position' => 1,
+        ]);
+
+        return $section->lessons()->create([
+            'title' => 'What is momentum?',
+            'type' => LessonType::Article,
+            'status' => $status,
+            'content' => 'Momentum is mass multiplied by velocity.',
+            'duration_minutes' => 15,
+            'position' => 1,
+        ]);
     }
 
     public function test_the_instructor_dashboard_reports_live_rooms_and_the_students_in_them(): void
@@ -94,6 +120,54 @@ class DashboardTest extends TestCase
                 ->where('stats.live_classes', 0)
                 ->where('classrooms.0.live', false)
                 ->where('classrooms.0.last_session', 'The room was last opened just now.')
+            );
+    }
+
+    public function test_course_completion_reflects_the_work_students_have_finished(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $course = Course::factory()->create(['instructor_id' => $instructor->getKey()]);
+        $published = $this->lesson($course);
+        $this->lesson($course, LessonStatus::Draft);
+
+        $first = User::factory()->student()->create();
+        $second = User::factory()->student()->create();
+
+        Enrollment::factory()->create(['course_id' => $course->id, 'student_id' => $first->id]);
+        Enrollment::factory()->create(['course_id' => $course->id, 'student_id' => $second->id]);
+
+        LessonProgress::query()->create([
+            'user_id' => $first->id,
+            'lesson_id' => $published->id,
+            'status' => LessonProgressStatus::Completed,
+            'completed_at' => now(),
+        ]);
+
+        $this->actingAs($instructor)
+            ->get('/instructor')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('learning.courses.0.completed', 1)
+                ->where('learning.courses.0.total', 2)
+                ->where('learning.courses.0.percent', 50)
+                ->where('learning.stats.percent', 50)
+            );
+    }
+
+    public function test_publishing_the_curriculum_does_not_complete_a_course_without_students(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $course = Course::factory()->create(['instructor_id' => $instructor->getKey()]);
+        $this->lesson($course);
+
+        $this->actingAs($instructor)
+            ->get('/instructor')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('learning.courses.0.completed', 0)
+                ->where('learning.courses.0.total', 0)
+                ->where('learning.courses.0.percent', 0)
+                ->where('learning.stats.percent', 0)
             );
     }
 

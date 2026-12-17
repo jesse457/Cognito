@@ -30,6 +30,9 @@ class LiveBoardStore
     /** Maximum number of strokes kept for one session. */
     private const MAX_STROKES = 2_000;
 
+    /** Tools whose strokes are closed shapes that can receive a fill. */
+    private const FILLABLE_TOOLS = ['rect', 'ellipse', 'triangle', 'diamond', 'pentagon', 'hexagon', 'star'];
+
     /**
      * Returns every stroke stored for the given session.
      *
@@ -79,6 +82,44 @@ class LiveBoardStore
             $strokes[] = $stroke;
 
             return array_slice($strokes, -self::MAX_STROKES);
+        });
+    }
+
+    /**
+     * Fills one empty closed shape. Used by the paint bucket.
+     *
+     * Only a stored closed shape without a fill is changed, so pouring never
+     * overwrites a colour another participant already chose. Other strokes
+     * and missing ids are left untouched.
+     *
+     * @param  string  $fill  the fill colour chosen in the toolbar
+     */
+    public function fill(int $classroomId, string $sessionToken, int $strokeId, string $fill): void
+    {
+        if ($fill === '') {
+            return;
+        }
+
+        $this->mutate($classroomId, $sessionToken, static function (array $strokes) use ($strokeId, $fill): array {
+            foreach ($strokes as $index => $stroke) {
+                if (! is_array($stroke) || (int) ($stroke['id'] ?? 0) !== $strokeId) {
+                    continue;
+                }
+
+                if (! in_array($stroke['tool'] ?? null, self::FILLABLE_TOOLS, true)) {
+                    return $strokes;
+                }
+
+                if (($stroke['fill'] ?? '') !== '') {
+                    return $strokes;
+                }
+
+                $strokes[$index]['fill'] = $fill;
+
+                return $strokes;
+            }
+
+            return $strokes;
         });
     }
 

@@ -11,8 +11,9 @@ use Illuminate\Validation\Rule;
 /**
  * Validates one change to the drawings on the live board.
  *
- * The action is "add" (a new stroke), "remove" (undo one stroke by id) or
- * "clear" (remove every stroke on one surface and page).
+ * The action is "add" (a new stroke), "fill" (pour a colour into one empty
+ * closed shape), "remove" (undo one stroke by id) or "clear" (remove every
+ * stroke on one surface and page).
  */
 class StoreBoardStrokeRequest extends FormRequest
 {
@@ -33,15 +34,16 @@ class StoreBoardStrokeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'action' => ['required', 'string', Rule::in(['add', 'remove', 'clear'])],
+            'action' => ['required', 'string', Rule::in(['add', 'fill', 'remove', 'clear'])],
             'stroke' => ['required_if:action,add', 'array'],
             'stroke.id' => ['required_if:action,add', 'integer', 'min:1', 'max:9007199254740991'],
             'stroke.tool' => [
                 'required_if:action,add',
                 'string',
-                Rule::in(['pen', 'marker', 'eraser', 'laser', 'spotlight', 'rect', 'ellipse', 'line', 'arrow', 'text']),
+                Rule::in(['pen', 'marker', 'eraser', 'laser', 'spotlight', 'rect', 'ellipse', 'line', 'arrow', 'triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'text']),
             ],
             'stroke.color' => ['required_if:action,add', 'string', 'max:32'],
+            'stroke.fill' => ['nullable', 'string', 'max:32'],
             'stroke.width' => ['required_if:action,add', 'numeric', 'min:0', 'max:1'],
             'stroke.surface' => ['required_if:action,add', Rule::enum(BoardSurface::class)],
             'stroke.page' => ['required_if:action,add', 'integer', 'min:1', 'max:2000'],
@@ -51,7 +53,8 @@ class StoreBoardStrokeRequest extends FormRequest
             'stroke.text' => ['nullable', 'string', 'max:2000'],
             'stroke.at' => ['nullable', 'integer'],
             'stroke.by' => ['nullable', 'string', 'max:64'],
-            'id' => ['required_if:action,remove', 'integer', 'min:1'],
+            'id' => ['required_if:action,remove,fill', 'integer', 'min:1'],
+            'fill' => ['required_if:action,fill', 'string', 'max:32'],
             'surface' => ['required_if:action,clear', Rule::enum(BoardSurface::class)],
             'page' => ['required_if:action,clear', 'integer', 'min:1', 'max:2000'],
         ];

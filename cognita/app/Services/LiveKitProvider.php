@@ -133,7 +133,12 @@ final class LiveKitProvider implements RealtimeProvider
         $token = $this->encode([
             'iss' => (string) config('services.livekit.api_key'),
             'sub' => $identity,
-            'name' => $user->name,
+            // Students in a class that collects school IDs appear in the
+            // call (tiles, people panel, notices) with their school ID in
+            // the username, e.g. "Jane Doe (SCH-123)".
+            'name' => $role !== ClassroomAccess::ROLE_HOST
+                ? $classroom->displayNameFor($user)
+                : $user->name,
             'nbf' => $now->getTimestamp(),
             'exp' => $now->copy()->addSeconds($ttl)->getTimestamp(),
             'video' => [

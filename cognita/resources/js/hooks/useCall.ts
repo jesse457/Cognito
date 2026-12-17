@@ -225,7 +225,7 @@ export function useCall(options: UseCallOptions): CallApi {
      */
     const touchRoomNow = useCallback(async (): Promise<void> => {
         try {
-            const room = await touchRoom(options.realtime.classroomId);
+            const room = await touchRoom(options.realtime.classroomId, sessionRef.current);
             const previous = sessionRef.current;
 
             sessionRef.current = room.session;
@@ -620,6 +620,7 @@ function useTransport(options: UseCallOptions): CallTransport {
         ref.current = createCallTransport(options.realtime, {
             role: options.role,
             tabSession: options.tabSession,
+            boardSession: options.initialSession,
             secureContext: options.secureContext,
             fallbackName: options.fallbackName,
         });

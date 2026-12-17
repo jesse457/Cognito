@@ -77,12 +77,14 @@ export interface RealtimeConfig {
  *
  * @property role - The role of the local participant.
  * @property tabSession - A per-tab value appended to the participant identity.
+ * @property boardSession - The board session token the page loaded with, sent with the grant request so the server can skip re-sending board data the page already holds.
  * @property secureContext - Whether the page is in a secure context.
  * @property fallbackName - Display name to use when the server provides none.
  */
 export interface TransportOptions {
     role: CallRole;
     tabSession: string;
+    boardSession?: string | null;
     secureContext: boolean;
     fallbackName: string;
 }

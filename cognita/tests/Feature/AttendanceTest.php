@@ -357,6 +357,122 @@ class AttendanceTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_the_register_can_be_printed_per_session(): void
+    {
+        Http::fake(['*' => Http::response(null, 404)]);
+
+        $instructor = User::factory()->instructor()->create();
+        $student = User::factory()->student()->create(['name' => 'Ana Alvarez']);
+        $other = User::factory()->student()->create(['name' => 'Zoe Zhang']);
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
+        $this->membership($student, $classroom);
+        $this->membership($other, $classroom);
+
+        $first = $this->openRoom($classroom);
+        $this->actingAs($student)->postJson("/classes/{$classroom->id}/call/token")->assertOk();
+        $this->actingAs($instructor)->postJson("/classes/{$classroom->id}/call/session/end")->assertOk();
+
+        $second = $this->openRoom($classroom);
+        $this->actingAs($other)->postJson("/classes/{$classroom->id}/call/token")->assertOk();
+
+        $this->actingAs($instructor)
+            ->get("/instructor/classes/{$classroom->id}/attendance?mode=session&session_id={$first->id}")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('mode', 'session')
+                ->where('report.mode', 'session')
+                ->where('report.session.id', $first->id)
+                ->where('report.present', 1)
+                ->where('report.absent', 1)
+                ->where('report.rows.0.status', 'Present')
+                ->where('report.rows.1.status', 'Absent')
+                ->has('sessions', 2)
+            );
+
+        $this->actingAs($instructor)
+            ->get("/instructor/classes/{$classroom->id}/attendance/export/pdf?mode=session&session_id={$second->id}")
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        $this->actingAs($instructor)
+            ->get("/instructor/classes/{$classroom->id}/attendance/export/xlsx?mode=session&session_id={$second->id}")
+            ->assertOk();
+    }
+
+    public function test_aggregate_attendance_covers_every_session_held(): void
+    {
+        Http::fake(['*' => Http::response(null, 404)]);
+
+        $instructor = User::factory()->instructor()->create();
+        $student = User::factory()->student()->create(['name' => 'Ana Alvarez']);
+        $other = User::factory()->student()->create(['name' => 'Zoe Zhang']);
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
+        $this->membership($student, $classroom);
+        $this->membership($other, $classroom);
+
+        $this->openRoom($classroom);
+        $this->actingAs($student)->postJson("/classes/{$classroom->id}/call/token")->assertOk();
+        $this->actingAs($instructor)->postJson("/classes/{$classroom->id}/call/session/end")->assertOk();
+
+        $this->openRoom($classroom);
+        $this->actingAs($student)->postJson("/classes/{$classroom->id}/call/token")->assertOk();
+        $this->actingAs($other)->postJson("/classes/{$classroom->id}/call/token")->assertOk();
+
+        $this->actingAs($instructor)
+            ->get("/instructor/classes/{$classroom->id}/attendance?mode=aggregate")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('mode', 'aggregate')
+                ->where('report.mode', 'aggregate')
+                ->where('report.total_sessions', 2)
+                ->where('report.rows.0.sessions_attended', 2)
+                ->where('report.rows.0.rate', 100)
+                ->where('report.rows.1.sessions_attended', 1)
+                ->where('report.rows.1.rate', 50)
+            );
+
+        $this->actingAs($instructor)
+            ->get("/instructor/classes/{$classroom->id}/attendance/export/pdf?mode=aggregate")
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        $this->actingAs($instructor)
+            ->get("/instructor/classes/{$classroom->id}/attendance/export/xlsx?mode=aggregate")
+            ->assertOk();
+    }
+
+    public function test_the_school_id_is_shown_in_the_student_username_when_enabled(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $student = User::factory()->student()->create(['name' => 'Ana Alvarez']);
+        $classroom = Classroom::factory()->create([
+            'instructor_id' => $instructor->id,
+            'requires_school_id' => true,
+            'school_id_label' => 'Student ID',
+        ]);
+        $membership = $this->membershipFor($student, $classroom);
+        $membership->forceFill(['school_id' => 'SCH-123'])->save();
+        $this->openRoom($classroom);
+        $this->actingAs($student)->postJson("/classes/{$classroom->id}/call/token")->assertOk();
+
+        $this->actingAs($instructor)
+            ->get("/instructor/classes/{$classroom->id}/attendance")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('report.rows.0.name', 'Ana Alvarez')
+                ->where('report.rows.0.display_name', 'Ana Alvarez (SCH-123)')
+                ->where('report.rows.0.school_id', 'SCH-123')
+            );
+
+        $this->actingAs($instructor)
+            ->get("/classes/{$classroom->id}/call")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('students.0.display_name', 'Ana Alvarez (SCH-123)')
+                ->where('students.0.school_id', 'SCH-123')
+            );
+    }
+
     public function test_the_call_page_links_the_host_to_the_register_and_nobody_else(): void
     {
         $instructor = User::factory()->instructor()->create();

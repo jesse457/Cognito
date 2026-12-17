@@ -35,6 +35,42 @@ const AVATAR_TONES = [
     'bg-violet-50 text-violet-500 dark:bg-violet-500/10 dark:text-violet-400',
 ] as const;
 
+/** The round initial that starts each course row. */
+function CourseAvatar({ title, index }: { title: string; index: number }) {
+    return (
+        <span
+            className={cn(
+                'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold uppercase',
+                AVATAR_TONES[index % AVATAR_TONES.length],
+            )}
+            aria-hidden="true"
+        >
+            {title.slice(0, 1)}
+        </span>
+    );
+}
+
+/** The completion badge shared by the table and the phone cards. */
+function StatusChip({ completed }: { completed: boolean }) {
+    return (
+        <span
+            className={cn(
+                'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap',
+                completed
+                    ? 'border-brand/30 bg-brand-soft/50 text-brand'
+                    : 'border-line-strong text-ink-muted',
+            )}
+        >
+            {completed ? (
+                <CheckCircle size={12} weight="bold" aria-hidden="true" />
+            ) : (
+                <Clock size={12} aria-hidden="true" />
+            )}
+            {completed ? 'Completed' : 'In progress'}
+        </span>
+    );
+}
+
 /**
  * A table of courses with progress and status.
  *
@@ -57,7 +93,8 @@ export default function CourseTable({ rows, detailLabel = 'Lessons', empty }: Co
     }
 
     return (
-        <div className="overflow-x-auto">
+        <>
+        <div className="hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[560px] text-left text-[13px]">
                 <thead>
                     <tr className="border-y border-line bg-surface-sunken/60 text-[11.5px] font-medium text-ink-soft">
@@ -80,15 +117,7 @@ export default function CourseTable({ rows, detailLabel = 'Lessons', empty }: Co
                             <tr key={row.id} className="group transition-colors hover:bg-surface-sunken/40">
                                 <td className="px-5 py-3">
                                     <Link href={row.href} className="flex items-center gap-3">
-                                        <span
-                                            className={cn(
-                                                'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold uppercase',
-                                                AVATAR_TONES[index % AVATAR_TONES.length],
-                                            )}
-                                            aria-hidden="true"
-                                        >
-                                            {row.title.slice(0, 1)}
-                                        </span>
+                                        <CourseAvatar title={row.title} index={index} />
                                         <span className="min-w-0">
                                             <span className="block max-w-[220px] truncate font-medium text-ink transition-colors group-hover:text-brand">
                                                 {row.title}
@@ -122,21 +151,7 @@ export default function CourseTable({ rows, detailLabel = 'Lessons', empty }: Co
                                 </td>
 
                                 <td className="px-3 py-3">
-                                    <span
-                                        className={cn(
-                                            'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap',
-                                            completed
-                                                ? 'border-brand/30 bg-brand-soft/50 text-brand'
-                                                : 'border-line-strong text-ink-muted',
-                                        )}
-                                    >
-                                        {completed ? (
-                                            <CheckCircle size={12} weight="bold" aria-hidden="true" />
-                                        ) : (
-                                            <Clock size={12} aria-hidden="true" />
-                                        )}
-                                        {completed ? 'Completed' : 'In progress'}
-                                    </span>
+                                    <StatusChip completed={completed} />
                                 </td>
 
                                 <td className="px-3 py-3 text-right">
@@ -154,5 +169,64 @@ export default function CourseTable({ rows, detailLabel = 'Lessons', empty }: Co
                 </tbody>
             </table>
         </div>
+
+        <ul className="divide-y divide-line border-t border-line sm:hidden">
+            {rows.map((row, index) => {
+                const percent = Math.min(100, Math.max(0, Math.round(row.percent)));
+                const completed = percent >= 100;
+
+                return (
+                    <li key={row.id}>
+                        <Link href={row.href} className="flex items-start gap-3 px-4 py-3.5">
+                            <CourseAvatar title={row.title} index={index} />
+                            <span className="min-w-0 flex-1">
+                                <span className="flex items-start justify-between gap-2">
+                                    <span className="min-w-0">
+                                        <span className="block truncate text-[13.5px] font-medium text-ink">
+                                            {row.title}
+                                        </span>
+                                        {row.subtitle === undefined || row.subtitle === null ? null : (
+                                            <span className="mt-0.5 block truncate text-[11.5px] text-ink-soft">
+                                                {row.subtitle}
+                                            </span>
+                                        )}
+                                    </span>
+                                    <StatusChip completed={completed} />
+                                </span>
+
+                                <span className="mt-2 flex items-center gap-2.5">
+                                    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-sunken">
+                                        <span
+                                            className={cn(
+                                                'block h-full rounded-full',
+                                                completed ? 'bg-brand' : 'bg-orange-400',
+                                            )}
+                                            style={{ width: `${percent}%` }}
+                                        />
+                                    </span>
+                                    <span className="w-8 text-right text-[11.5px] text-ink-muted tabular">
+                                        {percent}%
+                                    </span>
+                                </span>
+
+                                <span className="mt-2 flex items-center justify-between gap-2 text-[12px] text-ink-muted">
+                                    <span className="min-w-0 truncate">
+                                        <span className="text-ink-soft">{detailLabel}: </span>
+                                        {row.detail}
+                                    </span>
+                                    <CaretRight
+                                        size={14}
+                                        weight="bold"
+                                        className="shrink-0 text-ink-soft"
+                                        aria-hidden="true"
+                                    />
+                                </span>
+                            </span>
+                        </Link>
+                    </li>
+                );
+            })}
+        </ul>
+        </>
     );
 }

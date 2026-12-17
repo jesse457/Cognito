@@ -68,6 +68,35 @@ Route::middleware('auth')->group(function (): void {
     Route::post('logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('dashboard', DashboardController::class)->name('dashboard');
     Route::get('profile', [ProfileController::class, 'show'])->name('profile');
+    Route::patch('profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::put('profile/password', [ProfileController::class, 'updatePassword'])
+        ->middleware('throttle:6,1')
+        ->name('profile.password');
+    Route::post('profile/avatar', [ProfileController::class, 'updateAvatar'])
+        ->middleware('throttle:10,1')
+        ->name('profile.avatar');
+    Route::delete('profile/avatar', [ProfileController::class, 'destroyAvatar'])
+        ->middleware('throttle:10,1')
+        ->name('profile.avatar.destroy');
+
+    // Profile photos are served through the application so the media bucket
+    // can stay private. Any signed-in user may see another user's photo.
+    Route::get('avatars/{user}', [ProfileController::class, 'avatar'])
+        ->whereNumber('user')
+        ->name('avatars.show');
+    Route::patch('profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::put('profile/password', [ProfileController::class, 'updatePassword'])
+        ->middleware('throttle:6,1')
+        ->name('profile.password');
+    Route::post('profile/avatar', [ProfileController::class, 'updateAvatar'])
+        ->middleware('throttle:10,1')
+        ->name('profile.avatar');
+    Route::delete('profile/avatar', [ProfileController::class, 'destroyAvatar'])
+        ->middleware('throttle:10,1')
+        ->name('profile.avatar.destroy');
+    Route::get('avatars/{user}', [ProfileController::class, 'avatar'])
+        ->whereNumber('user')
+        ->name('avatars.show');
 
     // These routes feed the dashboard notification bell. The panel lists the
     // stored copies of the alerts that are also broadcast over Reverb.

@@ -1,8 +1,8 @@
 import { router } from '@inertiajs/react';
 import { ArrowRight, MagnifyingGlass } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { navItems } from '@/components/AppSideBar';
 import { useSidebar } from '@/context/SidebarContext';
+import { appPages } from '@/lib/pages';
 import { cn } from '@/lib/utils';
 
 interface CommandPaletteProps {
@@ -12,18 +12,21 @@ interface CommandPaletteProps {
 
 interface PaletteItem {
     name: string;
+    description: string;
     path: string;
     group: string;
-    icon: (typeof navItems)[number]['icon'];
+    icon: (typeof appPages)[number]['icon'];
 }
 
 /**
  * A quick-navigation palette opened with Cmd+K (or Ctrl+K).
  *
- * The list holds the same role-filtered destinations as the sidebar,
- * grouped the same way. Arrow keys move, Enter opens, Escape closes.
- * This is the fastest way around the app for keyboard users and the
- * search affordance in the header opens the same palette on touch.
+ * The list holds every page available to the signed-in roles, including
+ * pages that are not in the sidebar, such as the profile and notifications.
+ * Each result shows a short description so similarly named pages are easy
+ * to tell apart. Arrow keys move, Enter opens, Escape closes. This is the
+ * fastest way around the app for keyboard users and the search affordance
+ * in the header opens the same palette on touch.
  *
  * @param props - Whether the palette is open, and the setter for it.
  * @param props.open - Whether the palette is shown.
@@ -39,25 +42,28 @@ export default function CommandPalette({ open, onOpenChange }: CommandPalettePro
     const items = useMemo<PaletteItem[]>(() => {
         const visible =
             roles.length === 0
-                ? navItems
-                : navItems.filter((item) => item.roles === undefined || item.roles.some((role) => roles.includes(role)));
+                ? appPages
+                : appPages.filter((page) => page.roles.some((role) => roles.includes(role)));
 
-        return visible.map((item) => ({
-            name: item.name,
-            path: item.path,
-            icon: item.icon,
-            group: item.roles?.includes('admin')
-                ? 'Administration'
-                : item.roles?.includes('instructor')
-                  ? 'Teaching'
-                  : 'My classroom',
+        return visible.map((page) => ({
+            name: page.name,
+            description: page.description,
+            path: page.path,
+            icon: page.icon,
+            group: page.group,
         }));
     }, [roles]);
 
     const filtered = useMemo(() => {
         const needle = query.trim().toLowerCase();
 
-        return needle === '' ? items : items.filter((item) => item.name.toLowerCase().includes(needle));
+        return needle === ''
+            ? items
+            : items.filter(
+                  (item) =>
+                      item.name.toLowerCase().includes(needle) ||
+                      item.description.toLowerCase().includes(needle),
+              );
     }, [items, query]);
 
     // Cmd+K toggles the palette from anywhere in the shell.
@@ -151,6 +157,10 @@ export default function CommandPalette({ open, onOpenChange }: CommandPalettePro
                     <span className="kbd hidden shrink-0 sm:inline-flex">esc</span>
                 </div>
 
+                <p className="border-b border-line px-4 py-2 text-[11.5px] leading-snug text-ink-soft">
+                    Every page available to your role, including account pages.
+                </p>
+
                 <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2" role="listbox" aria-label="Pages">
                     {filtered.length === 0 ? (
                         <p className="px-3 py-8 text-center text-[13px] text-ink-muted">
@@ -178,12 +188,17 @@ export default function CommandPalette({ open, onOpenChange }: CommandPalettePro
                                         onMouseEnter={() => setActiveIndex(index)}
                                         onClick={() => activate(index)}
                                         className={cn(
-                                            'flex min-h-11 w-full touch-manipulation items-center gap-3 rounded-lg px-3 text-left text-[13.5px] text-ink-muted transition-colors',
-                                            active && 'bg-surface-sunken font-medium text-ink',
+                                            'flex min-h-12 w-full touch-manipulation items-center gap-3 rounded-lg px-3 py-2 text-left text-[13.5px] text-ink-muted transition-colors',
+                                            active && 'bg-surface-sunken text-ink',
                                         )}
                                     >
                                         <Icon size={17} className={cn('shrink-0', active ? 'text-brand' : 'text-ink-soft')} aria-hidden="true" />
-                                        <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                                        <span className="min-w-0 flex-1">
+                                            <span className={cn('block truncate', active && 'font-medium')}>{item.name}</span>
+                                            <span className="block truncate text-[11.5px] leading-snug text-ink-soft">
+                                                {item.description}
+                                            </span>
+                                        </span>
                                         {active ? <ArrowRight size={14} className="shrink-0 text-ink-soft" aria-hidden="true" /> : null}
                                     </button>
                                 </div>

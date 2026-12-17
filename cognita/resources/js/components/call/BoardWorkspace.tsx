@@ -159,6 +159,7 @@ export default function BoardWorkspace({
                         uploading={board.uploading}
                         tool={board.tool}
                         color={board.color}
+                        fillColor={board.fillColor}
                         width={board.width}
                         eraserWidth={board.eraserWidth}
                         zoom={board.zoom}
@@ -170,6 +171,7 @@ export default function BoardWorkspace({
                         onClear={board.clearPage}
                         onTool={board.setTool}
                         onColor={board.setColor}
+                        onFillColor={board.setFillColor}
                         onWidth={board.setWidth}
                         onEraserWidth={board.setEraserWidth}
                         onZoom={board.setZoom}
@@ -189,6 +191,7 @@ export default function BoardWorkspace({
                         canDraw={canDraw}
                         tool={board.tool}
                         color={board.color}
+                        fillColor={board.fillColor}
                         width={board.width}
                         eraserWidth={board.eraserWidth}
                         zoom={board.zoom}
@@ -197,6 +200,7 @@ export default function BoardWorkspace({
                         immersive={active}
                         newStrokeId={board.newStrokeId}
                         onStroke={board.addStroke}
+                        onFill={(stroke, fill) => board.fillStroke(stroke.id, fill)}
                         onPageCount={board.setPageCount}
                         onCursor={onCursor}
                     />

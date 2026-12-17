@@ -132,7 +132,7 @@ export async function streamJson<T>(
     }
 
     if (response.body === null || !response.headers.get('content-type')?.includes('text/event-stream')) {
-        throw new ApiError('The tutor stream could not be opened.', response.status);
+        throw new ApiError(`The tutor stream could not be opened.${errorCodeSuffix(response.status)}`, response.status);
     }
 
     const reader = response.body.getReader();
@@ -242,22 +242,38 @@ async function send(url: string, init: JsonRequest): Promise<Response> {
 }
 
 /**
+ * Returns a short suffix that names the HTTP status for support.
+ *
+ * @param status - The HTTP status code. Zero means no response was received.
+ * @returns A suffix such as " (Error code: 500)", or an empty string when there is no code.
+ */
+export function errorCodeSuffix(status: number): string {
+    return status > 0 ? ` (Error code: ${status})` : '';
+}
+
+/**
  * Turns an error response into a message that is safe to show to the user.
  *
  * Server errors (5xx) never expose internal details. Validation messages
  * and the short messages the server writes for client errors (4xx) are
- * shown as sent. Anything else falls back to a plain sentence by status.
+ * shown as sent. The HTTP status is appended as an error code so a user can
+ * report it when the problem keeps happening.
  *
  * @param response - The failed fetch response.
  * @returns A user-facing description of the problem.
  */
 async function describeError(response: Response): Promise<string> {
+    const suffix = errorCodeSuffix(response.status);
+
     if (response.status >= 500) {
-        return 'Something went wrong on our side. Please try again in a moment. If the problem keeps happening, contact support.';
+        return (
+            'Something went wrong on our side. Please try again in a moment. If the problem keeps happening, contact support.' +
+            suffix
+        );
     }
 
     if (response.status === 429) {
-        return 'You are doing that too quickly. Wait a moment and try again.';
+        return `You are doing that too quickly. Wait a moment and try again.${suffix}`;
     }
 
     const fallback =
@@ -274,8 +290,8 @@ async function describeError(response: Response): Promise<string> {
         const first = body.errors ? Object.values(body.errors)[0]?.[0] : undefined;
         const message = first ?? body.message;
 
-        return message !== undefined && message.trim() !== '' ? message : fallback;
+        return `${message !== undefined && message.trim() !== '' ? message : fallback}${suffix}`;
     } catch {
-        return fallback;
+        return `${fallback}${suffix}`;
     }
 }

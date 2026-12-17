@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import CursorLayer from '@/components/board/CursorLayer';
-import { canvasPixelRatio, drawPaper, drawStroke, ratioForSurface } from '@/components/board/ink';
+import { canvasPixelRatio, drawPaper, drawStroke, fillTargetAt, ratioForSurface } from '@/components/board/ink';
 import { usePdfPage } from '@/components/board/usePdfPage';
-import { LASER_COLOR, LASER_TTL_MS } from '@/lib/board';
+import { LASER_COLOR, LASER_TTL_MS, SHAPE_TOOLS, isClosedShapeTool } from '@/lib/board';
 import { cn } from '@/lib/utils';
 import { PRESENCE_STALE_MS, type PresenceFrame } from '@/realtime';
 import type { BoardStroke, BoardSurface, BoardTool } from '@/types';
@@ -15,6 +15,7 @@ interface BoardStageProps {
     canDraw: boolean;
     tool: BoardTool;
     color: string;
+    fillColor?: string;
     width: number;
     eraserWidth: number;
     zoom: number;
@@ -23,6 +24,7 @@ interface BoardStageProps {
     immersive?: boolean;
     newStrokeId: () => number;
     onStroke: (stroke: BoardStroke) => void;
+    onFill: (stroke: BoardStroke, fill: string) => void;
     onPageCount: (pages: number) => void;
     onCursor: (point: [number, number] | null) => void;
 }
@@ -58,6 +60,7 @@ const CURSOR_INTERVAL_MS = 40;
  * @param props.canDraw - Whether the current user can draw on the board.
  * @param props.tool - The current drawing tool.
  * @param props.color - The current ink color.
+ * @param props.fillColor - Fill color for closed shapes ('' for no fill).
  * @param props.width - The current stroke width, as a fraction of the sheet width.
  * @param props.eraserWidth - The current eraser width, as a fraction of the sheet width.
  * @param props.zoom - The current zoom level. A value of 1 shows the sheet at fit size.
@@ -66,6 +69,7 @@ const CURSOR_INTERVAL_MS = 40;
  * @param props.immersive - When true, the board is in fullscreen view and uses reduced padding so the sheet fills the screen.
  * @param props.newStrokeId - Returns a new unique identifier for a stroke.
  * @param props.onStroke - Called with a completed stroke.
+ * @param props.onFill - Called when the paint bucket pours a colour into an empty shape.
  * @param props.onPageCount - Called with the total number of pages when a PDF document loads.
  * @param props.onCursor - Called with the local cursor position, or null when the cursor leaves the board.
  * @returns The board stage element.
@@ -78,6 +82,7 @@ export default function BoardStage({
     canDraw,
     tool,
     color,
+    fillColor = '',
     width,
     eraserWidth,
     zoom,
@@ -86,6 +91,7 @@ export default function BoardStage({
     immersive = false,
     newStrokeId,
     onStroke,
+    onFill,
     onPageCount,
     onCursor,
 }: BoardStageProps) {
@@ -385,6 +391,18 @@ export default function BoardStage({
             return;
         }
 
+        // The paint bucket pours the selected fill colour into the empty
+        // closed shape under the pointer. It does not create a stroke.
+        if (tool === 'fill') {
+            const target = fillTargetAt(strokes, surface, page, point);
+
+            if (target !== null) {
+                onFill(target, fillColor);
+            }
+
+            return;
+        }
+
         event.currentTarget.setPointerCapture(event.pointerId);
         const strokeWidth = tool === 'eraser' ? eraserWidth : width;
 
@@ -392,6 +410,7 @@ export default function BoardStage({
             id: newStrokeId(),
             tool,
             color: tool === 'laser' ? LASER_COLOR : color,
+            fill: isClosedShapeTool(tool) && fillColor !== '' ? fillColor : undefined,
             width: strokeWidth,
             surface,
             page,
@@ -478,7 +497,7 @@ export default function BoardStage({
 
         // If a shape has two nearly identical endpoints, remove the second point so the shape is drawn as a dot.
         if (
-            ['rect', 'ellipse', 'line', 'arrow'].includes(draft.tool) &&
+            SHAPE_TOOLS.includes(draft.tool) &&
             draft.points.length === 2 &&
             Math.hypot(draft.points[0][0] - draft.points[1][0], draft.points[0][1] - draft.points[1][1]) < 0.001
         ) {
@@ -613,13 +632,22 @@ export default function BoardStage({
 
                             event.stopPropagation();
                         }}
-                        placeholder="Type the text, then press Enter to add it to the board."
-                        rows={2}
-                        className="absolute z-10 min-w-[16ch] resize rounded-lg border-2 border-brand bg-white/95 px-2 py-1 leading-snug text-ink shadow-[0_8px_26px_rgba(0,0,0,0.25)] focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-1"
+                        placeholder="Type here…"
+                        rows={Math.max(1, textDraft.value.split('\n').length)}
+                        aria-label="Text on the board. Press Enter to place it."
+                        // No box: the text is edited directly on the board,
+                        // in the same size, weight and colour it will have
+                        // once placed, so typing feels like writing on it.
+                        className="absolute z-10 min-w-[1ch] overflow-hidden bg-transparent p-0 leading-[1.2] outline-none placeholder:text-ink/35"
                         style={{
                             left: `${textDraft.x * 100}%`,
                             top: `${textDraft.y * 100}%`,
                             fontSize: textPx,
+                            fontWeight: 600,
+                            fontFamily: "'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif",
+                            color,
+                            caretColor: color,
+                            width: `${Math.max(2, ...textDraft.value.split('\n').map((line) => line.length + 1))}ch`,
                             transform: textDraft.y > 0.82 ? 'translateY(-110%)' : undefined,
                         }}
                     />

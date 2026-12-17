@@ -26,11 +26,38 @@ export const TOOLS: Array<{ value: BoardTool; label: string }> = [
     { value: 'arrow', label: 'Arrow' },
     { value: 'rect', label: 'Rectangle' },
     { value: 'ellipse', label: 'Ellipse' },
+    { value: 'triangle', label: 'Triangle' },
+    { value: 'diamond', label: 'Diamond' },
+    { value: 'pentagon', label: 'Pentagon' },
+    { value: 'hexagon', label: 'Hexagon' },
+    { value: 'star', label: 'Star' },
     { value: 'text', label: 'Text' },
+    { value: 'fill', label: 'Fill' },
 ];
+
+/** Shape tools drawn from two endpoints (start and end of the drag). */
+export const SHAPE_TOOLS: BoardTool[] = ['line', 'arrow', 'rect', 'ellipse', 'triangle', 'diamond', 'pentagon', 'hexagon', 'star'];
+
+/** Closed shapes that can be filled with a color. */
+export const CLOSED_SHAPE_TOOLS: BoardTool[] = ['rect', 'ellipse', 'triangle', 'diamond', 'pentagon', 'hexagon', 'star'];
+
+/** Returns whether a tool draws a closed shape that accepts a fill color. */
+export function isClosedShapeTool(tool: BoardTool): boolean {
+    return CLOSED_SHAPE_TOOLS.includes(tool);
+}
+
+/**
+ * Draw tools shown on the board toolbar at all times. They are the
+ * default mode; shapes live in their own flyout beside them, like the
+ * shape menu in Figma or Word.
+ */
+export const DRAW_TOOLS: BoardTool[] = ['pen', 'marker', 'laser', 'spotlight', 'eraser', 'text'];
 
 /** Colors available for ink strokes. */
 export const INK_COLORS = ['#191c20', '#0b57d0', '#1a7f3c', '#b3261e', '#9a6a00'];
+
+/** Fill colors available for closed shapes. The empty string means no fill. */
+export const FILL_COLORS = ['', '#ffffff', ...INK_COLORS];
 
 /** Stroke widths available for ink tools, as fractions of the board width. */
 export const INK_WIDTHS = [0.0025, 0.005, 0.009];

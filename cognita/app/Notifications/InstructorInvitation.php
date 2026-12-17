@@ -19,6 +19,7 @@ use Illuminate\Notifications\Notification;
 class InstructorInvitation extends Notification implements ShouldQueue
 {
     use Queueable;
+
     public function __construct(
         private readonly string $token,
         private readonly string $invitedBy,

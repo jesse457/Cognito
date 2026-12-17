@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+    CLOSED_SHAPE_TOOLS,
     ERASER_WIDTHS,
     INK_COLORS,
     INK_WIDTHS,
@@ -56,6 +57,7 @@ export interface UseBoardOptions {
  * @property uploading - Whether a document upload or selection is in progress.
  * @property tool - The selected board tool.
  * @property color - The selected ink color.
+ * @property fillColor - The selected fill color for closed shapes ('' for no fill).
  * @property width - The selected ink width.
  * @property eraserWidth - The selected eraser width.
  * @property zoom - The current zoom factor.
@@ -65,6 +67,7 @@ export interface UseBoardOptions {
  * @property setEraserWidth - Sets the selected eraser width.
  * @property setZoom - Sets the zoom factor within the allowed range.
  * @property addStroke - Adds a stroke drawn by the local user.
+ * @property fillStroke - Fills one empty closed shape with the given color.
  * @property undo - Removes the newest local stroke that is still on the board.
  * @property redo - Restores the most recently undone stroke.
  * @property clearPage - Removes all strokes from the current surface and page.
@@ -88,15 +91,18 @@ export interface BoardApi {
     uploading: boolean;
     tool: BoardTool;
     color: string;
+    fillColor: string;
     width: number;
     eraserWidth: number;
     zoom: number;
     setTool: (tool: BoardTool) => void;
     setColor: (color: string) => void;
+    setFillColor: (color: string) => void;
     setWidth: (width: number) => void;
     setEraserWidth: (width: number) => void;
     setZoom: (zoom: number) => void;
     addStroke: (stroke: BoardStroke) => void;
+    fillStroke: (id: number, fill: string) => void;
     undo: () => void;
     redo: () => void;
     clearPage: () => void;
@@ -130,8 +136,9 @@ export function useBoard(options: UseBoardOptions): BoardApi {
 
     const [board, setBoard] = useState<BoardState>(options.initial);
     const [uploading, setUploading] = useState(false);
-    const [tool, setTool] = useState<BoardTool>('pen');
+    const [tool, setToolState] = useState<BoardTool>('pen');
     const [color, setColor] = useState(INK_COLORS[0]);
+    const [fillColor, setFillColor] = useState('');
     const [width, setWidth] = useState(INK_WIDTHS[1]);
     const [eraserWidth, setEraserWidth] = useState(ERASER_WIDTHS[1]);
     const [zoom, setZoom] = useState(1);
@@ -189,6 +196,19 @@ export function useBoard(options: UseBoardOptions): BoardApi {
     // has included them in allowedDrawerIds.
     const canDraw = options.canManage || board.allowedDrawerIds.includes(options.viewerId);
 
+    // Selecting the paint bucket carries the current ink colour so that the
+    // first pour already has a colour. The fill palette can change it.
+    const setTool = useCallback(
+        (next: BoardTool) => {
+            setToolState(next);
+
+            if (next === 'fill') {
+                setFillColor((current) => (current === '' ? color : current));
+            }
+        },
+        [color],
+    );
+
     const broadcastState = useCallback((next: BoardState) => {
         optionsRef.current.send({ type: 'state', board: next });
     }, []);
@@ -216,6 +236,33 @@ export function useBoard(options: UseBoardOptions): BoardApi {
             if (owned.tool !== 'laser') {
                 persistInk({ action: 'add', stroke: owned });
             }
+        },
+        [canDraw, commit, persistInk],
+    );
+
+    const fillStroke = useCallback(
+        (id: number, fill: string) => {
+            if (!canDraw || fill === '') {
+                return;
+            }
+
+            const current = boardRef.current;
+            const target = current.strokes.find((stroke) => stroke.id === id);
+
+            if (
+                target === undefined ||
+                !CLOSED_SHAPE_TOOLS.includes(target.tool) ||
+                (target.fill !== undefined && target.fill !== '')
+            ) {
+                return;
+            }
+
+            commit({
+                ...current,
+                strokes: current.strokes.map((stroke) => (stroke.id === id ? { ...stroke, fill } : stroke)),
+            });
+            optionsRef.current.send({ type: 'fill', id, fill });
+            persistInk({ action: 'fill', id, fill });
         },
         [canDraw, commit, persistInk],
     );
@@ -531,6 +578,26 @@ export function useBoard(options: UseBoardOptions): BoardApi {
                     return;
                 }
 
+                case 'fill': {
+                    const target = current.strokes.find((stroke) => stroke.id === message.id);
+
+                    if (
+                        target === undefined ||
+                        !CLOSED_SHAPE_TOOLS.includes(target.tool) ||
+                        (target.fill !== undefined && target.fill !== '')
+                    ) {
+                        return;
+                    }
+
+                    commit({
+                        ...current,
+                        strokes: current.strokes.map((stroke) =>
+                            stroke.id === message.id ? { ...stroke, fill: message.fill } : stroke,
+                        ),
+                    });
+                    return;
+                }
+
                 case 'undo': {
                     // Allow undo for the stroke owner. Allow the host to undo
                     // any stroke.
@@ -617,14 +684,27 @@ export function useBoard(options: UseBoardOptions): BoardApi {
                     canvas: 1,
                     pdf: next.pdfPage ?? pageMemory.current.pdf,
                 };
-                commit(next);
+                // Documents belong to the board, not the session. A light
+                // state for the new session carries no list; keep the
+                // list already loaded.
+                commit({
+                    ...next,
+                    documents: next.documents.length > 0 ? next.documents : current.documents,
+                });
 
                 return;
             }
 
             pageMemory.current[next.surface] = next.page;
             pageMemory.current.pdf = next.pdfPage ?? pageMemory.current.pdf;
-            commit({ ...next, strokes: current.strokes });
+            // Heartbeats and settings saves send light states without the
+            // document list. Keep the list already loaded instead of
+            // replacing it with an empty one.
+            commit({
+                ...next,
+                documents: next.documents.length > 0 ? next.documents : current.documents,
+                strokes: current.strokes,
+            });
         },
         [commit, sync],
     );
@@ -646,15 +726,18 @@ export function useBoard(options: UseBoardOptions): BoardApi {
         uploading,
         tool,
         color,
+        fillColor,
         width,
         eraserWidth,
         zoom,
         setTool,
         setColor,
+        setFillColor,
         setWidth,
         setEraserWidth,
         setZoom: setZoomLevel,
         addStroke,
+        fillStroke,
         undo,
         redo,
         clearPage,
@@ -684,7 +767,7 @@ export function useBoard(options: UseBoardOptions): BoardApi {
  *   participant who may draw.
  */
 function mayActAsParticipant(message: BoardMessage, board: BoardState, sender: FrameSender): boolean {
-    if (message.type !== 'stroke' && message.type !== 'undo') {
+    if (message.type !== 'stroke' && message.type !== 'fill' && message.type !== 'undo') {
         return false;
     }
 

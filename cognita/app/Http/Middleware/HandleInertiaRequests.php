@@ -69,6 +69,7 @@ class HandleInertiaRequests extends Middleware
                     'roles' => $user->roles->pluck('name')->all() ?: [$user->role->value],
                     'role_label' => $user->role->label(),
                     'initials' => $user->initials(),
+                    'avatar_url' => $user->avatarUrl(),
                 ],
             ],
             'flash' => [

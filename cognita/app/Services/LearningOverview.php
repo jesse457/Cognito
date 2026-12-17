@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\CourseStatus;
+use App\Enums\LessonProgressStatus;
 use App\Enums\LessonStatus;
 use App\Enums\LiveSessionStatus;
 use App\Enums\PaymentStatus;
@@ -12,6 +13,7 @@ use App\Models\Assignment;
 use App\Models\CallSession;
 use App\Models\Enrollment;
 use App\Models\Lesson;
+use App\Models\LessonProgress;
 use App\Models\User;
 
 /** Builds course, task and session overview data for a user. */
@@ -126,32 +128,66 @@ class LearningOverview
     public function forInstructor(User $instructor): array
     {
         $courses = $instructor->courses()
-            ->with(['sections.lessons'])
+            ->with(['sections.lessons', 'enrollments'])
             ->withCount('enrollments')
             ->orderBy('title')
             ->get();
 
-        $overview = [];
-        $published = 0;
-        $total = 0;
-        $students = 0;
+        $publishedLessons = [];
+        $learners = [];
 
         foreach ($courses as $course) {
+            $courseId = (int) $course->getKey();
+            $requiresPayment = $course->requiresPayment();
+
+            foreach ($course->sections->flatMap->lessons as $lesson) {
+                if ($lesson->status->value === 'published') {
+                    $publishedLessons[(int) $lesson->getKey()] = $courseId;
+                }
+            }
+
+            $learners[$courseId] = $course->enrollments
+                ->filter(static fn (Enrollment $enrollment): bool => ($enrollment->isActive() || $enrollment->isCompleted())
+                    && (! $requiresPayment || $enrollment->isPaid()))
+                ->pluck('student_id')
+                ->map(static fn ($id): int => (int) $id)
+                ->unique()
+                ->flip()
+                ->all();
+        }
+
+        $completions = $publishedLessons === []
+            ? collect()
+            : LessonProgress::query()
+                ->whereIn('lesson_id', array_keys($publishedLessons))
+                ->where('status', LessonProgressStatus::Completed)
+                ->get(['user_id', 'lesson_id'])
+                ->groupBy(static fn (LessonProgress $progress): int => $publishedLessons[(int) $progress->lesson_id]);
+
+        $overview = [];
+        $completedTotal = 0;
+        $lessonTotal = 0;
+
+        foreach ($courses as $course) {
+            $courseId = (int) $course->getKey();
             $lessons = $course->sections->flatMap->lessons;
             $ready = $lessons->filter(fn (Lesson $lesson): bool => $lesson->status->value === 'published')->count();
+            $courseLearners = $learners[$courseId];
+            $completed = ($completions->get($courseId) ?? collect())
+                ->filter(static fn (LessonProgress $progress): bool => isset($courseLearners[(int) $progress->user_id]))
+                ->count();
+            $possible = $ready * count($courseLearners);
 
-            $published += $ready;
-            $total += $lessons->count();
-            $students += (int) $course->enrollments_count;
+            $completedTotal += $completed;
+            $lessonTotal += $possible;
 
             $overview[] = [
-                'id' => (int) $course->getKey(),
+                'id' => $courseId,
                 'title' => $course->title,
-                'completed' => $ready,
-                'total' => $lessons->count(),
-                'percent' => $lessons->count() > 0 ? (int) round($ready / $lessons->count() * 100) : 0,
+                'completed' => $completed,
+                'total' => $possible,
+                'percent' => $possible > 0 ? (int) round($completed / $possible * 100) : 0,
                 'students' => (int) $course->enrollments_count,
-
             ];
         }
 
@@ -168,10 +204,10 @@ class LearningOverview
             'tasks' => array_slice($tasks, 0, 8),
             'stats' => [
                 'courses' => count($overview),
-                'completed' => $published,
-                'lessons' => $total,
-                'percent' => $total > 0 ? (int) round($published / $total * 100) : 0,
-                'students' => $students,
+                'completed' => $completedTotal,
+                'lessons' => $lessonTotal,
+                'percent' => $lessonTotal > 0 ? (int) round($completedTotal / $lessonTotal * 100) : 0,
+                'students' => (int) $courses->sum('enrollments_count'),
             ],
         ];
     }

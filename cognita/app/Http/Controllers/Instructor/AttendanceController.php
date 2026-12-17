@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Instructor;
 
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
+use App\Models\CallSession;
 use App\Models\Classroom;
 use App\Models\User;
 use App\Services\AttendanceTracker;
@@ -103,14 +104,17 @@ class AttendanceController extends Controller
     }
 
     /**
-     * Shows the attendance register for one classroom on one day, with
-     * spreadsheet and PDF export links.
+     * Shows the attendance register for one classroom, with spreadsheet and
+     * PDF export links. Three views are available via the `mode` query:
+     * `day` (default, one day across all sessions that day), `session`
+     * (one call session, picked with `session_id`) and `aggregate`
+     * (all sessions held so far, per student).
      *
      * No database records are written.
      *
-     * @param  Request  $request  Request with an optional `date` query value.
+     * @param  Request  $request  Request with optional `date`, `mode` and `session_id` query values.
      * @param  Classroom  $classroom  Classroom to report on.
-     * @return Response Inertia response rendering `Instructor/Attendance` with payload keys `classroom`, `report`, and `today`. `report` contains date, date_label, present, absent, total, rows, and exports with `xlsx` and `pdf` URLs.
+     * @return Response Inertia response rendering `Instructor/Attendance` with payload keys `classroom`, `mode`, `sessions`, `selectedSession`, `report`, and `today`.
      */
     public function show(Request $request, Classroom $classroom): Response
     {
@@ -121,8 +125,33 @@ class AttendanceController extends Controller
 
         $classroom->load('course:id,title');
 
-        $date = $this->attendance->date($request->query('date'));
-        $report = $this->attendance->report($classroom, $date);
+        $mode = $request->query('mode');
+        $mode = in_array($mode, ['session', 'aggregate'], true) ? $mode : 'day';
+
+        $sessions = $this->attendance->sessionOptions($classroom);
+        $selectedSession = null;
+
+        if ($mode === 'aggregate') {
+            $report = $this->attendance->aggregateReport($classroom);
+        } elseif ($mode === 'session') {
+            $sessionId = filter_var($request->query('session_id'), FILTER_VALIDATE_INT);
+            $session = $sessionId === false || $sessionId === null
+                ? $this->attendance->latestSession($classroom)
+                : $classroom->callSessions()->whereKey($sessionId)->first();
+
+            if ($session instanceof CallSession) {
+                $report = $this->attendance->sessionReport($classroom, $session);
+                $selectedSession = $report['session'];
+            } else {
+                $report = $this->attendance->sessionReport($classroom, $this->attendance->latestSession($classroom) ?? new CallSession([
+                    'classroom_id' => $classroom->getKey(),
+                ]));
+                $selectedSession = null;
+            }
+        } else {
+            $date = $this->attendance->date($request->query('date'));
+            $report = $this->attendance->report($classroom, $date);
+        }
 
         return Inertia::render('Instructor/Attendance', [
             'classroom' => [
@@ -133,12 +162,18 @@ class AttendanceController extends Controller
                 'requires_school_id' => $classroom->requiresSchoolId(),
                 'school_id_label' => $classroom->schoolIdLabel(),
             ],
+            'mode' => $mode,
+            'sessions' => $sessions,
+            'selectedSession' => $selectedSession,
             'report' => [
+                'mode' => $report['mode'],
                 'date' => $report['date'],
                 'date_label' => $report['date_label'],
                 'present' => $report['present'],
                 'absent' => $report['absent'],
                 'total' => count($report['rows']),
+                'total_sessions' => $report['total_sessions'] ?? null,
+                'session' => $report['session'] ?? null,
                 'rows' => $report['rows'],
             ],
             'today' => now()->toDateString(),

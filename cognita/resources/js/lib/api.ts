@@ -85,18 +85,22 @@ export interface DoctorReport {
  * @param session - The per-tab session value sent with the request.
  * @returns The call grant returned by the server.
  */
-export function requestGrant(classroomId: number, session: string): Promise<CallGrant> {
-    return requestData<CallGrant>(routes.callToken(classroomId), { method: 'POST', json: { session } });
+export function requestGrant(classroomId: number, session: string, boardSession?: string | null): Promise<CallGrant> {
+    return requestData<CallGrant>(routes.callToken(classroomId), {
+        method: 'POST',
+        json: boardSession ? { session, board_session: boardSession } : { session },
+    });
 }
 
 /**
  * Joins a room or sends a room heartbeat.
  *
  * @param classroomId - The classroom whose room to join or touch.
+ * @param knownSession - The board session token this client already holds. When it still matches, the server answers with light board settings instead of re-sending documents and strokes.
  * @returns The current room state.
  */
-export function touchRoom(classroomId: number): Promise<RoomState> {
-    return postRoom(routes.callSessionTouch(classroomId));
+export function touchRoom(classroomId: number, knownSession?: string | null): Promise<RoomState> {
+    return postRoom(routes.callSessionTouch(classroomId), knownSession ? { session: knownSession } : {});
 }
 
 /**
@@ -126,8 +130,8 @@ export function restartRoom(classroomId: number): Promise<RoomState> {
  * @param url - The room control URL.
  * @returns The current room state.
  */
-function postRoom(url: string): Promise<RoomState> {
-    return requestData<RoomState>(url, { method: 'POST', json: {} });
+function postRoom(url: string, json: Record<string, unknown> = {}): Promise<RoomState> {
+    return requestData<RoomState>(url, { method: 'POST', json });
 }
 
 /**

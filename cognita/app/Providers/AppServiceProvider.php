@@ -40,6 +40,7 @@ class AppServiceProvider extends ServiceProvider
         // logs, and Vite when the development processes are started.
         if ($this->app->runningInConsole()) {
             DevCommands::artisan('reverb:start', 'reverb');
+            DevCommands::artisan('octane:start', 'server');
         }
     }
 }

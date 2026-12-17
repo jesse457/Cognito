@@ -94,6 +94,8 @@ class ClassBoard extends Model
     /**
      * Returns the board state used to initialize the call page. The caller passes the session that the reader is allowed to see. The session token is included in the result. The strokes stored for the session in the cache are also included.
      *
+     * Heartbeats and settings saves pass `$withDocuments = false` and `$withStrokes = false` for a light state: the client already holds the document list and strokes, so re-sending them on every poll would load the same data twice. The light state still carries surface, page, active document and drawer ids.
+     *
      * @return array{
      *     surface: string,
      *     title: string,
@@ -107,19 +109,24 @@ class ClassBoard extends Model
      *     strokes: list<array<string, mixed>>
      * }
      */
-    public function state(?CallSession $session = null): array
+    public function state(?CallSession $session = null, bool $withDocuments = true, bool $withStrokes = true): array
     {
-        $documents = ClassDocument::query()
-            ->where('classroom_id', $this->classroom_id)
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->get();
+        $documents = $withDocuments
+            ? ClassDocument::query()
+                ->where('classroom_id', $this->classroom_id)
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->get()
+            : collect();
 
-        $active = $this->document_id === null
-            ? null
-            : $documents->first(fn (ClassDocument $document): bool => (int) $document->getKey() === (int) $this->document_id);
+        $active = $withDocuments
+            ? ($this->document_id === null
+                ? null
+                : $documents->first(fn (ClassDocument $document): bool => (int) $document->getKey() === (int) $this->document_id))
+            : $this->document;
 
         $pdfPages = $active !== null ? max(1, (int) $active->pages) : 1;
+        $pages = $this->surface === BoardSurface::Pdf && $active !== null ? $pdfPages : 1;
 
         return [
             'surface' => $this->surface->value,
@@ -129,16 +136,16 @@ class ClassBoard extends Model
                 ->map(fn (ClassDocument $item): array => $item->boardSummary((int) ($this->document_id ?? 0)))
                 ->values()
                 ->all(),
-            'page' => max(1, min($this->page, $this->pageCount())),
-            'pages' => $this->pageCount(),
+            'page' => max(1, min($this->page, $pages)),
+            'pages' => $pages,
             // The PDF page is kept while the canvas surface is shown. Switching back to the PDF therefore returns to the same page.
             'pdfPage' => max(1, min((int) $this->page, $pdfPages)),
             'allowedDrawerIds' => $this->allowedDrawerIds(),
             'session' => $session?->token,
-            'strokes' => app(LiveBoardStore::class)->strokesFor(
+            'strokes' => $withStrokes ? app(LiveBoardStore::class)->strokesFor(
                 (int) $this->classroom_id,
                 $session?->token,
-            ),
+            ) : [],
         ];
     }
 

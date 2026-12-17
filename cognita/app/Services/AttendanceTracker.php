@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\LiveSessionStatus;
 use App\Models\AttendanceRecord;
 use App\Models\CallSession;
 use App\Models\Classroom;
@@ -228,7 +229,7 @@ class AttendanceTracker
             ->get(['student_id', 'school_id'])
             ->keyBy('student_id');
 
-        $rows = $students->map(function (User $student) use ($records, $memberships): array {
+        $rows = $students->map(function (User $student) use ($classroom, $records, $memberships): array {
             /** @var Collection<int, AttendanceRecord> $sessions */
             $sessions = $records->get($student->getKey(), collect());
             $first = $sessions->sortBy('joined_at')->first();
@@ -250,6 +251,7 @@ class AttendanceTracker
             return [
                 'id' => (int) $student->getKey(),
                 'name' => (string) $student->name,
+                'display_name' => $classroom->displayNameFor($student, $schoolId),
                 'email' => (string) $student->email,
                 'school_id' => $schoolId,
                 'status' => $sessions->isNotEmpty() ? 'Present' : 'Absent',
@@ -264,6 +266,7 @@ class AttendanceTracker
         $present = count(array_filter($rows, static fn (array $row): bool => $row['status'] === 'Present'));
 
         return [
+            'mode' => 'day',
             'classroom' => (string) $classroom->name,
             'requires_school_id' => $classroom->requiresSchoolId(),
             'school_id_label' => $classroom->schoolIdLabel(),
@@ -273,6 +276,217 @@ class AttendanceTracker
             'absent' => count($rows) - $present,
             'rows' => $rows,
         ];
+    }
+
+    /**
+     * Returns the call sessions the instructor can pick for a per-session
+     * register, newest first, with a label and present count for each.
+     *
+     * @return list<array{id: int, title: string, label: string, state: string, date: string, present: int}>
+     */
+    public function sessionOptions(Classroom $classroom): array
+    {
+        // starts_at may be null for an ad-hoc room; ordering falls back to created_at.
+        $sessions = $classroom->callSessions()
+            ->whereIn('status', [LiveSessionStatus::Live->value, LiveSessionStatus::Completed->value])
+            ->get()
+            ->sortByDesc(static fn (CallSession $session): string => (string) ($session->starts_at?->timestamp ?? $session->created_at?->timestamp ?? 0))
+            ->values();
+
+        $presentBySession = AttendanceRecord::query()
+            ->where('classroom_id', $classroom->getKey())
+            ->selectRaw('call_session_id, count(distinct user_id) as present')
+            ->groupBy('call_session_id')
+            ->toBase()
+            ->get()
+            ->mapWithKeys(static fn (object $row): array => [(int) $row->call_session_id => (int) $row->present]);
+
+        return $sessions->map(static fn (CallSession $session): array => [
+            'id' => (int) $session->getKey(),
+            'title' => self::sessionTitle($session),
+            'label' => self::sessionLabel($session),
+            'state' => $session->state(),
+            'date' => (string) ($session->starts_at ?? $session->created_at)?->toDateString(),
+            'present' => (int) ($presentBySession->get((int) $session->getKey()) ?? 0),
+        ])->values()->all();
+    }
+
+    /** Returns the most recent held session for the class, or null when none has been held. */
+    public function latestSession(Classroom $classroom): ?CallSession
+    {
+        return $classroom->callSessions()
+            ->whereIn('status', [LiveSessionStatus::Live->value, LiveSessionStatus::Completed->value])
+            ->get()
+            ->sortByDesc(static fn (CallSession $session): string => (string) ($session->starts_at?->timestamp ?? $session->created_at?->timestamp ?? 0))
+            ->first();
+    }
+
+    /**
+     * Returns the attendance register for one call session: one row per
+     * enrolled student, present only when they attended that session.
+     *
+     * @return array{
+     *     mode: string, classroom: string, requires_school_id: bool, school_id_label: string,
+     *     date: string, date_label: string, present: int, absent: int,
+     *     session: array{id: int, title: string, label: string, state: string},
+     *     rows: list<array<string, mixed>>
+     * }
+     */
+    public function sessionReport(Classroom $classroom, CallSession $session): array
+    {
+        $students = $classroom->students()
+            ->orderBy('users.name')
+            ->get(['users.id', 'users.name', 'users.email']);
+
+        $records = AttendanceRecord::query()
+            ->where('classroom_id', $classroom->getKey())
+            ->where('call_session_id', $session->getKey())
+            ->get()
+            ->keyBy('user_id');
+
+        $memberships = $classroom->memberships()
+            ->get(['student_id', 'school_id'])
+            ->keyBy('student_id');
+
+        $rows = $students->map(function (User $student) use ($classroom, $records, $memberships): array {
+            /** @var AttendanceRecord|null $record */
+            $record = $records->get($student->getKey());
+            $schoolId = $record?->school_id ?? $memberships->get((int) $student->getKey())?->school_id;
+            $seconds = $record?->seconds() ?? 0;
+
+            return [
+                'id' => (int) $student->getKey(),
+                'name' => (string) $student->name,
+                'display_name' => $classroom->displayNameFor($student, $schoolId),
+                'email' => (string) $student->email,
+                'school_id' => $schoolId,
+                'status' => $record !== null ? 'Present' : 'Absent',
+                'first_joined' => $record?->joined_at->format('H:i') ?? '-',
+                'last_seen' => $record?->last_seen_at->format('H:i') ?? '-',
+                'sessions' => $record !== null ? 1 : 0,
+                'duration_seconds' => $seconds,
+                'duration' => $this->duration($seconds),
+            ];
+        })->values()->all();
+
+        $present = count(array_filter($rows, static fn (array $row): bool => $row['status'] === 'Present'));
+        $when = $session->starts_at ?? $session->created_at;
+
+        return [
+            'mode' => 'session',
+            'classroom' => (string) $classroom->name,
+            'requires_school_id' => $classroom->requiresSchoolId(),
+            'school_id_label' => $classroom->schoolIdLabel(),
+            'date' => (string) $when?->toDateString(),
+            'date_label' => $when?->format('D, j M Y') ?? '',
+            'present' => $present,
+            'absent' => count($rows) - $present,
+            'session' => [
+                'id' => (int) $session->getKey(),
+                'title' => self::sessionTitle($session),
+                'label' => self::sessionLabel($session),
+                'state' => $session->state(),
+            ],
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * Returns the aggregate attendance report for the whole class: one row
+     * per student with sessions attended out of sessions held, total time
+     * in class, and the last session attended.
+     *
+     * @return array{
+     *     mode: string, classroom: string, requires_school_id: bool, school_id_label: string,
+     *     date: string, date_label: string, present: int, absent: int, total_sessions: int,
+     *     rows: list<array<string, mixed>>
+     * }
+     */
+    public function aggregateReport(Classroom $classroom): array
+    {
+        $students = $classroom->students()
+            ->orderBy('users.name')
+            ->get(['users.id', 'users.name', 'users.email']);
+
+        $totalSessions = (int) $classroom->callSessions()
+            ->whereIn('status', [LiveSessionStatus::Live->value, LiveSessionStatus::Completed->value])
+            ->count();
+
+        $records = AttendanceRecord::query()
+            ->where('classroom_id', $classroom->getKey())
+            ->get()
+            ->groupBy('user_id');
+
+        $memberships = $classroom->memberships()
+            ->get(['student_id', 'school_id'])
+            ->keyBy('student_id');
+
+        $rows = $students->map(function (User $student) use ($classroom, $records, $memberships, $totalSessions): array {
+            /** @var Collection<int, AttendanceRecord> $sessions */
+            $sessions = $records->get($student->getKey(), collect());
+            $attended = (int) $sessions->pluck('call_session_id')->unique()->count();
+            $seconds = (int) $sessions->sum(fn (AttendanceRecord $record): int => $record->seconds());
+            $last = $sessions->sortByDesc('attended_on')->first();
+
+            $schoolId = null;
+
+            foreach ($sessions as $sessionRecord) {
+                if (filled($sessionRecord->school_id)) {
+                    $schoolId = $sessionRecord->school_id;
+
+                    break;
+                }
+            }
+
+            $schoolId ??= $memberships->get((int) $student->getKey())?->school_id;
+
+            return [
+                'id' => (int) $student->getKey(),
+                'name' => (string) $student->name,
+                'display_name' => $classroom->displayNameFor($student, $schoolId),
+                'email' => (string) $student->email,
+                'school_id' => $schoolId,
+                'status' => $attended > 0 ? 'Present' : 'Absent',
+                'sessions_attended' => $attended,
+                'total_sessions' => $totalSessions,
+                'absent_sessions' => max(0, $totalSessions - $attended),
+                'rate' => $totalSessions > 0 ? (int) round($attended / $totalSessions * 100) : null,
+                'duration_seconds' => $seconds,
+                'duration' => $this->duration($seconds),
+                'last_attended' => $last?->attended_on?->format('j M Y') ?? '-',
+            ];
+        })->values()->all();
+
+        $present = count(array_filter($rows, static fn (array $row): bool => $row['sessions_attended'] > 0));
+
+        return [
+            'mode' => 'aggregate',
+            'classroom' => (string) $classroom->name,
+            'requires_school_id' => $classroom->requiresSchoolId(),
+            'school_id_label' => $classroom->schoolIdLabel(),
+            'date' => now()->toDateString(),
+            'date_label' => 'All sessions',
+            'present' => $present,
+            'absent' => count($rows) - $present,
+            'total_sessions' => $totalSessions,
+            'rows' => $rows,
+        ];
+    }
+
+    /** Returns a readable title for a call session. */
+    public static function sessionTitle(CallSession $session): string
+    {
+        $title = trim((string) $session->title);
+
+        return $title !== '' ? $title : 'Class session';
+    }
+
+    /** Returns a readable label for a call session, e.g. "Physics · Mon, 14 Dec 2026". */
+    public static function sessionLabel(CallSession $session): string
+    {
+        $when = $session->starts_at ?? $session->created_at;
+
+        return trim(self::sessionTitle($session).($when !== null ? ' · '.$when->format('D, j M Y') : ''));
     }
 
     /** Returns the given date if it is a valid date in Y-m-d format. Otherwise, returns today's date. */

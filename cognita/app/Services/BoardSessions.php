@@ -152,11 +152,26 @@ class BoardSessions
             return 'waiting';
         }
 
-        if ($this->lastEnded($classroom) !== null || $this->hasMissed($classroom)) {
+        if ($this->hasEndedOrMissed($classroom)) {
             return 'passed';
         }
 
         return 'none';
+    }
+
+    /** Returns whether any session for the classroom has ended or was missed, in one query. */
+    public function hasEndedOrMissed(Classroom $classroom): bool
+    {
+        return $classroom->callSessions()
+            ->where(static function ($query): void {
+                $query->where('status', LiveSessionStatus::Completed)
+                    ->orWhere(static function ($missed): void {
+                        $missed->where('status', LiveSessionStatus::Scheduled)
+                            ->whereNotNull('ends_at')
+                            ->where('ends_at', '<', now());
+                    });
+            })
+            ->exists();
     }
 
     /**

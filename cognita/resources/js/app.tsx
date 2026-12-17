@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ThemeProvider } from '@/hooks/useTheme';
 import { notify } from '@/lib/alerts';
+import { errorCodeSuffix } from '@/lib/http';
 import DashboardShell from '@/layouts/DashboardShell';
 import EditorShell from '@/layouts/EditorShell';
 import GuestShell from '@/layouts/GuestShell';
@@ -69,19 +70,33 @@ createInertiaApp({
         return page;
     },
     setup({ el, App, props }) {
-        // Show a generic alert for server errors. Do not show the response
-        // body, because it can contain internal details.
+        // Show a safe alert for failed page visits and include the HTTP
+        // status as an error code. Server errors never expose the response
+        // body, because it can contain internal details. The 419 page-expired
+        // response is handled by Inertia's own retry dialog.
         router.on('httpException', (event) => {
-            const status = (event.detail.response as { status?: number }).status ?? 500;
+            const response = event.detail.response as { status?: number; data?: { message?: string } };
+            const status = response.status ?? 500;
 
-            if (status >= 500) {
-                void notify({
-                    title: 'That page could not be loaded',
-                    text: 'Something went wrong on our side. Please try again in a moment, or go back and open the page again.',
-                    tone: 'error',
-                    duration: 7_000,
-                });
+            if (status === 419) {
+                return;
             }
+
+            const server = status < 500 ? response.data?.message?.trim() : undefined;
+            const message = status >= 500
+                ? 'Something went wrong on our side. Please try again in a moment, or go back and open the page again.'
+                : status === 429
+                  ? 'You are doing that too quickly. Wait a moment and try again.'
+                  : server !== undefined && server !== ''
+                    ? server
+                    : 'That did not work. Please try again.';
+
+            void notify({
+                title: status >= 500 ? 'That page could not be loaded' : 'That did not work',
+                text: `${message}${errorCodeSuffix(status)}`,
+                tone: 'error',
+                duration: 7_000,
+            });
         });
 
         router.on('networkError', () => {

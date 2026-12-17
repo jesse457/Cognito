@@ -32,6 +32,7 @@ export type CallRole = 'host' | 'participant';
 export type BoardMessage =
     | { type: 'state'; board: BoardState }
     | { type: 'stroke'; stroke: BoardStroke }
+    | { type: 'fill'; id: number; fill: string }
     | { type: 'page'; page: number }
     | { type: 'clear'; surface: BoardSurface; page: number }
     | { type: 'undo'; id: number }
@@ -107,7 +108,7 @@ export interface FrameSender {
 /** Frame sender value used when the sender is unknown. */
 export const UNKNOWN_SENDER: FrameSender = { identity: null, name: null, role: null };
 
-const BOARD_TYPES = ['state', 'stroke', 'page', 'clear', 'undo', 'zoom', 'ask'];
+const BOARD_TYPES = ['state', 'stroke', 'fill', 'page', 'clear', 'undo', 'zoom', 'ask'];
 
 const SESSION_IDENTITY = /^user-\d+-[a-z0-9]{6,16}$/;
 

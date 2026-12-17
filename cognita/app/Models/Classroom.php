@@ -101,6 +101,26 @@ class Classroom extends Model
         return $label !== '' ? $label : 'School ID';
     }
 
+    /**
+     * Returns the student's display name in this class. When the instructor
+     * collects school IDs and this student has one recorded, the school ID
+     * is shown in the username, e.g. "Jane Doe (SCH-123)". The stored user
+     * name is never changed.
+     *
+     * @param  ?string  $schoolId  School ID already loaded for the student, or null to read it from the membership.
+     */
+    public function displayNameFor(User $student, ?string $schoolId = null): string
+    {
+        if (! $this->requiresSchoolId()) {
+            return (string) $student->name;
+        }
+
+        $schoolId ??= $this->membershipFor($student)?->school_id;
+        $schoolId = is_string($schoolId) ? trim($schoolId) : '';
+
+        return $schoolId !== '' ? sprintf('%s (%s)', $student->name, $schoolId) : (string) $student->name;
+    }
+
     /** Returns the course relation for this classroom. @return BelongsTo<Course, $this> */
     public function course(): BelongsTo
     {

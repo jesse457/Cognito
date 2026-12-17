@@ -69,8 +69,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Server errors do not show system details to non admin users.
         // Unless debug mode is on or the signed-in user is an administrator,
-        // a 5xx response contains only a generic message. The framework
-        // still writes the real exception to the log.
+        // a 5xx response contains only a generic message and the branded
+        // error page. The framework still writes the real exception to the
+        // log.
         $exceptions->renderable(function (Throwable $exception, Request $request) {
             $status = $exception instanceof HttpExceptionInterface
                 ? $exception->getStatusCode()
@@ -89,9 +90,17 @@ return Application::configure(basePath: dirname(__DIR__))
             $message = 'Something went wrong on our side. Please try again in a moment. If the problem keeps happening, contact support.';
 
             if ($request->expectsJson() || $request->header('X-Inertia') !== null) {
-                return response()->json(['message' => $message], 500);
+                return response()->json(['message' => $message], $status);
             }
 
-            return response($message, 500);
+            if (view()->exists("errors.{$status}")) {
+                return response()->view("errors.{$status}", [], $status);
+            }
+
+            return response()->view('errors.minimal', [
+                'code' => $status,
+                'title' => 'Something went wrong',
+                'message' => $message,
+            ], $status);
         });
     })->create();

@@ -66,7 +66,9 @@ class BoardController extends Controller
         $this->applyToBoard($board, $data);
         $board->save();
 
-        $state = $board->refresh()->state($this->sessions->live($classroom));
+        // Settings echo only: the client already holds the document list
+        // and strokes, so they are not loaded again for a page change.
+        $state = $board->refresh()->state($this->sessions->live($classroom), withDocuments: false, withStrokes: false);
 
         return $request->expectsJson() ? response()->json(['data' => $state]) : back();
     }
@@ -99,7 +101,7 @@ class BoardController extends Controller
             'You cannot draw on the board right now. Ask your instructor to hand you the pen.',
         );
 
-        /** @var array{action: string, stroke?: array<string, mixed>, id?: int, surface?: string, page?: int} $data */
+        /** @var array{action: string, stroke?: array<string, mixed>, id?: int, fill?: string, surface?: string, page?: int} $data */
         $data = $request->validated();
 
         if ($data['action'] === 'clear') {
@@ -122,6 +124,12 @@ class BoardController extends Controller
 
         match ($data['action']) {
             'add' => $this->boardStore->add($classroomId, $session->token, $data['stroke'] ?? []),
+            'fill' => $this->boardStore->fill(
+                $classroomId,
+                $session->token,
+                (int) ($data['id'] ?? 0),
+                (string) ($data['fill'] ?? ''),
+            ),
             'remove' => $this->boardStore->remove($classroomId, $session->token, (int) ($data['id'] ?? 0)),
             'clear' => $this->boardStore->clearPage(
                 $classroomId,

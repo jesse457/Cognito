@@ -83,6 +83,9 @@ return new class extends Migration
             $table->timestamp('email_verified_at')->nullable();
             $table->timestamp('invited_at')->nullable();
             $table->string('password');
+            $table->text('bio')->nullable();
+            $table->string('avatar_path')->nullable();
+            $table->string('avatar_disk', 32)->nullable();
             $table->rememberToken();
             $table->string('role')->default(UserRole::Student->value)->index();
             $table->string('status', 16)->default('active')->index();

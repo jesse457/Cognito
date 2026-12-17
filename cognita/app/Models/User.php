@@ -40,6 +40,7 @@ class User extends Authenticatable implements Wallet
         'name',
         'email',
         'password',
+        'bio',
         'role',
         'status',
     ];
@@ -267,6 +268,33 @@ class User extends Authenticatable implements Wallet
         return $this->relationLoaded('roles')
             ? $this->hasRole(UserRole::Student->value)
             : $this->role === UserRole::Student;
+    }
+
+    /**
+     * Returns whether this user has uploaded a profile photo.
+     */
+    public function hasAvatar(): bool
+    {
+        return $this->avatar_path !== null && $this->avatar_path !== '';
+    }
+
+    /**
+     * Returns the URL for this user's profile photo, or null when none is set.
+     *
+     * The URL includes a short version taken from the stored path. Replacing
+     * the photo changes the path, so the new image is fetched immediately
+     * instead of coming from the browser cache.
+     */
+    public function avatarUrl(): ?string
+    {
+        if (! $this->hasAvatar()) {
+            return null;
+        }
+
+        return route('avatars.show', [
+            'user' => $this->getKey(),
+            'v' => substr((string) md5((string) $this->avatar_path), 0, 10),
+        ]);
     }
 
     /** Returns a two-letter monogram for use in avatars and call tiles. Returns a question mark if the name is empty. */

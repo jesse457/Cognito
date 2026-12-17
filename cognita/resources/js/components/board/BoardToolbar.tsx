@@ -7,25 +7,35 @@ import {
     ArrowsClockwise,
     ArrowsIn,
     ArrowsOut,
+    CaretDown,
+    Check,
     Circle,
     Crosshair,
+    Diamond,
     Eraser,
     FilePdf,
     Flashlight,
+    Hexagon,
     LineSegment,
     MarkerCircle,
     Minus,
+    PaintBucket,
+    Pentagon,
     PencilSimpleLine,
     Plus,
+    Shapes,
     Sparkle,
     Square,
     SquaresFour,
+    Star,
     TextAa,
+    Triangle,
 } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import PdfLibrary from '@/components/board/PdfLibrary';
-import { ERASER_WIDTHS, INK_COLORS, INK_WIDTHS, SURFACE_LABEL, TOOLS, ZOOM } from '@/lib/board';
+import { DRAW_TOOLS, ERASER_WIDTHS, FILL_COLORS, INK_COLORS, INK_WIDTHS, SHAPE_TOOLS, SURFACE_LABEL, TOOLS, ZOOM, isClosedShapeTool } from '@/lib/board';
 import { cn } from '@/lib/utils';
 import type { BoardDocumentSummary, BoardSurface, BoardTool } from '@/types';
 
@@ -44,6 +54,7 @@ interface BoardToolbarProps {
     uploading: boolean;
     tool: BoardTool;
     color: string;
+    fillColor: string;
     width: number;
     eraserWidth: number;
     zoom: number;
@@ -55,6 +66,7 @@ interface BoardToolbarProps {
     onClear: () => void;
     onTool: (tool: BoardTool) => void;
     onColor: (color: string) => void;
+    onFillColor: (color: string) => void;
     onWidth: (width: number) => void;
     onEraserWidth: (width: number) => void;
     onZoom: (zoom: number) => void;
@@ -78,7 +90,13 @@ const TOOL_ICON = {
     arrow: ArrowUpRight,
     rect: Square,
     ellipse: Circle,
+    triangle: Triangle,
+    diamond: Diamond,
+    pentagon: Pentagon,
+    hexagon: Hexagon,
+    star: Star,
     text: TextAa,
+    fill: PaintBucket,
 } as const;
 
 /**
@@ -101,6 +119,7 @@ const TOOL_ICON = {
  * @param props.uploading - Whether a PDF upload is in progress.
  * @param props.tool - The current drawing tool.
  * @param props.color - The current ink color.
+ * @param props.fillColor - The fill color for new closed shapes ('' for no fill).
  * @param props.width - The current stroke width.
  * @param props.eraserWidth - The current eraser width.
  * @param props.zoom - The current zoom level.
@@ -112,6 +131,7 @@ const TOOL_ICON = {
  * @param props.onClear - Called to clear the current page.
  * @param props.onTool - Called when the user selects a drawing tool.
  * @param props.onColor - Called when the user selects an ink color.
+ * @param props.onFillColor - Called when the user selects a fill color for closed shapes ('' for no fill).
  * @param props.onWidth - Called when the user selects a stroke width.
  * @param props.onEraserWidth - Called when the user selects an eraser width.
  * @param props.onZoom - Called with the new zoom level.
@@ -135,6 +155,7 @@ export default function BoardToolbar(props: BoardToolbarProps) {
         uploading,
         tool,
         color,
+        fillColor,
         width,
         eraserWidth,
         zoom,
@@ -143,8 +164,82 @@ export default function BoardToolbar(props: BoardToolbarProps) {
 
     const fileInput = useRef<HTMLInputElement | null>(null);
     const toolsRef = useRef<HTMLDivElement | null>(null);
+    const shapeButtonRef = useRef<HTMLButtonElement | null>(null);
+    const shapeMenuRef = useRef<HTMLDivElement | null>(null);
     const [libraryOpen, setLibraryOpen] = useState(false);
+    const [shapeMenuOpen, setShapeMenuOpen] = useState(false);
+    const [shapeMenuPosition, setShapeMenuPosition] = useState<{
+        left: number;
+        top: number;
+        maxHeight: number;
+    } | null>(null);
     const [toolsAtEnd, setToolsAtEnd] = useState(false);
+
+    const canFill = tool === 'fill' || isClosedShapeTool(tool);
+
+    // The shape flyout is portalled to the body and placed with fixed
+    // coordinates. The tools row scrolls sideways on phones, so a menu
+    // nested inside it would be clipped by the row.
+    function openShapeMenu(): void {
+        const rect = shapeButtonRef.current?.getBoundingClientRect();
+
+        if (rect === undefined) {
+            return;
+        }
+
+        const width = 216;
+        const margin = 8;
+        const preferDown = 320;
+        const spaceBelow = window.innerHeight - rect.bottom - 6 - margin;
+        const spaceAbove = rect.top - 6 - margin;
+        const openUp = spaceBelow < preferDown && spaceAbove > spaceBelow;
+        const maxHeight = Math.max(160, Math.min(440, openUp ? spaceAbove : spaceBelow));
+
+        setShapeMenuPosition({
+            left: Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin)),
+            top: openUp ? Math.max(margin, rect.top - 6 - maxHeight) : rect.bottom + 6,
+            maxHeight,
+        });
+        setShapeMenuOpen(true);
+    }
+
+    // The shape flyout closes on an outside pointer press, Escape, or a
+    // scroll that would leave it floating away from its button.
+    useEffect(() => {
+        if (!shapeMenuOpen) {
+            return;
+        }
+
+        function onPointerDown(event: PointerEvent): void {
+            const target = event.target as Node;
+
+            if (!shapeMenuRef.current?.contains(target) && !shapeButtonRef.current?.contains(target)) {
+                setShapeMenuOpen(false);
+            }
+        }
+
+        function onKeyDown(event: KeyboardEvent): void {
+            if (event.key === 'Escape') {
+                setShapeMenuOpen(false);
+            }
+        }
+
+        function onViewportChange(): void {
+            setShapeMenuOpen(false);
+        }
+
+        document.addEventListener('pointerdown', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+        window.addEventListener('resize', onViewportChange);
+        window.addEventListener('scroll', onViewportChange);
+
+        return () => {
+            document.removeEventListener('pointerdown', onPointerDown);
+            document.removeEventListener('keydown', onKeyDown);
+            window.removeEventListener('resize', onViewportChange);
+            window.removeEventListener('scroll', onViewportChange);
+        };
+    }, [shapeMenuOpen]);
 
     // The tools row scrolls sideways on phones; its right-edge fade hint is
     // only shown while there is more to scroll to, and drops away at the end.
@@ -318,24 +413,29 @@ export default function BoardToolbar(props: BoardToolbarProps) {
                         setToolsAtEnd(node.scrollLeft + node.clientWidth >= node.scrollWidth - 4);
                     }}
                 >
-                <div className="flex items-center gap-0.5" role="group" aria-label="Drawing tool">
-                    {TOOLS.map((item) => {
-                        const Icon = TOOL_ICON[item.value];
+                <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label="Drawing tools">
+                    {DRAW_TOOLS.map((value) => {
+                        const item = TOOLS.find((entry) => entry.value === value);
+                        const Icon = TOOL_ICON[value];
+
+                        if (item === undefined) {
+                            return null;
+                        }
 
                         return (
                             <button
-                                key={item.value}
+                                key={value}
                                 type="button"
                                 disabled={!canDraw}
-                                onClick={() => props.onTool(item.value)}
-                                className={cn('tool-button', tool === item.value && 'tool-button-active')}
-                                aria-pressed={tool === item.value}
+                                onClick={() => props.onTool(value)}
+                                className={cn('tool-button', tool === value && 'tool-button-active')}
+                                aria-pressed={tool === value}
                                 title={
-                                    item.value === 'eraser'
+                                    value === 'eraser'
                                         ? `${item.label} (E)`
-                                        : item.value === 'laser'
+                                        : value === 'laser'
                                           ? `${item.label} pointer (L)`
-                                          : item.value === 'spotlight'
+                                          : value === 'spotlight'
                                             ? `${item.label} (S)`
                                             : item.label
                                 }
@@ -346,6 +446,92 @@ export default function BoardToolbar(props: BoardToolbarProps) {
                         );
                     })}
                 </div>
+
+                <div
+                    className="flex shrink-0 items-center gap-0.5 border-l border-stage-ink/10 pl-2"
+                    role="group"
+                    aria-label="Shapes"
+                >
+                    <button
+                        ref={shapeButtonRef}
+                        type="button"
+                        disabled={!canDraw}
+                        onClick={() => (shapeMenuOpen ? setShapeMenuOpen(false) : openShapeMenu())}
+                        className={cn(
+                            'tool-button pr-1.5',
+                            SHAPE_TOOLS.includes(tool) && 'tool-button-active',
+                            shapeMenuOpen && !SHAPE_TOOLS.includes(tool) && 'bg-stage-ink/10',
+                        )}
+                        aria-haspopup="menu"
+                        aria-expanded={shapeMenuOpen}
+                        title="Shapes"
+                    >
+                        <Shapes size={15} aria-hidden="true" />
+                        <span>Shapes</span>
+                        <CaretDown size={11} aria-hidden="true" />
+                    </button>
+
+                    {shapeMenuOpen && shapeMenuPosition !== null
+                        ? createPortal(
+                              <div
+                                  ref={shapeMenuRef}
+                                  role="menu"
+                                  aria-label="Shapes"
+                                   style={{
+                                       left: shapeMenuPosition.left,
+                                       top: shapeMenuPosition.top,
+                                       maxHeight: shapeMenuPosition.maxHeight,
+                                   }}
+                                   className="fixed z-[70] w-[min(216px,calc(100vw-1rem))] overflow-y-auto overscroll-contain rounded-xl border border-stage-line bg-stage-raised p-1.5 shadow-stage"
+                              >
+                                  {SHAPE_TOOLS.map((value) => {
+                                      const item = TOOLS.find((entry) => entry.value === value);
+                                      const Icon = TOOL_ICON[value];
+
+                                      if (item === undefined) {
+                                          return null;
+                                      }
+
+                                      return (
+                                          <button
+                                              key={value}
+                                              type="button"
+                                              role="menuitemradio"
+                                              aria-checked={tool === value}
+                                              onClick={() => {
+                                                  props.onTool(value);
+                                                  setShapeMenuOpen(false);
+                                              }}
+                                              className={cn(
+                                                  'flex w-full touch-manipulation items-center gap-2.5 rounded-lg px-2 py-2 text-left text-[12px] font-medium transition',
+                                                  tool === value
+                                                      ? 'bg-stage-ink text-stage'
+                                                      : 'text-stage-ink/75 hover:bg-stage-ink/10 hover:text-stage-ink',
+                                              )}
+                                          >
+                                              <Icon size={16} aria-hidden="true" />
+                                              <span className="flex-1">{item.label}</span>
+                                              {tool === value ? <Check size={13} aria-hidden="true" /> : null}
+                                          </button>
+                                      );
+                                  })}
+                              </div>,
+                              document.body,
+                          )
+                        : null}
+                </div>
+
+                <button
+                    type="button"
+                    disabled={!canDraw}
+                    onClick={() => props.onTool('fill')}
+                    className={cn('tool-button ml-1', tool === 'fill' && 'tool-button-active')}
+                    aria-pressed={tool === 'fill'}
+                    title="Fill empty shapes with the selected colour"
+                >
+                    <PaintBucket size={15} aria-hidden="true" />
+                    <span className="hidden sm:inline">Fill</span>
+                </button>
 
                 {tool === 'eraser' ? (
                     <div
@@ -381,12 +567,15 @@ export default function BoardToolbar(props: BoardToolbarProps) {
                     </div>
                 ) : tool === 'spotlight' ? null : (
                     <>
-                        {tool !== 'laser' ? (
+                        {tool !== 'laser' && tool !== 'fill' ? (
                             <div
                                 className="flex items-center gap-1 border-l border-stage-ink/10 pl-2"
                                 role="group"
-                                aria-label="Ink colour"
+                                aria-label="Pen colour"
                             >
+                                <span className="hidden px-1 text-[10px] font-semibold tracking-[0.12em] text-stage-ink/40 uppercase sm:inline">
+                                    Pen
+                                </span>
                                 {INK_COLORS.map((value) => (
                                     <button
                                         key={value}
@@ -396,8 +585,9 @@ export default function BoardToolbar(props: BoardToolbarProps) {
                                             props.onColor(value);
                                         }}
                                         className="flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-full transition disabled:pointer-events-none disabled:opacity-40"
-                                        aria-label={`Ink colour ${value}`}
+                                        aria-label={`Pen colour ${value}`}
                                         aria-pressed={color === value}
+                                        title={`Pen colour ${value}`}
                                     >
                                         <span
                                             className={cn(
@@ -413,6 +603,65 @@ export default function BoardToolbar(props: BoardToolbarProps) {
                             </div>
                         ) : null}
 
+                        {canFill ? (
+                            <div
+                                className="flex items-center gap-1 border-l border-stage-ink/10 pl-2"
+                                role="group"
+                                aria-label="Fill colour"
+                            >
+                                <span className="hidden px-1 text-[10px] font-semibold tracking-[0.12em] text-stage-ink/40 uppercase sm:inline">
+                                    Fill
+                                </span>
+                                {FILL_COLORS.filter((value) => tool !== 'fill' || value !== '').map((value) =>
+                                    value === '' ? (
+                                        <button
+                                            key="none"
+                                            type="button"
+                                            disabled={!canDraw}
+                                            onClick={() => props.onFillColor('')}
+                                            className="flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-full transition disabled:pointer-events-none disabled:opacity-40"
+                                            aria-label="No fill"
+                                            aria-pressed={fillColor === ''}
+                                            title="No fill — outline only"
+                                        >
+                                            <span
+                                                className={cn(
+                                                    'relative h-5 w-5 overflow-hidden rounded-full border-2 bg-white transition',
+                                                    fillColor === ''
+                                                        ? 'scale-110 border-stage-ink ring-2 ring-stage-ink/70 ring-offset-2 ring-offset-transparent'
+                                                        : 'border-stage-ink/25 hover:border-stage-ink/60',
+                                                )}
+                                            >
+                                                <span className="absolute top-1/2 left-0 h-[2px] w-full -translate-y-1/2 -rotate-45 bg-stage-danger" />
+                                            </span>
+                                        </button>
+                                    ) : (
+                                        <button
+                                            key={value}
+                                            type="button"
+                                            disabled={!canDraw}
+                                            onClick={() => props.onFillColor(value)}
+                                            className="flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-full transition disabled:pointer-events-none disabled:opacity-40"
+                                            aria-label={`Fill colour ${value}`}
+                                            aria-pressed={fillColor === value}
+                                            title={`Fill shapes with ${value}`}
+                                        >
+                                            <span
+                                                className={cn(
+                                                    'h-5 w-5 rounded-full border-2 transition',
+                                                    fillColor === value
+                                                        ? 'scale-110 border-stage-ink ring-2 ring-stage-ink/70 ring-offset-2 ring-offset-transparent'
+                                                        : 'border-stage-ink/25 hover:border-stage-ink/60',
+                                                )}
+                                                style={{ backgroundColor: value }}
+                                            />
+                                        </button>
+                                    ),
+                                )}
+                            </div>
+                        ) : null}
+
+                        {tool !== 'fill' ? (
                         <div
                             className="flex items-center gap-1 border-l border-stage-ink/10 pl-2"
                             role="group"
@@ -439,6 +688,7 @@ export default function BoardToolbar(props: BoardToolbarProps) {
                                 </button>
                             ))}
                         </div>
+                        ) : null}
                     </>
                 )}
 

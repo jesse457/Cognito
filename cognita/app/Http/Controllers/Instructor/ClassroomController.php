@@ -204,6 +204,9 @@ class ClassroomController extends Controller
                     return [
                         'id' => (int) $membership->student_id,
                         'name' => (string) $membership->student?->name,
+                        'display_name' => $membership->student !== null
+                            ? $classroom->displayNameFor($membership->student, $membership->school_id)
+                            : (string) $membership->student?->name,
                         'email' => (string) $membership->student?->email,
                         'school_id' => $membership->school_id,
                         'joined_at' => $membership->joined_at?->toDateString(),

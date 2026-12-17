@@ -1313,3 +1313,24 @@ html.dark {
     overflow-y: auto;
     padding: 20px;
 }
+
+/* Printing a register (attendance page "Print" button): hide app chrome
+   and page controls, keep the register table on white. */
+@media print {
+    aside,
+    header.sticky,
+    nav,
+    .no-print {
+        display: none !important;
+    }
+
+    body,
+    main#main {
+        background: #fff !important;
+    }
+
+    .card {
+        border: none !important;
+        box-shadow: none !important;
+    }
+}

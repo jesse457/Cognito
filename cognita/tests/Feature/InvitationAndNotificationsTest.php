@@ -11,6 +11,8 @@ use App\Models\User;
 use App\Notifications\ClassActivity;
 use App\Notifications\InstructorInvitation;
 use App\Notifications\QueuedResetPassword;
+use App\Services\AttendanceTracker;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -45,7 +47,7 @@ class InvitationAndNotificationsTest extends TestCase
         $this->assertDatabaseHas('password_reset_tokens', ['email' => 'amara@school.edu']);
         Notification::assertSentTo($instructor, InstructorInvitation::class);
         $this->assertNotNull($instructor->invited_at);
-        $this->assertInstanceOf(\Illuminate\Contracts\Queue\ShouldQueue::class, new InstructorInvitation('token', 'Admin'));
+        $this->assertInstanceOf(ShouldQueue::class, new InstructorInvitation('token', 'Admin'));
     }
 
     public function test_a_student_can_request_a_password_reset_link(): void
@@ -64,7 +66,7 @@ class InvitationAndNotificationsTest extends TestCase
     public function test_password_reset_emails_are_queued(): void
     {
         $this->assertInstanceOf(
-            \Illuminate\Contracts\Queue\ShouldQueue::class,
+            ShouldQueue::class,
             new QueuedResetPassword('token'),
         );
     }
@@ -234,7 +236,7 @@ class InvitationAndNotificationsTest extends TestCase
             'school_id' => 'S-2024-01873',
         ]);
 
-        $report = app(\App\Services\AttendanceTracker::class)->report($classroom, now()->toDateString());
+        $report = app(AttendanceTracker::class)->report($classroom, now()->toDateString());
 
         $this->assertTrue($report['requires_school_id']);
         $this->assertSame('S-2024-01873', $report['rows'][0]['school_id']);

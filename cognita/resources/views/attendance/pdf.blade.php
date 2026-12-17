@@ -22,17 +22,65 @@
     </style>
 </head>
 <body>
+    @php $mode = $report['mode'] ?? 'day'; @endphp
     <div class="header">
-        <p class="eyebrow">Attendance register</p>
+        <p class="eyebrow">{{ $mode === 'aggregate' ? 'Aggregate attendance' : 'Attendance register' }}</p>
         <h1>{{ $report['classroom'] }}</h1>
-        <p class="meta">{{ $report['date_label'] }} · generated automatically from call joins</p>
+        <p class="meta">
+            @if ($mode === 'session')
+                {{ $report['session']['label'] ?? $report['date_label'] }} · generated automatically from call joins
+            @elseif ($mode === 'aggregate')
+                All {{ $report['total_sessions'] ?? 0 }} sessions held · generated automatically from call joins
+            @else
+                {{ $report['date_label'] }} · generated automatically from call joins
+            @endif
+        </p>
     </div>
 
     <div class="summary">
         <div><span class="muted">Present</span><strong>{{ $report['present'] }}</strong></div>
         <div><span class="muted">Absent</span><strong>{{ $report['absent'] }}</strong></div>
+        @if ($mode === 'aggregate')
+            <div><span class="muted">Sessions held</span><strong>{{ $report['total_sessions'] ?? 0 }}</strong></div>
+        @endif
     </div>
 
+    @if ($mode === 'aggregate')
+    <table>
+        <thead>
+            <tr>
+                <th>Student</th>
+                <th>Email</th>
+                @if ($report['requires_school_id'] ?? false)
+                    <th>{{ $report['school_id_label'] ?? 'School ID' }}</th>
+                @endif
+                <th>Sessions attended</th>
+                <th>Attendance rate</th>
+                <th>Total time in class</th>
+                <th>Last attended</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse ($report['rows'] as $row)
+                <tr>
+                    <td>{{ $row['display_name'] ?? $row['name'] }}</td>
+                    <td class="muted">{{ $row['email'] }}</td>
+                    @if ($report['requires_school_id'] ?? false)
+                        <td>{{ $row['school_id'] ?? '—' }}</td>
+                    @endif
+                    <td>{{ $row['sessions_attended'] }}/{{ $row['total_sessions'] }}</td>
+                    <td>{{ $row['rate'] === null ? '—' : $row['rate'].'%' }}</td>
+                    <td>{{ $row['duration'] }}</td>
+                    <td>{{ $row['last_attended'] }}</td>
+                </tr>
+            @empty
+                <tr>
+                    <td colspan="{{ ($report['requires_school_id'] ?? false) ? 7 : 6 }}" class="muted">No students have joined this class yet.</td>
+                </tr>
+            @endforelse
+        </tbody>
+    </table>
+    @else
     <table>
         <thead>
             <tr>
@@ -50,7 +98,7 @@
         <tbody>
             @forelse ($report['rows'] as $row)
                 <tr>
-                    <td>{{ $row['name'] }}</td>
+                    <td>{{ $row['display_name'] ?? $row['name'] }}</td>
                     <td class="muted">{{ $row['email'] }}</td>
                     @if ($report['requires_school_id'] ?? false)
                         <td>{{ $row['school_id'] ?? '—' }}</td>
@@ -67,5 +115,6 @@
             @endforelse
         </tbody>
     </table>
+    @endif
 </body>
 </html>

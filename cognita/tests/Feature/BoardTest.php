@@ -166,10 +166,12 @@ class BoardTest extends TestCase
         // Laser strokes are not stored.
         $this->actingAs($instructor)->postJson($url, $this->strokePayload(12, 'laser'))->assertOk();
 
+        // The touch heartbeat without a known session returns the full
+        // board state, including stored strokes.
         $state = $this->actingAs($instructor)
-            ->patchJson("/classes/{$classroom->id}/board", ['surface' => 'canvas'])
+            ->postJson("/classes/{$classroom->id}/call/session/touch")
             ->assertOk()
-            ->json('data');
+            ->json('data.board');
 
         $this->assertCount(1, $state['strokes']);
         $this->assertSame(11, $state['strokes'][0]['id']);
@@ -177,9 +179,9 @@ class BoardTest extends TestCase
         $this->actingAs($instructor)->postJson($url, ['action' => 'remove', 'id' => 11])->assertOk();
 
         $state = $this->actingAs($instructor)
-            ->patchJson("/classes/{$classroom->id}/board", ['surface' => 'canvas'])
+            ->postJson("/classes/{$classroom->id}/call/session/touch")
             ->assertOk()
-            ->json('data');
+            ->json('data.board');
         $this->assertSame([], $state['strokes']);
 
         // Ending the class deletes stored strokes.
@@ -191,6 +193,138 @@ class BoardTest extends TestCase
             app(LiveBoardStore::class)->strokesFor((int) $classroom->id, $session->token),
         );
         $this->assertSame('completed', $session->fresh()->status->value);
+    }
+
+    public function test_new_shapes_can_be_stored_with_a_fill_color(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
+        $session = app(BoardSessions::class)->open($classroom, $instructor);
+        $url = "/classes/{$classroom->id}/call/board/strokes";
+
+        foreach (['triangle' => 31, 'diamond' => 32, 'pentagon' => 33, 'hexagon' => 34, 'star' => 35] as $tool => $id) {
+            $payload = $this->strokePayload($id, $tool);
+            $payload['stroke']['fill'] = '#1a7f3c';
+
+            $this->actingAs($instructor)->postJson($url, $payload)->assertOk();
+        }
+
+        $strokes = app(LiveBoardStore::class)->strokesFor((int) $classroom->id, $session->token);
+
+        $this->assertCount(5, $strokes);
+        $this->assertSame('triangle', $strokes[0]['tool']);
+        $this->assertSame('#1a7f3c', $strokes[0]['fill']);
+        $this->assertSame('star', $strokes[4]['tool']);
+    }
+
+    public function test_the_paint_bucket_fills_an_empty_closed_shape(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
+        $session = app(BoardSessions::class)->open($classroom, $instructor);
+        $url = "/classes/{$classroom->id}/call/board/strokes";
+
+        $this->actingAs($instructor)->postJson($url, $this->strokePayload(51, 'rect'))->assertOk();
+
+        $this->actingAs($instructor)
+            ->postJson($url, ['action' => 'fill', 'id' => 51, 'fill' => '#0b57d0'])
+            ->assertOk();
+
+        $strokes = app(LiveBoardStore::class)->strokesFor((int) $classroom->id, $session->token);
+
+        $this->assertCount(1, $strokes);
+        $this->assertSame('#0b57d0', $strokes[0]['fill']);
+    }
+
+    public function test_the_paint_bucket_ignores_filled_and_open_shapes(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
+        $session = app(BoardSessions::class)->open($classroom, $instructor);
+        $url = "/classes/{$classroom->id}/call/board/strokes";
+
+        $filled = $this->strokePayload(61, 'rect');
+        $filled['stroke']['fill'] = '#1a7f3c';
+
+        $this->actingAs($instructor)->postJson($url, $filled)->assertOk();
+        $this->actingAs($instructor)->postJson($url, $this->strokePayload(62))->assertOk();
+        $this->actingAs($instructor)->postJson($url, $this->strokePayload(63, 'line'))->assertOk();
+
+        $this->actingAs($instructor)
+            ->postJson($url, ['action' => 'fill', 'id' => 61, 'fill' => '#b3261e'])
+            ->assertOk();
+        $this->actingAs($instructor)
+            ->postJson($url, ['action' => 'fill', 'id' => 62, 'fill' => '#b3261e'])
+            ->assertOk();
+        $this->actingAs($instructor)
+            ->postJson($url, ['action' => 'fill', 'id' => 63, 'fill' => '#b3261e'])
+            ->assertOk();
+
+        $strokes = app(LiveBoardStore::class)->strokesFor((int) $classroom->id, $session->token);
+
+        $this->assertSame('#1a7f3c', $strokes[0]['fill']);
+        $this->assertArrayNotHasKey('fill', $strokes[1]);
+        $this->assertArrayNotHasKey('fill', $strokes[2]);
+    }
+
+    public function test_the_paint_bucket_requires_drawing_permission(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $student = User::factory()->student()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
+        $this->member($student, $classroom);
+
+        app(BoardSessions::class)->open($classroom, $instructor);
+
+        $this->actingAs($student)
+            ->postJson("/classes/{$classroom->id}/call/board/strokes", [
+                'action' => 'fill',
+                'id' => 71,
+                'fill' => '#0b57d0',
+            ])
+            ->assertForbidden();
+    }
+
+    public function test_the_fill_action_validates_its_payload(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
+
+        app(BoardSessions::class)->open($classroom, $instructor);
+        $url = "/classes/{$classroom->id}/call/board/strokes";
+
+        $this->actingAs($instructor)
+            ->postJson($url, ['action' => 'fill', 'fill' => '#0b57d0'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('id');
+
+        $this->actingAs($instructor)
+            ->postJson($url, ['action' => 'fill', 'id' => 81])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('fill');
+    }
+
+    public function test_a_heartbeat_with_a_known_session_returns_light_board_settings(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
+        $session = app(BoardSessions::class)->open($classroom, $instructor);
+
+        $this->actingAs($instructor)
+            ->postJson("/classes/{$classroom->id}/call/board/strokes", $this->strokePayload(41))
+            ->assertOk();
+
+        $board = $this->actingAs($instructor)
+            ->postJson("/classes/{$classroom->id}/call/session/touch", ['session' => $session->token])
+            ->assertOk()
+            ->json('data.board');
+
+        // The client already holds documents and strokes for this session,
+        // so the heartbeat does not send them again.
+        $this->assertSame([], $board['strokes']);
+        $this->assertSame([], $board['documents']);
+        $this->assertSame('canvas', $board['surface']);
+        $this->assertSame($session->token, $board['session']);
     }
 
     public function test_the_board_state_has_no_drawings_without_a_live_session(): void

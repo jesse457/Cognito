@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import Swal from 'sweetalert2';
-import { ApiError } from '@/lib/http';
+import { ApiError, errorCodeSuffix } from '@/lib/http';
 import { routes } from '@/lib/routes';
 
 /** The kind of alert to show. Maps to a SweetAlert2 icon. */
@@ -150,30 +150,33 @@ export async function notify(input: NotifyInput): Promise<void> {
  * Server errors (5xx) and unexpected client errors return a generic
  * sentence with no system details. Client errors (validation, permission,
  * conflicts) keep the short message sent by the server, because those
- * messages are written for users.
+ * messages are written for users. The HTTP status is appended as an error
+ * code so a user can report it when the problem keeps happening.
  *
  * @param error - The caught error, usually an ApiError from the http helper.
  * @returns A plain-language message describing the type of problem.
  */
 export function friendlyErrorMessage(error: unknown): string {
     if (error instanceof ApiError) {
-        if (error.status >= 500 || error.status === 0) {
-            return GENERIC_ERROR_MESSAGE;
+        const suffix = errorCodeSuffix(error.status);
+
+        if (error.status >= 500) {
+            return GENERIC_ERROR_MESSAGE + suffix;
         }
 
         if (error.status === 429) {
-            return 'You are doing that too quickly. Wait a moment and try again.';
+            return `You are doing that too quickly. Wait a moment and try again.${suffix}`;
         }
 
         if (error.status === 401) {
-            return 'Your session has ended. Sign in again to continue.';
+            return `Your session has ended. Sign in again to continue.${suffix}`;
         }
 
         if (error.status === 404) {
-            return 'We could not find what you were looking for. It may have been moved or deleted.';
+            return `We could not find what you were looking for. It may have been moved or deleted.${suffix}`;
         }
 
-        return error.message.trim() !== '' ? error.message : GENERIC_ERROR_MESSAGE;
+        return error.message.trim() !== '' ? error.message : GENERIC_ERROR_MESSAGE + suffix;
     }
 
     return GENERIC_ERROR_MESSAGE;

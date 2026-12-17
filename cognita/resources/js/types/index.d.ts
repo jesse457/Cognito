@@ -38,7 +38,13 @@ export type BoardTool =
     | 'ellipse'
     | 'line'
     | 'arrow'
-    | 'text';
+    | 'triangle'
+    | 'diamond'
+    | 'pentagon'
+    | 'hexagon'
+    | 'star'
+    | 'text'
+    | 'fill';
 
 /**
  * A single stroke on the shared board.
@@ -54,6 +60,7 @@ export type BoardTool =
  * @property surface - The surface on which the stroke was drawn.
  * @property page - The page on which the stroke was drawn.
  * @property points - Coordinates of the stroke points.
+ * @property fill - Fill color for a closed shape stroke, or undefined for no fill.
  * @property text - Text content for a text stroke.
  * @property at - Creation time for a laser stroke, used to expire it.
  * @property by - Identity of the participant who drew the stroke.
@@ -62,6 +69,7 @@ export interface BoardStroke {
     id: number;
     tool: BoardTool;
     color: string;
+    fill?: string;
     width: number;
     surface: BoardSurface;
     page: number;
@@ -110,6 +118,9 @@ export interface BoardState {
 export interface RoomStudent {
     id: number;
     name: string;
+    /** Display name in this class; includes the school ID when the class collects one, e.g. "Jane Doe (SCH-123)". */
+    display_name?: string;
+    school_id?: string | null;
     can_draw: boolean;
 }
 
@@ -225,6 +236,7 @@ export interface AuthUser {
     roles?: string[];
     role_label: string;
     initials: string;
+    avatar_url: string | null;
 }
 
 /**

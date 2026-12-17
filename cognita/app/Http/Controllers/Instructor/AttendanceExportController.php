@@ -31,12 +31,14 @@ class AttendanceExportController extends Controller
 
     /**
      * Downloads the attendance report for one classroom as a PDF or
-     * spreadsheet file.
+     * spreadsheet file. The `mode` query selects the day register
+     * (default, `date` query), one call session (`mode=session` with
+     * `session_id`), or the whole-class aggregate (`mode=aggregate`).
      *
      * No database records are written. A `pdf` format returns a PDF response.
      * Any other format returns an Excel download.
      *
-     * @param  Request  $request  Request with an optional `date` query value.
+     * @param  Request  $request  Request with optional `date`, `mode` and `session_id` query values.
      * @param  Classroom  $classroom  Classroom to report on.
      * @param  string  $format  Requested export format. Use `pdf` for a PDF file.
      * @return Response|JsonResponse PDF or spreadsheet download response for the attendance report.
@@ -48,9 +50,28 @@ class AttendanceExportController extends Controller
 
         $this->authorize('exportAttendance', $classroom);
 
-        $date = $this->attendance->date($request->query('date'));
-        $report = $this->attendance->report($classroom, $date);
-        $base = 'attendance-'.(Str::slug($classroom->name) ?: 'class').'-'.$date;
+        $mode = $request->query('mode');
+
+        if ($mode === 'aggregate') {
+            $report = $this->attendance->aggregateReport($classroom);
+            $base = 'attendance-aggregate-'.(Str::slug($classroom->name) ?: 'class');
+        } elseif ($mode === 'session') {
+            $sessionId = filter_var($request->query('session_id'), FILTER_VALIDATE_INT);
+            $session = $sessionId === false || $sessionId === null
+                ? $this->attendance->latestSession($classroom)
+                : $classroom->callSessions()->whereKey($sessionId)->first();
+
+            if ($session === null) {
+                abort(404, 'That session was not found for this class.');
+            }
+
+            $report = $this->attendance->sessionReport($classroom, $session);
+            $base = 'attendance-session-'.(Str::slug($classroom->name) ?: 'class').'-'.$report['date'].'-'.$session->getKey();
+        } else {
+            $date = $this->attendance->date($request->query('date'));
+            $report = $this->attendance->report($classroom, $date);
+            $base = 'attendance-'.(Str::slug($classroom->name) ?: 'class').'-'.$date;
+        }
 
         if ($format === 'pdf') {
             $pdf = new Dompdf(['isRemoteEnabled' => false]);

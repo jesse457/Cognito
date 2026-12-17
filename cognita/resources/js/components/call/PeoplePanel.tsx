@@ -216,7 +216,9 @@ export default function PeoplePanel({
                                             onChange={() => onToggleStudentDrawing(student)}
                                             className="h-5 w-5 shrink-0 rounded border-stage-ink/25 bg-transparent text-stage-live focus:ring-stage-live/50"
                                         />
-                                        <span className="min-w-0 flex-1 truncate">{student.name}</span>
+                                        <span className="min-w-0 flex-1 truncate" title={student.display_name ?? student.name}>
+                                            {student.display_name ?? student.name}
+                                        </span>
                                         {student.can_draw ? (
                                             <Check size={12} className="text-stage-live" aria-hidden="true" />
                                         ) : null}

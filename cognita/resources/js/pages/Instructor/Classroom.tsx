@@ -56,6 +56,7 @@ interface ClassroomPageProps {
     students: Array<{
         id: number;
         name: string;
+        display_name?: string;
         email: string;
         school_id: string | null;
         joined_at: string | null;
@@ -619,7 +620,7 @@ export default function InstructorClassroom({
                                 <tbody>
                                     {students.map((student) => (
                                         <tr key={student.id} className="row-hover">
-                                            <td className="td font-medium text-ink">{student.name}</td>
+                                            <td className="td font-medium text-ink">{student.display_name ?? student.name}</td>
                                             <td className="td">
                                                 {student.email}
                                                 {classroom.requires_school_id ? (

@@ -112,7 +112,7 @@ export function BrandLink({
 export function AccountBadge({ user }: { user: AuthUser }): ReactNode {
     return (
         <div className="flex min-w-0 items-center gap-2.5">
-            <Avatar name={user.name} size="sm" />
+            <Avatar name={user.name} src={user.avatar_url} size="sm" />
             <div className="min-w-0 leading-tight">
                 <p className="max-w-[18ch] truncate text-[12.5px] font-medium text-ink">{user.name}</p>
                 <p className="truncate text-[11px] text-ink-soft">{user.role_label}</p>
@@ -184,7 +184,7 @@ export function AccountMenu({ user }: { user: AuthUser }): ReactNode {
                     open && 'bg-surface-sunken',
                 )}
             >
-                <Avatar name={user.name} size="sm" />
+                <Avatar name={user.name} src={user.avatar_url} size="sm" />
                 <span className="hidden max-w-[16ch] truncate text-[12.5px] font-medium text-ink md:block">
                     {user.name}
                 </span>
@@ -199,7 +199,7 @@ export function AccountMenu({ user }: { user: AuthUser }): ReactNode {
                 >
                     <div className="border-b border-line px-3.5 py-3">
                         <div className="flex items-center gap-2.5">
-                            <Avatar name={user.name} size="md" />
+                            <Avatar name={user.name} src={user.avatar_url} size="md" />
                             <div className="min-w-0">
                                 <p className="truncate text-[13px] font-semibold text-ink">{user.name}</p>
                                 <p className="truncate text-[11.5px] text-ink-soft">{user.email}</p>

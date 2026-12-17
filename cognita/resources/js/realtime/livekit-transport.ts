@@ -165,7 +165,7 @@ export class LiveKitTransport implements CallTransport {
         let grant: CallGrant;
 
         try {
-            grant = await requestGrant(this.config.classroomId, this.options.tabSession);
+            grant = await requestGrant(this.config.classroomId, this.options.tabSession, this.options.boardSession);
         } catch (error) {
             this.emit({ type: 'phase', phase: null });
             throw error;

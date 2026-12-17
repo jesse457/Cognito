@@ -274,7 +274,7 @@ export default function InstructorDashboard({ learning, stats, courses, classroo
 
                     <SectionCard
                         title={`Your courses (${courses.length})`}
-                        subtitle="This shows progress across the curriculum you have created."
+                        subtitle="How far your enrolled students have progressed through each course."
                         action={
                             <Link
                                 href={routes.instructor.courses}

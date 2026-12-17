@@ -1,5 +1,5 @@
 import type { BoardStroke, BoardSurface } from '@/types';
-import { LASER_TTL_MS } from '@/lib/board';
+import { CLOSED_SHAPE_TOOLS, LASER_TTL_MS } from '@/lib/board';
 
 /**
  * Drawing functions for the board canvases.
@@ -170,7 +170,253 @@ export function drawPaper(
 }
 
 function isShape(tool: BoardStroke['tool']): boolean {
-    return tool === 'rect' || tool === 'ellipse' || tool === 'line' || tool === 'arrow';
+    return (
+        tool === 'rect' ||
+        tool === 'ellipse' ||
+        tool === 'line' ||
+        tool === 'arrow' ||
+        tool === 'triangle' ||
+        tool === 'diamond' ||
+        tool === 'pentagon' ||
+        tool === 'hexagon' ||
+        tool === 'star'
+    );
+}
+
+/** Builds the path of a closed shape inside its bounding box and fills it when a fill color is set. */
+function traceClosedShape(
+    context: CanvasRenderingContext2D,
+    tool: BoardStroke['tool'],
+    left: number,
+    top: number,
+    boxWidth: number,
+    boxHeight: number,
+): void {
+    context.beginPath();
+
+    if (tool === 'rect') {
+        context.rect(left, top, boxWidth, boxHeight);
+
+        return;
+    }
+
+    if (tool === 'ellipse') {
+        context.ellipse(left + boxWidth / 2, top + boxHeight / 2, boxWidth / 2, boxHeight / 2, 0, 0, Math.PI * 2);
+
+        return;
+    }
+
+    if (tool === 'diamond') {
+        context.moveTo(left + boxWidth / 2, top);
+        context.lineTo(left + boxWidth, top + boxHeight / 2);
+        context.lineTo(left + boxWidth / 2, top + boxHeight);
+        context.lineTo(left, top + boxHeight / 2);
+        context.closePath();
+
+        return;
+    }
+
+    if (tool === 'triangle') {
+        polygonPath(context, left, top, boxWidth, boxHeight, 3);
+
+        return;
+    }
+
+    if (tool === 'pentagon') {
+        polygonPath(context, left, top, boxWidth, boxHeight, 5);
+
+        return;
+    }
+
+    if (tool === 'hexagon') {
+        polygonPath(context, left, top, boxWidth, boxHeight, 6);
+
+        return;
+    }
+
+    if (tool === 'star') {
+        starPath(context, left, top, boxWidth, boxHeight);
+
+        return;
+    }
+
+    context.closePath();
+}
+
+function polygonPath(
+    context: CanvasRenderingContext2D,
+    left: number,
+    top: number,
+    boxWidth: number,
+    boxHeight: number,
+    sides: number,
+): void {
+    tracePolygon(context, polygonVertices(left, top, boxWidth, boxHeight, sides));
+}
+
+function starPath(
+    context: CanvasRenderingContext2D,
+    left: number,
+    top: number,
+    boxWidth: number,
+    boxHeight: number,
+): void {
+    tracePolygon(context, starVertices(left, top, boxWidth, boxHeight));
+}
+
+function tracePolygon(context: CanvasRenderingContext2D, vertices: Array<[number, number]>): void {
+    vertices.forEach(([x, y], index) => {
+        if (index === 0) {
+            context.moveTo(x, y);
+        } else {
+            context.lineTo(x, y);
+        }
+    });
+
+    context.closePath();
+}
+
+function polygonVertices(
+    left: number,
+    top: number,
+    boxWidth: number,
+    boxHeight: number,
+    sides: number,
+): Array<[number, number]> {
+    const cx = left + boxWidth / 2;
+    const cy = top + boxHeight / 2;
+    const rx = boxWidth / 2;
+    const ry = boxHeight / 2;
+    const vertices: Array<[number, number]> = [];
+
+    for (let index = 0; index < sides; index += 1) {
+        const angle = -Math.PI / 2 + (index * Math.PI * 2) / sides;
+
+        vertices.push([cx + rx * Math.cos(angle), cy + ry * Math.sin(angle)]);
+    }
+
+    return vertices;
+}
+
+function starVertices(
+    left: number,
+    top: number,
+    boxWidth: number,
+    boxHeight: number,
+): Array<[number, number]> {
+    const cx = left + boxWidth / 2;
+    const cy = top + boxHeight / 2;
+    const points = 5;
+    const vertices: Array<[number, number]> = [];
+
+    for (let index = 0; index < points * 2; index += 1) {
+        const angle = -Math.PI / 2 + (index * Math.PI) / points;
+        const outer = index % 2 === 0;
+
+        vertices.push([
+            cx + (boxWidth / 2) * (outer ? 1 : 0.45) * Math.cos(angle),
+            cy + (boxHeight / 2) * (outer ? 1 : 0.45) * Math.sin(angle),
+        ]);
+    }
+
+    return vertices;
+}
+
+/**
+ * Returns the topmost empty closed shape under a point.
+ *
+ * The paint bucket pours the selected fill colour into shapes that have no
+ * fill yet. Only the visible surface and page are checked, and the most
+ * recently drawn shape wins when shapes overlap.
+ *
+ * @param strokes - The strokes on the board, in drawing order.
+ * @param surface - The visible board surface.
+ * @param page - The visible page.
+ * @param point - The point to test, as fractions of the sheet width and height.
+ * @returns The shape to fill, or null when the point is not inside an empty closed shape.
+ */
+export function fillTargetAt(
+    strokes: BoardStroke[],
+    surface: BoardSurface,
+    page: number,
+    [x, y]: [number, number],
+): BoardStroke | null {
+    let target: BoardStroke | null = null;
+
+    for (const stroke of strokes) {
+        if (stroke.surface !== surface || stroke.page !== page) {
+            continue;
+        }
+
+        if (!CLOSED_SHAPE_TOOLS.includes(stroke.tool) || stroke.points.length < 2) {
+            continue;
+        }
+
+        if (stroke.fill !== undefined && stroke.fill !== '') {
+            continue;
+        }
+
+        if (pointInShape(stroke, x, y)) {
+            target = stroke;
+        }
+    }
+
+    return target;
+}
+
+function pointInShape(stroke: BoardStroke, x: number, y: number): boolean {
+    const [x0, y0] = stroke.points[0];
+    const [x1, y1] = stroke.points[stroke.points.length - 1];
+    const left = Math.min(x0, x1);
+    const top = Math.min(y0, y1);
+    const boxWidth = Math.abs(x1 - x0);
+    const boxHeight = Math.abs(y1 - y0);
+
+    if (boxWidth < 0.0001 || boxHeight < 0.0001) {
+        return false;
+    }
+
+    if (stroke.tool === 'rect') {
+        return x >= left && x <= left + boxWidth && y >= top && y <= top + boxHeight;
+    }
+
+    if (stroke.tool === 'ellipse') {
+        const dx = (x - (left + boxWidth / 2)) / (boxWidth / 2);
+        const dy = (y - (top + boxHeight / 2)) / (boxHeight / 2);
+
+        return dx * dx + dy * dy <= 1;
+    }
+
+    if (stroke.tool === 'diamond') {
+        return (
+            Math.abs(x - (left + boxWidth / 2)) / (boxWidth / 2) +
+                Math.abs(y - (top + boxHeight / 2)) / (boxHeight / 2) <=
+            1
+        );
+    }
+
+    if (stroke.tool === 'star') {
+        return pointInPolygon([x, y], starVertices(left, top, boxWidth, boxHeight));
+    }
+
+    const sides = stroke.tool === 'triangle' ? 3 : stroke.tool === 'pentagon' ? 5 : 6;
+
+    return pointInPolygon([x, y], polygonVertices(left, top, boxWidth, boxHeight, sides));
+}
+
+function pointInPolygon([x, y]: [number, number], vertices: Array<[number, number]>): boolean {
+    let inside = false;
+
+    for (let index = 0, previous = vertices.length - 1; index < vertices.length; previous = index, index += 1) {
+        const [xi, yi] = vertices[index];
+        const [xj, yj] = vertices[previous];
+
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+            inside = !inside;
+        }
+    }
+
+    return inside;
 }
 
 /**
@@ -266,25 +512,14 @@ function drawShape(
     const boxWidth = Math.abs(x1 - x0) * width;
     const boxHeight = Math.abs(y1 - y0) * height;
 
-    if (stroke.tool === 'rect') {
-        context.beginPath();
-        context.rect(left, top, boxWidth, boxHeight);
-        context.stroke();
+    if (stroke.tool !== 'line' && stroke.tool !== 'arrow') {
+        traceClosedShape(context, stroke.tool, left, top, boxWidth, boxHeight);
 
-        return;
-    }
+        if (stroke.fill !== undefined && stroke.fill !== '') {
+            context.fillStyle = stroke.fill;
+            context.fill();
+        }
 
-    if (stroke.tool === 'ellipse') {
-        context.beginPath();
-        context.ellipse(
-            left + boxWidth / 2,
-            top + boxHeight / 2,
-            boxWidth / 2,
-            boxHeight / 2,
-            0,
-            0,
-            Math.PI * 2,
-        );
         context.stroke();
 
         return;
