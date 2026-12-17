@@ -154,8 +154,10 @@ Handy shortcuts inside the call: `B` board, `F` fullscreen, `M` microphone, `H` 
 
 ## Run it locally
 
-Both Compose files live in `cognita/`. In development they run the backing services in
-Docker (PostgreSQL, Redis, MinIO and LiveKit) while the Laravel app runs natively on the host.
+Development Compose lives in `cognita/`. It runs the backing services in Docker (PostgreSQL,
+Redis, MinIO and LiveKit) while the Laravel app runs natively on the host. The production
+stack, including its nginx reverse proxy, lives in the separate
+[`Cognito-prod`](https://github.com/jesse457/Cognito-prod) repository.
 
 | Service | Image | Host port | What it does |
 | --- | --- | --- | --- |
@@ -190,12 +192,12 @@ Open <http://localhost:8000>. A port in use? Override it for the run, e.g.
 
 Configuration notes:
 
-- **LiveKit keys always match.** Both Compose files interpolate `LIVEKIT_KEYS` from
-  `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` in `cognita/.env`, which is also where the app
+- **LiveKit keys always match.** The Compose stacks interpolate `LIVEKIT_KEYS` from
+  `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` in the app environment, which is also where the app
   reads them. Change them there and restart the `livekit` service; server settings live in
-  `cognita/docker/livekit/livekit.yaml`.
+  `cognita/docker/livekit/livekit.yaml` (development) or the `Cognito-prod` repository (production).
 - **Native app, Docker services.** With the app on the host, `cognita/.env` keeps the
-  published `127.0.0.1` host values. In production, `docker-compose.prod.yml` runs the app
+  published `127.0.0.1` host values. In production, the `Cognito-prod` stack runs the app
   in Docker and overrides `DB_HOST=db` and `REDIS_HOST=redis` inside the network.
 - **Frontend changes.** Rebuild assets with `npm run build`, or run `npm run dev` in
   `cognita/` against the same backend.
@@ -221,59 +223,31 @@ and paid courses with sections and lessons, and course assignments.
 
 ## Deploy (Docker)
 
-Production runs from the same repository with one Compose stack — one app container running
-Octane/FrankenPHP plus the queue worker and scheduler under Supervisor, with PostgreSQL,
-Redis, MinIO and LiveKit beside it. Local development above uses the same stack with
-development defaults (worker stopped, `QUEUE_CONNECTION=sync`).
+Production configuration lives in its own repository:
+[`jesse457/Cognito-prod`](https://github.com/jesse457/Cognito-prod). It contains
+`docker-compose.prod.yml`, the nginx reverse-proxy template, `livekit.prod.yaml` and a
+production `.env.example`; the app image is built and published from this repository.
 
 ```bash
-cp cognita/.env.example cognita/.env   # then set production values (below)
-docker compose --env-file cognita/.env -f docker-compose.prod.yml up -d --build
-```
-
-`--env-file` feeds the stack's interpolated secrets (`DB_PASSWORD`, `LIVEKIT_API_*`,
-`AWS_*`) from the same `.env` the app reads, so the values cannot drift apart.
-
-The production stack pulls the app image, it never builds one. Publish yours first
-(any registry) and point `APP_IMAGE` at it:
-
-```bash
+# 1) build and publish the app image from this repository
 docker build -t ghcr.io/<you>/cognito:v1 cognita
 docker push ghcr.io/<you>/cognito:v1
-APP_IMAGE=ghcr.io/<you>/cognito:v1 docker compose --env-file cognita/.env -f docker-compose.prod.yml up -d
+
+# 2) on the server: clone the production repository and configure it
+git clone https://github.com/jesse457/Cognito-prod.git
+cd Cognito-prod
+cp .env.example .env   # fill production values
+# place fullchain.pem + privkey.pem in certs/
+docker compose --env-file .env up -d
 ```
 
-Storage in production is external S3 — `MEDIA_DISK=s3` needs a bucket, and managed
-storage is the recommended choice:
-
-- **AWS S3:** set `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_BUCKET`, leave
-  `AWS_ENDPOINT` empty, create the bucket yourself.
-- **Cloudflare R2:** same variables, plus
-  `AWS_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com` and
-  `AWS_DEFAULT_REGION=auto`; create the bucket in the R2 dashboard.
-- **Self-hosted MinIO (optional):** add `--profile local-storage` to the compose command
-  and `AWS_ENDPOINT=http://minio:9000` to `cognita/.env`; the bundled `mc` service
-  creates the bucket on start.
-
-In `cognita/.env` for production: `APP_ENV=production`, `APP_DEBUG=false`, a real `APP_KEY`
-(`php artisan key:generate`), `APP_URL=https://your-domain`, `QUEUE_CONNECTION=redis`, strong
-`DB_PASSWORD` / `AWS_SECRET_ACCESS_KEY` / `LIVEKIT_API_SECRET` values, and LiveKit pinned to its
-public address instead of following the page host:
-
-```dotenv
-LIVEKIT_URL_MODE=fixed
-LIVEKIT_URL=wss://livekit.your-domain
-```
-
-Octane serves plain HTTP on container port 8000, published as `HTTP_PORT` (default 80) — put
-TLS in front of the app and of LiveKit signalling with your own reverse proxy (the app
-container runs migrations once on first boot when `RUN_MIGRATIONS=1`, and starts its queue
-workers from `SUPERVISOR_WORKER=true`). Open these ports to
-the internet, per the [LiveKit deployment guide](https://docs.livekit.io/transport/self-hosting/deployment/):
-`7880`/`7881` TCP and `7882`/`3478` UDP. Media and TURN must stay direct — no proxy can carry
-them — while signalling rides `wss://` through your proxy. To pass firewalls that block UDP,
-add a TURN domain with its own certificate and uncomment the `tls_port` block in
-`docker/livekit/livekit.prod.yaml`.
+The production stack pulls the app image; it never builds one. It runs one app container with
+Octane/FrankenPHP plus the queue worker and scheduler under Supervisor, with nginx
+terminating TLS, PostgreSQL, Redis, optional MinIO and LiveKit beside it. Set `APP_IMAGE`,
+`APP_DOMAIN` and `LIVEKIT_DOMAIN`, pin `LIVEKIT_URL_MODE=fixed` with
+`LIVEKIT_URL=wss://livekit.your-domain`, and configure storage (`MEDIA_DISK=s3` with AWS S3,
+Cloudflare R2, or `--profile local-storage` for MinIO). See the production repository README
+for the full checklist and the LiveKit TURN/TLS setup.
 
 ## The call server
 
@@ -282,7 +256,8 @@ Two connections must both work: the **signal** WebSocket on 7880 (TCP) and the *
 is almost always the second one.
 
 LiveKit is one service in both Compose stacks, configured by
-`docker/livekit/livekit.yaml` (development) or `livekit.prod.yaml` (production):
+`docker/livekit/livekit.yaml` (development, in this repository) or `livekit.prod.yaml`
+(production, in `Cognito-prod`):
 
 ```bash
 docker compose up -d livekit                       # from the repository root

@@ -1,8 +1,9 @@
 # Cognita LiveKit server (local development)
 #
 # API keys are supplied through LIVEKIT_KEYS in docker-compose.yml so no secret
-# is committed here. For production, terminate TLS at a reverse proxy and use
-# the deployment guide: https://docs.livekit.io/transport/self-hosting/deployment/
+# is committed here. For production, use livekit.prod.yaml in the separate
+# Cognito-prod repository and follow the deployment guide:
+# https://docs.livekit.io/transport/self-hosting/deployment/
 #
 # This is the local-development config, used by the root docker-compose.yml.
 # Browsers need a secure origin (https or localhost) before they will open a
