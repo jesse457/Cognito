@@ -5,6 +5,7 @@ import {
     CalendarCheck,
     ChalkboardTeacher,
     FilePdf,
+    Key,
     LockSimple,
     Microphone,
     Users,
@@ -15,7 +16,9 @@ import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
 import KeyChip from "@/components/ui/KeyChip";
 import FilterBar from "@/components/ui/FilterBar";
-import SearchInput from "@/components/ui/SearchInput";
+import FilterIndicators from "@/components/ui/FilterIndicators";
+import ListToolbar from "@/components/ui/ListToolbar";
+import PageHeader from "@/components/ui/PageHeader";
 import Select from "@/components/ui/Select";
 import Stat from "@/components/ui/Stat";
 import LiveChip from "@/components/ui/LiveChip";
@@ -133,11 +136,6 @@ export default function StudentClassrooms({
         );
     }
 
-    function submit(event: FormEvent): void {
-        event.preventDefault();
-        navigate();
-    }
-
     // Text search updates after a short delay. The course select and live
     // toggle navigate immediately. A submit button for text search only
     // would make the same filter bar behave in two different ways.
@@ -169,23 +167,62 @@ export default function StudentClassrooms({
 
     const filtering =
         filters.q !== "" || filters.course !== null || filters.live;
+    const activeCount = (filters.course !== null ? 1 : 0) + (filters.live ? 1 : 0);
+    const selectedCourse = courses.find((option) => option.id === filters.course) ?? null;
+    const activeIndicators = [
+        ...(selectedCourse === null
+            ? []
+            : [
+                  {
+                      id: "course",
+                      label: "Course",
+                      value: selectedCourse.title,
+                      onRemove: () => {
+                          setCourse("");
+                          navigate({ course: "" });
+                      },
+                  },
+              ]),
+        ...(filters.live
+            ? [
+                  {
+                      id: "live",
+                      label: "Status",
+                      value: "Live only",
+                      onRemove: () => {
+                          setLive(false);
+                          navigate({ live: false });
+                      },
+                  },
+              ]
+            : []),
+    ];
 
     return (
         <>
             <Head title="My classes" />
 
-            <header>
-                <h1 className="page-title">My classes</h1>
-                <p className="page-sub">
-                    Search the classes you joined with a key. Open a class to see its attendance and materials, or
-                    open a live room.
-                </p>
-            </header>
+            <PageHeader
+                eyebrow="My classroom"
+                title="My classes"
+                description="Search the classes you joined with a key. Open a class to see its attendance and materials, or open a live room."
+                actions={
+                    <Button variant="primary" onClick={() => setJoinClass(true)}>
+                        <Key size={15} weight="bold" aria-hidden="true" />
+                        Join with key
+                    </Button>
+                }
+            />
 
-            <form onSubmit={submit} role="search">
-                <div className="flex items-center gap-2.5">
-                    <FilterBar active={filtering}>
-                        <div className="w-[200px]">
+            <ListToolbar
+                value={q}
+                onChange={setQ}
+                placeholder="Search class, course, instructor or key…"
+                ariaLabel="Search classes"
+                filters={
+                    <FilterBar activeCount={activeCount} onReset={reset} align="end">
+                        <label className="block">
+                            <span className="label">Course</span>
                             <Select
                                 value={course}
                                 ariaLabel="Course"
@@ -201,52 +238,29 @@ export default function StudentClassrooms({
                                     })),
                                 ]}
                             />
-                        </div>
+                        </label>
 
-                        <button
-                            type="button"
-                            aria-pressed={live}
-                            onClick={() => {
-                                setLive(!live);
-                                navigate({ live: !live });
-                            }}
-                            className={cn(
-                                "btn btn-sm h-9 shrink-0 border",
-                                live
-                                    ? "border-live/40 bg-live/10 text-live hover:bg-live/15"
-                                    : "border-line-strong bg-surface text-ink-muted hover:text-ink",
-                            )}
-                        >
-                            <span
-                                className={cn(
-                                    "size-1.5 rounded-full",
-                                    live ? "bg-live" : "bg-ink-soft/50",
-                                )}
-                                aria-hidden="true"
+                        <label className="block">
+                            <span className="label">Status</span>
+                            <Select
+                                value={live ? "live" : "all"}
+                                ariaLabel="Status"
+                                onChange={(next) => {
+                                    const nextLive = next === "live";
+                                    setLive(nextLive);
+                                    navigate({ live: nextLive });
+                                }}
+                                options={[
+                                    { value: "all", label: "All classes" },
+                                    { value: "live", label: "Live only" },
+                                ]}
                             />
-                            Live only
-                        </button>
-
-                        {filtering ? (
-                            <button
-                                type="button"
-                                onClick={reset}
-                                className="h-9 shrink-0 text-[13px] font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline"
-                            >
-                                Clear all
-                            </button>
-                        ) : null}
+                        </label>
                     </FilterBar>
+                }
+            />
 
-                    <SearchInput
-                        className="flex-1"
-                        value={q}
-                        onChange={setQ}
-                        placeholder="Class, course, instructor or key"
-                        ariaLabel="Search classes"
-                    />
-                </div>
-            </form>
+            <FilterIndicators indicators={activeIndicators} onClearAll={reset} />
 
             <section className="card" aria-labelledby="class-list-heading">
                 <div className="card-head">
@@ -256,13 +270,20 @@ export default function StudentClassrooms({
                                 ? `${pluralize(classrooms.length, "match")}`
                                 : "All your classes"}
                         </h2>
-                        <p className="meta mt-0.5">
-                            Each class is one group call and one board.
+                        <p className="meta mt-0.5" role="status" aria-live="polite">
+                            {filtering
+                                ? `Showing ${classrooms.length} of ${pluralize(stats.classes, "class")}.`
+                                : "Each class is one group call and one board."}
                         </p>
                     </div>
-                    <span className={cn("chip", stats.live > 0 ? "chip-live" : "chip-neutral")}>
-                        {pluralize(stats.live, "live")}
-                    </span>
+                    <div className="flex items-center gap-2">
+                        {stats.live > 0 ? (
+                            <span className="chip chip-live">{pluralize(stats.live, "live")}</span>
+                        ) : null}
+                        <span className="chip chip-neutral" role="status" aria-live="polite">
+                            {pluralize(classrooms.length, "class")}
+                        </span>
+                    </div>
                 </div>
 
                 {classrooms.length === 0 ? (

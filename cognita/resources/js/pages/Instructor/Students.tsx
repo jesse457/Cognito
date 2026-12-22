@@ -3,13 +3,14 @@ import {
     ArrowRight,
     Users,
 } from '@phosphor-icons/react';
-import { useState } from 'react';
-import type { FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Avatar from '@/components/ui/Avatar';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import FilterBar from '@/components/ui/FilterBar';
-import SearchInput from '@/components/ui/SearchInput';
+import FilterIndicators from '@/components/ui/FilterIndicators';
+import ListToolbar from '@/components/ui/ListToolbar';
+import PageHeader from '@/components/ui/PageHeader';
 import Select from '@/components/ui/Select';
 import Stat from '@/components/ui/Stat';
 import { routes } from '@/lib/routes';
@@ -104,11 +105,13 @@ function StudentStatusChip({ present, attendedToday }: { present: boolean; atten
  */
 export default function InstructorStudents({ filters, stats, classrooms, students }: StudentsPageProps) {
     const [q, setQ] = useState(filters.q);
-    const selected = classrooms.find((classroom) => classroom.id === filters.classroom) ?? null;
+    const [classroom, setClassroom] = useState(filters.classroom === null ? '' : String(filters.classroom));
+    const selected = classrooms.find((option) => String(option.id) === classroom) ?? null;
+    const firstSearch = useRef(true);
 
     function navigate(overrides: { q?: string; classroom?: string } = {}): void {
         const nextQ = overrides.q ?? q;
-        const nextClassroom = overrides.classroom ?? (filters.classroom === null ? '' : String(filters.classroom));
+        const nextClassroom = overrides.classroom ?? classroom;
 
         router.get(
             routes.instructor.students,
@@ -120,29 +123,47 @@ export default function InstructorStudents({ filters, stats, classrooms, student
         );
     }
 
-    function submit(event: FormEvent): void {
-        event.preventDefault();
-        navigate();
-    }
+    useEffect(() => {
+        if (firstSearch.current) {
+            firstSearch.current = false;
+            return;
+        }
+
+        const timer = setTimeout(() => navigate({ q }), 350);
+
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [q]);
 
     function reset(): void {
         setQ('');
+        setClassroom('');
         router.get(routes.instructor.students, {}, { preserveState: true, preserveScroll: true, replace: true });
     }
 
     const filtering = filters.q !== '' || filters.classroom !== null;
+    const activeCount = filters.classroom === null ? 0 : 1;
+    const activeIndicators =
+        selected === null
+            ? []
+            : [
+                  {
+                      id: 'classroom',
+                      label: 'Class',
+                      value: selected.name,
+                      onRemove: reset,
+                  },
+              ];
 
     return (
         <>
             <Head title="Students" />
 
-            <header>
-                <h1 className="page-title">Students</h1>
-                <p className="page-sub">
-                    This list shows everyone enrolled in your classes, with the calls they joined in the last month.
-                    Search by name or email, or filter the list to one class.
-                </p>
-            </header>
+            <PageHeader
+                eyebrow="Teaching"
+                title="Students"
+                description="This list shows everyone enrolled in your classes, with the calls they joined in the last month. Search by name or email, or filter the list to one class."
+            />
 
             <section aria-label="Key metrics">
                 <div className="kpi-row grid-cols-2 xl:grid-cols-4">
@@ -158,42 +179,33 @@ export default function InstructorStudents({ filters, stats, classrooms, student
                 </div>
             </section>
 
-            <form onSubmit={submit} role="search" className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
-                <SearchInput
-                    className="order-1 flex-1"
-                    label="Search"
-                    value={q}
-                    onChange={setQ}
-                    placeholder="Name or email"
-                    ariaLabel="Search students"
-                />
-
-                <div className="order-2 flex items-center gap-2.5 sm:items-end">
-                    <FilterBar active={filtering}>
-                        <label className="w-full sm:w-[240px]">
+            <ListToolbar
+                value={q}
+                onChange={setQ}
+                placeholder="Search name or email…"
+                ariaLabel="Search students"
+                filters={
+                    <FilterBar activeCount={activeCount} onReset={reset} align="end">
+                        <label className="block">
                             <span className="label">Class</span>
                             <Select
-                                value={filters.classroom === null ? '' : String(filters.classroom)}
-                                onChange={(next) => navigate({ classroom: next })}
+                                value={classroom}
+                                ariaLabel="Filter by class"
+                                onChange={(next) => {
+                                    setClassroom(next);
+                                    navigate({ classroom: next });
+                                }}
                                 options={[
                                     { value: '', label: 'All classes' },
-                                    ...classrooms.map((classroom) => ({ value: String(classroom.id), label: classroom.name })),
+                                    ...classrooms.map((option) => ({ value: String(option.id), label: option.name })),
                                 ]}
                             />
                         </label>
-
-                        {filtering ? (
-                            <Button type="button" variant="quiet" className="h-11 sm:h-9" onClick={reset}>
-                                Reset
-                            </Button>
-                        ) : null}
                     </FilterBar>
+                }
+            />
 
-                    <Button type="submit" variant="primary" className="h-11 flex-1 shrink-0 sm:h-9 sm:flex-none">
-                        Search
-                    </Button>
-                </div>
-            </form>
+            <FilterIndicators indicators={activeIndicators} onClearAll={reset} />
 
             <section className="card" aria-labelledby="students-heading">
                 <div className="card-head">
@@ -201,7 +213,7 @@ export default function InstructorStudents({ filters, stats, classrooms, student
                         <h2 id="students-heading" className="section-title">
                             {selected === null ? 'All students' : selected.name}
                         </h2>
-                        <p className="meta mt-0.5">
+                        <p className="meta mt-0.5" role="status" aria-live="polite">
                             {pluralize(students.length, 'student')}
                             {selected === null ? ' across your classes' : ` in ${selected.name}`}.
                         </p>

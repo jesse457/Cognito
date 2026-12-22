@@ -6,7 +6,9 @@ namespace App\Services;
 
 use App\Enums\AssignmentSubmissionStatus;
 use App\Models\Assignment;
+use App\Models\AssignmentDocument;
 use App\Models\AssignmentSubmission;
+use App\Models\AssignmentSubmissionDocument;
 use App\Models\Classroom;
 use App\Models\Course;
 use App\Models\User;
@@ -22,16 +24,17 @@ class AssignmentService
     ) {}
 
     /**
-     * Creates an assignment for a classroom, a course, or both. A classroom assignment also records the course of the classroom for grouping. If no classroom is given, the assignment applies to students enrolled in the course. This method writes the assignment to the database and stores an uploaded handout file if one is given.
+     * Creates an assignment for a classroom, a course, or both. A classroom assignment also records the course of the classroom for grouping. If no classroom is given, the assignment applies to students enrolled in the course. This method writes the assignment to the database and stores any uploaded handout documents.
      *
      * @param  array<string, mixed>  $data
+     * @param  list<UploadedFile>  $files
      */
     public function create(
         User $instructor,
         ?Classroom $classroom,
         ?Course $course,
         array $data,
-        ?UploadedFile $file = null,
+        array $files = [],
     ): Assignment {
         $assignment = Assignment::query()->create([
             'classroom_id' => $classroom?->getKey(),
@@ -45,8 +48,8 @@ class AssignmentService
             'max_points' => $data['max_points'] ?? 100,
         ]);
 
-        if ($file !== null) {
-            $this->storeHandout($assignment, $file);
+        if ($files !== []) {
+            $this->replaceHandout($assignment, $files);
         }
 
         $assignment = $assignment->refresh();
@@ -57,11 +60,12 @@ class AssignmentService
     }
 
     /**
-     * Updates an assignment. Writes the changes to the database and stores a replacement handout file if one is given.
+     * Updates an assignment. Writes the changes to the database and replaces the handout documents when new files are given.
      *
      * @param  array<string, mixed>  $data
+     * @param  list<UploadedFile>  $files
      */
-    public function update(Assignment $assignment, array $data, ?UploadedFile $file = null): Assignment
+    public function update(Assignment $assignment, array $data, array $files = []): Assignment
     {
         $assignment->update([
             'lesson_id' => $data['lesson_id'] ?? null,
@@ -72,33 +76,26 @@ class AssignmentService
             'max_points' => $data['max_points'] ?? 100,
         ]);
 
-        if ($file !== null) {
-            $this->storeHandout($assignment, $file);
+        if ($files !== []) {
+            $this->replaceHandout($assignment, $files);
         }
 
         return $assignment->refresh();
     }
 
-    /** Deletes the handout file for an assignment from the media disk, if one exists. Clears the file fields on the assignment in the database. */
+    /** Deletes all handout documents for an assignment from the media disk and database, and clears the legacy file fields on the assignment. */
     public function deleteHandout(Assignment $assignment): void
     {
-        if ($assignment->file_path !== null) {
-            MediaDisk::of(null)->delete($assignment->file_path);
-            $assignment->forceFill([
-                'file_path' => null,
-                'file_name' => null,
-                'mime_type' => null,
-                'size' => 0,
-            ])->save();
-        }
+        $this->clearHandout($assignment);
     }
 
     /**
-     * Stores a student submission for an assignment, or replaces the student's existing submission. Writes the submission to the database and stores an uploaded file on the media disk if one is given. Any previous submitted file is deleted from the disk.
+     * Stores a student submission for an assignment, or replaces the student's existing submission. Writes the submission to the database and stores any uploaded documents on the media disk. When new files are given, previous submitted files are deleted from the disk.
      *
      * @param  array<string, mixed>  $data
+     * @param  list<UploadedFile>  $files
      */
-    public function submit(User $student, Assignment $assignment, array $data, ?UploadedFile $file = null): AssignmentSubmission
+    public function submit(User $student, Assignment $assignment, array $data, array $files = []): AssignmentSubmission
     {
         $submission = $assignment->submissions()
             ->where('student_id', $student->getKey())
@@ -114,23 +111,16 @@ class AssignmentService
             'graded_by' => null,
         ];
 
-        if ($file !== null) {
-            if ($submission?->file_path !== null) {
-                MediaDisk::of(null)->delete($submission->file_path);
+        if ($files !== []) {
+            if ($submission !== null) {
+                $this->clearSubmissionDocuments($submission);
             }
 
-            $extension = $file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'bin';
-            $path = $file->storeAs(
-                $this->folder($assignment),
-                'submission-'.Str::uuid().'.'.$extension,
-                ['disk' => MediaDisk::name(), 'CacheControl' => 'private, max-age=2592000, immutable'],
-            );
-
             $attributes += [
-                'file_path' => $path,
-                'file_name' => basename($file->getClientOriginalName()),
-                'mime_type' => $this->uploadedMime($file),
-                'size' => max(0, (int) $file->getSize()),
+                'file_path' => null,
+                'file_name' => null,
+                'mime_type' => null,
+                'size' => 0,
             ];
         }
 
@@ -142,6 +132,10 @@ class AssignmentService
         }
 
         $submission->fill($attributes)->save();
+
+        if ($files !== []) {
+            $this->storeSubmissionDocuments($submission, $files);
+        }
 
         return $submission->refresh();
     }
@@ -164,34 +158,138 @@ class AssignmentService
         return $submission->refresh();
     }
 
-    /** Deletes the submitted file for a submission from the media disk, if one exists. This method does not delete the submission record. */
+    /** Deletes the submitted documents for a submission from the media disk and database, without deleting the submission record. */
     public function deleteFile(AssignmentSubmission $submission): void
     {
-        if ($submission->file_path !== null) {
-            MediaDisk::of(null)->delete($submission->file_path);
+        $this->clearSubmissionDocuments($submission);
+    }
+
+    /**
+     * Replaces the handout documents for an assignment.
+     *
+     * @param  list<UploadedFile>  $files
+     */
+    private function replaceHandout(Assignment $assignment, array $files): void
+    {
+        $this->clearHandout($assignment);
+
+        $first = null;
+
+        foreach ($files as $position => $file) {
+            $stored = $this->storeUploadedFile($assignment, $file, 'brief');
+            $document = $assignment->documents()->create($stored + ['position' => $position]);
+            $first ??= $document;
+        }
+
+        if ($first instanceof AssignmentDocument) {
+            $this->syncHandoutLegacyFields($assignment, $first);
         }
     }
 
-    /** Stores a handout file for an assignment on the media disk and saves the file details to the database. Deletes any previous handout file from the disk. */
-    private function storeHandout(Assignment $assignment, UploadedFile $file): void
+    /** Deletes every stored handout file and document row for an assignment and clears the legacy file columns. */
+    private function clearHandout(Assignment $assignment): void
     {
-        if ($assignment->file_path !== null) {
-            MediaDisk::of(null)->delete($assignment->file_path);
+        $paths = $assignment->documents()->pluck('path')->all();
+        $legacyPath = $assignment->file_path;
+
+        if ($legacyPath !== null && ! in_array($legacyPath, $paths, true)) {
+            $paths[] = $legacyPath;
         }
 
+        MediaDisk::of(null)->delete(array_values(array_filter($paths)));
+
+        $assignment->documents()->delete();
+        $assignment->forceFill([
+            'file_path' => null,
+            'file_name' => null,
+            'mime_type' => null,
+            'size' => 0,
+        ])->save();
+    }
+
+    /**
+     * Stores submitted documents for a submission.
+     *
+     * @param  list<UploadedFile>  $files
+     */
+    private function storeSubmissionDocuments(AssignmentSubmission $submission, array $files): void
+    {
+        $first = null;
+
+        foreach ($files as $position => $file) {
+            $stored = $this->storeUploadedFile($submission->assignment, $file, 'submission');
+            $document = $submission->documents()->create($stored + ['position' => $position]);
+            $first ??= $document;
+        }
+
+        if ($first instanceof AssignmentSubmissionDocument) {
+            $this->syncSubmissionLegacyFields($submission, $first);
+        }
+    }
+
+    /** Deletes every stored document and document row for a submission and clears its legacy file columns. */
+    private function clearSubmissionDocuments(AssignmentSubmission $submission): void
+    {
+        $paths = $submission->documents()->pluck('path')->all();
+        $legacyPath = $submission->file_path;
+
+        if ($legacyPath !== null && ! in_array($legacyPath, $paths, true)) {
+            $paths[] = $legacyPath;
+        }
+
+        MediaDisk::of(null)->delete(array_values(array_filter($paths)));
+
+        $submission->documents()->delete();
+        $submission->forceFill([
+            'file_path' => null,
+            'file_name' => null,
+            'mime_type' => null,
+            'size' => 0,
+        ])->save();
+    }
+
+    /** Copies the first document's details onto the assignment's legacy file columns. */
+    private function syncHandoutLegacyFields(Assignment $assignment, AssignmentDocument $document): void
+    {
+        $assignment->forceFill([
+            'file_path' => $document->path,
+            'file_name' => $document->name,
+            'mime_type' => $document->mime_type,
+            'size' => $document->size,
+        ])->save();
+    }
+
+    /** Copies the first document's details onto the submission's legacy file columns. */
+    private function syncSubmissionLegacyFields(AssignmentSubmission $submission, AssignmentSubmissionDocument $document): void
+    {
+        $submission->forceFill([
+            'file_path' => $document->path,
+            'file_name' => $document->name,
+            'mime_type' => $document->mime_type,
+            'size' => $document->size,
+        ])->save();
+    }
+
+    /**
+     * Stores one uploaded file on the media disk.
+     *
+     * @return array{path: string, name: string, mime_type: string, size: int}
+     */
+    private function storeUploadedFile(Assignment $assignment, UploadedFile $file, string $prefix): array
+    {
         $extension = $file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'bin';
         $path = $file->storeAs(
             $this->folder($assignment),
-            'brief-'.Str::uuid().'.'.$extension,
+            $prefix.'-'.Str::uuid().'.'.$extension,
             ['disk' => MediaDisk::name(), 'CacheControl' => 'private, max-age=2592000, immutable'],
         );
 
-        $assignment->forceFill([
-            'file_path' => $path,
-            'file_name' => basename($file->getClientOriginalName()),
+        return [
+            'path' => $path,
+            'name' => basename($file->getClientOriginalName()),
             'mime_type' => $this->uploadedMime($file),
             'size' => max(0, (int) $file->getSize()),
-        ])->save();
+        ];
     }
 
     /** Returns the server-detected MIME type of an upload, falling back to the client value when detection is unavailable. */

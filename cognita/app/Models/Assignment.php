@@ -81,6 +81,12 @@ class Assignment extends Model
         return $this->hasMany(AssignmentSubmission::class);
     }
 
+    /** Returns the attached brief documents relation for this assignment. @return HasMany<AssignmentDocument, $this> */
+    public function documents(): HasMany
+    {
+        return $this->hasMany(AssignmentDocument::class)->orderBy('position')->orderBy('id');
+    }
+
     /** Returns the submission for relation for this assignment. @return HasOne<AssignmentSubmission, $this> */
     public function submissionFor(): HasOne
     {

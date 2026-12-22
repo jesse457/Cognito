@@ -401,6 +401,32 @@ return new class extends Migration
             $table->unique(['assignment_id', 'student_id']);
             $table->index(['student_id', 'status']);
         });
+
+        Schema::create('assignment_documents', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('assignment_id')->constrained('assignments')->cascadeOnDelete();
+            $table->string('path');
+            $table->string('name');
+            $table->string('mime_type')->nullable();
+            $table->unsignedBigInteger('size')->default(0);
+            $table->unsignedSmallInteger('position')->default(0);
+            $table->timestamps();
+
+            $table->index(['assignment_id', 'position']);
+        });
+
+        Schema::create('assignment_submission_documents', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('assignment_submission_id')->constrained('assignment_submissions')->cascadeOnDelete();
+            $table->string('path');
+            $table->string('name');
+            $table->string('mime_type')->nullable();
+            $table->unsignedBigInteger('size')->default(0);
+            $table->unsignedSmallInteger('position')->default(0);
+            $table->timestamps();
+
+            $table->index(['assignment_submission_id', 'position']);
+        });
     }
 
     /**

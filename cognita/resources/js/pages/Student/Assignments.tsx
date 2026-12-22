@@ -1,7 +1,10 @@
 import { Head, Link } from '@inertiajs/react';
 import { ArrowRight, CheckCircle, ClipboardText, Clock } from '@phosphor-icons/react';
+import { useMemo, useState } from 'react';
 import EmptyState from '@/components/ui/EmptyState';
-import { cn, formatMoment } from '@/lib/utils';
+import ListToolbar from '@/components/ui/ListToolbar';
+import PageHeader from '@/components/ui/PageHeader';
+import { cn, formatMoment, pluralize } from '@/lib/utils';
 import type { StudentAssignmentView } from '@/types';
 import { routes } from '@/lib/routes';
 
@@ -27,24 +30,52 @@ interface AssignmentsProps {
  * @returns The assignments list page.
  */
 export default function StudentAssignments({ assignments, stats }: AssignmentsProps) {
+    const [query, setQuery] = useState('');
+
+    const visible = useMemo(() => {
+        const needle = query.trim().toLowerCase();
+
+        if (needle === '') {
+            return assignments;
+        }
+
+        return assignments.filter((assignment) => {
+            const audience = assignment.audience ?? assignment.classroom ?? assignment.course ?? 'Course';
+            const haystack = `${assignment.title} ${assignment.description ?? ''} ${audience}`.toLowerCase();
+
+            return haystack.includes(needle);
+        });
+    }, [assignments, query]);
+
     return (
         <>
             <Head title="Assignments" />
 
-            <header>
-                <p className="eyebrow">My classroom</p>
-                <h1 className="page-title mt-1.5">Assignments</h1>
-                <p className="page-sub max-w-[72ch]">
-                    This page lists work set by your instructors for a class or a whole course. Submit an answer or a
-                    file, then see your grade and feedback here.
-                </p>
-            </header>
+            <PageHeader
+                eyebrow="My classroom"
+                title="Assignments"
+                description="This page lists work set by your instructors for a class or a whole course. Submit an answer or a file, then see your grade and feedback here."
+            />
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
                 <span className="chip chip-neutral">{stats.total} total</span>
                 <span className="chip chip-brand">{stats.submitted} submitted</span>
                 <span className="chip chip-live">{stats.graded} graded</span>
+                {query.trim() !== '' ? (
+                    <p className="meta ml-auto" role="status" aria-live="polite">
+                        Showing {visible.length} of {pluralize(assignments.length, 'assignment')}
+                    </p>
+                ) : null}
             </div>
+
+            {assignments.length > 0 ? (
+                <ListToolbar
+                    value={query}
+                    onChange={setQuery}
+                    placeholder="Search assignments…"
+                    ariaLabel="Search assignments"
+                />
+            ) : null}
 
             {assignments.length === 0 ? (
                 <div className="card">
@@ -53,9 +84,21 @@ export default function StudentAssignments({ assignments, stats }: AssignmentsPr
                         body="When an instructor sets work for one of your classes or courses, it will show up here."
                     />
                 </div>
+            ) : visible.length === 0 ? (
+                <div className="card">
+                    <EmptyState
+                        title="No assignments match"
+                        body="Try another word, or clear the search to see every assignment."
+                        action={
+                            <button type="button" className="btn btn-outline" onClick={() => setQuery('')}>
+                                Clear search
+                            </button>
+                        }
+                    />
+                </div>
             ) : (
                 <ul className="flex flex-col gap-3">
-                    {assignments.map((assignment) => {
+                    {visible.map((assignment) => {
                         const submission = assignment.submission;
                         const audience = assignment.audience ?? assignment.classroom ?? assignment.course ?? 'Course';
 

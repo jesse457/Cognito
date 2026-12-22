@@ -6,6 +6,8 @@ import {
 } from '@phosphor-icons/react';
 import EmptyState from '@/components/ui/EmptyState';
 import FilterBar from '@/components/ui/FilterBar';
+import FilterIndicators from '@/components/ui/FilterIndicators';
+import PageHeader from '@/components/ui/PageHeader';
 import Select from '@/components/ui/Select';
 import LiveChip from '@/components/ui/LiveChip';
 import { routes } from '@/lib/routes';
@@ -101,33 +103,45 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
         );
     }
 
+    const activeCount = filters.classroom === null ? 0 : 1;
+    const activeIndicators =
+        selected === null
+            ? []
+            : [
+                  {
+                      id: 'classroom',
+                      label: 'Class',
+                      value: selected.name,
+                      onRemove: () => showClass(''),
+                  },
+              ];
+
     return (
         <>
             <Head title="Attendance" />
 
-            <header className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                    <h1 className="page-title">Attendance</h1>
-                    <p className="page-sub">
-                        This list shows every call you joined. It is recorded automatically and uses the same register
-                        as your instructor sees.
-                    </p>
-                </div>
+            <PageHeader
+                eyebrow="My classroom"
+                title="Attendance"
+                description="This list shows every call you joined. It is recorded automatically and uses the same register as your instructor sees."
+                actions={
+                    <FilterBar activeCount={activeCount} onReset={() => showClass('')} align="end">
+                        <label className="block">
+                            <span className="label">Class</span>
+                            <Select
+                                value={filters.classroom === null ? '' : String(filters.classroom)}
+                                onChange={showClass}
+                                options={[
+                                    { value: '', label: 'All classes' },
+                                    ...classrooms.map((classroom) => ({ value: String(classroom.id), label: classroom.name })),
+                                ]}
+                            />
+                        </label>
+                    </FilterBar>
+                }
+            />
 
-                <FilterBar active={filters.classroom !== null}>
-                    <label className="w-[260px]">
-                        <span className="label">Class</span>
-                        <Select
-                            value={filters.classroom === null ? '' : String(filters.classroom)}
-                            onChange={showClass}
-                            options={[
-                                { value: '', label: 'All classes' },
-                                ...classrooms.map((classroom) => ({ value: String(classroom.id), label: classroom.name })),
-                            ]}
-                        />
-                    </label>
-                </FilterBar>
-            </header>
+            <FilterIndicators indicators={activeIndicators} onClearAll={() => showClass('')} />
 
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
                 <section className="card" aria-labelledby="history-heading">
@@ -138,7 +152,9 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
                             </h2>
                             <p className="meta mt-0.5">Newest first. The last {filters.days} days are kept here.</p>
                         </div>
-                        <span className="chip chip-neutral">{pluralize(sessions.length, 'row')}</span>
+                        <span className="chip chip-neutral" role="status" aria-live="polite">
+                            {pluralize(sessions.length, 'row')}
+                        </span>
                     </div>
 
                     {sessions.length === 0 ? (

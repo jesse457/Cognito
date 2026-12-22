@@ -6,7 +6,6 @@ import {
     CheckCircle,
     Clock,
     Exam,
-    FileArrowDown,
     FolderOpen,
     Lightbulb,
     ListBullets,
@@ -25,6 +24,7 @@ import DocumentViewer from '@/components/lesson/DocumentViewer';
 import VideoPlayer from '@/components/lesson/VideoPlayer';
 import MediaPicker, { type MediaPickerItem } from '@/components/ui/MediaPicker';
 import EmptyState from '@/components/ui/EmptyState';
+import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { embedUrl } from '@/lib/embed';
 import { routes } from '@/lib/routes';
 import { cn } from '@/lib/utils';
@@ -198,17 +198,13 @@ export default function StudentLesson({
         <>
             <Head title={lesson.title} />
 
-            <nav className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
-                <Link href={routes.student.courses} className="hover:text-ink">Courses</Link>
-                <span aria-hidden="true">/</span>
-                <Link href={routes.student.course(lesson.course.id)} className="hover:text-ink">{lesson.course.title}</Link>
-                {lesson.section ? (
-                    <>
-                        <span aria-hidden="true">/</span>
-                        <span className="text-ink">{lesson.section}</span>
-                    </>
-                ) : null}
-            </nav>
+            <Breadcrumbs
+                items={[
+                    { label: 'Courses', href: routes.student.courses },
+                    { label: lesson.course.title, href: routes.student.course(lesson.course.id) },
+                    ...(lesson.section ? [{ label: lesson.section }] : []),
+                ]}
+            />
 
             <header className="relative overflow-hidden rounded-2xl border border-line bg-surface">
                 <div className="pointer-events-none absolute -top-20 right-0 h-56 w-56 rounded-full bg-brand-soft/70 blur-3xl" aria-hidden="true" />

@@ -13,6 +13,7 @@ import {
 } from '@phosphor-icons/react';
 import CourseCover from '@/components/learning/CourseCover';
 import EmptyState from '@/components/ui/EmptyState';
+import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { csrfToken } from '@/lib/http';
 import { routes } from '@/lib/routes';
 import { formatMoment, pluralize } from '@/lib/utils';
@@ -98,11 +99,12 @@ export default function StudentCourse({
         <>
             <Head title={course.title} />
 
-            <nav className="flex items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
-                <Link href={routes.student.courses} className="hover:text-ink">Courses</Link>
-                <span aria-hidden="true">/</span>
-                <span className="text-ink">{course.title}</span>
-            </nav>
+            <Breadcrumbs
+                items={[
+                    { label: 'Courses', href: routes.student.courses },
+                    { label: course.title },
+                ]}
+            />
 
             {!enrolled || locked ? (
                 <div className="rounded-xl border border-warn/30 bg-warn-soft/50 p-4 text-[13px] text-ink-muted">

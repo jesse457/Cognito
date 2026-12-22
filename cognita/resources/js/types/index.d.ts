@@ -814,6 +814,23 @@ export type TutorStreamEvent =
 // Class assignment types.
 
 /**
+ * One document attached to an assignment brief or student submission.
+ *
+ * @property id - The document identifier.
+ * @property file_name - The original document file name.
+ * @property mime_type - The document MIME type, or null.
+ * @property preview_kind - How the browser can preview the file, or null for a download-only file.
+ * @property size - The document size in bytes.
+ */
+export interface AssignmentDocumentView {
+    id: number;
+    file_name: string;
+    mime_type: string | null;
+    preview_kind: 'image' | 'pdf' | null;
+    size: number;
+}
+
+/**
  * A student submission for an assignment.
  *
  * @property id - The submission identifier.
@@ -840,6 +857,7 @@ export interface AssignmentSubmissionView {
     mime_type?: string | null;
     preview_kind?: 'image' | 'pdf' | null;
     has_file: boolean;
+    documents?: AssignmentDocumentView[];
     assignment_id: number;
     status: 'submitted' | 'graded';
     grade: number | null;
@@ -912,6 +930,7 @@ export interface AssignmentDetailView {
     mime_type: string | null;
     preview_kind: 'image' | 'pdf' | null;
     has_file: boolean;
+    documents?: AssignmentDocumentView[];
 }
 
 /**

@@ -1,11 +1,13 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft, CheckCircle, Trash } from '@phosphor-icons/react';
+import AttachmentGallery from '@/components/assignments/AttachmentGallery';
 import AttachmentPreview from '@/components/assignments/AttachmentPreview';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import DateTimePicker from '@/components/ui/DateTimePicker';
 import type { ConfirmRequest } from '@/components/ui/ConfirmDialog';
 import FilePicker from '@/components/ui/FilePicker';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
+import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { cn, formatMoment } from '@/lib/utils';
 import { routes } from '@/lib/routes';
 import { useState } from 'react';
@@ -63,7 +65,14 @@ function SubmissionCard({ assignment, submission }: { assignment: AssignmentDeta
                         </p>
                     </div>
                 ) : null}
-                {submission.has_file ? (
+                {(submission.documents ?? []).length > 0 ? (
+                    <AttachmentGallery
+                        documents={submission.documents ?? []}
+                        urlFor={(document) =>
+                            routes.instructor.assignmentSubmissionDocument(assignment.id, submission.id, document.id)
+                        }
+                    />
+                ) : submission.has_file ? (
                     <AttachmentPreview
                         fileName={submission.file_name}
                         kind={submission.preview_kind ?? null}
@@ -128,14 +137,14 @@ export default function InstructorAssignment({ assignment, submissions }: Assign
         instructions: string;
         due_at: string;
         max_points: string;
-        file: File | null;
+        files: File[];
     }>({
         title: assignment.title,
         description: assignment.description ?? '',
         instructions: assignment.instructions ?? '',
         due_at: assignment.due_at?.slice(0, 16) ?? '',
         max_points: assignment.max_points.toString(),
-        file: null,
+        files: [],
     });
     const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
 
@@ -147,11 +156,12 @@ export default function InstructorAssignment({ assignment, submissions }: Assign
         <>
             <Head title={assignment.title} />
 
-            <nav className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
-                <Link href={routes.instructor.assignments} className="hover:text-ink">Assignments</Link>
-                <span aria-hidden="true">/</span>
-                <span className="text-ink">{assignment.title}</span>
-            </nav>
+            <Breadcrumbs
+                items={[
+                    { label: 'Assignments', href: routes.instructor.assignments },
+                    { label: assignment.title },
+                ]}
+            />
 
             <header className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
@@ -188,16 +198,26 @@ export default function InstructorAssignment({ assignment, submissions }: Assign
                             <div className="card-head">
                                 <div>
                                     <p className="eyebrow">Brief</p>
-                                    <h2 className="section-title mt-1">Attached file</h2>
+                                    <h2 className="section-title mt-1">Attached files</h2>
                                 </div>
+                                <span className="chip chip-neutral">{(assignment.documents ?? []).length}</span>
                             </div>
                             <div className="px-4 py-4">
-                                <AttachmentPreview
-                                    fileName={assignment.file_name}
-                                    kind={assignment.preview_kind}
-                                    url={routes.instructor.assignmentBrief(assignment.id)}
-                                    title={`${assignment.title} brief`}
-                                />
+                                {(assignment.documents ?? []).length > 0 ? (
+                                    <AttachmentGallery
+                                        documents={assignment.documents ?? []}
+                                        urlFor={(document) =>
+                                            routes.instructor.assignmentDocument(assignment.id, document.id)
+                                        }
+                                    />
+                                ) : (
+                                    <AttachmentPreview
+                                        fileName={assignment.file_name}
+                                        kind={assignment.preview_kind}
+                                        url={routes.instructor.assignmentBrief(assignment.id)}
+                                        title={`${assignment.title} brief`}
+                                    />
+                                )}
                             </div>
                         </div>
                     ) : null}
@@ -244,17 +264,19 @@ export default function InstructorAssignment({ assignment, submissions }: Assign
                             </Field>
                         </div>
                         <Field
-                            label={assignment.file_name ? 'Replace brief' : 'Brief (optional)'}
-                            error={form.errors.file}
-                            hint="Up to 10 MB. Images and PDFs preview in the app; students can download any file."
+                            label={(assignment.documents ?? []).length > 0 ? 'Replace brief documents' : 'Brief documents (optional)'}
+                            error={form.errors.files}
+                            hint="Add up to 10 files, 10 MB each. Adding files here replaces the current brief documents."
                         >
                             {(id) => (
                                 <FilePicker
-                                    file={form.data.file}
-                                    label="Choose a brief file, or drag and drop it here"
-                                    accept="application/pdf,image/png,image/jpeg,image/webp,image/gif"
+                                    multiple
+                                    maxFiles={10}
+                                    files={form.data.files}
+                                    label="Add brief documents, or drag and drop them here"
+                                    accept="application/pdf,image/png,image/jpeg,image/webp,image/gif,.doc,.docx,.txt,.rtf,.ppt,.pptx,.xls,.xlsx,.csv"
                                     disabled={form.processing}
-                                    onChange={(file) => form.setData('file', file)}
+                                    onFilesChange={(files) => form.setData('files', files)}
                                 />
                             )}
                         </Field>

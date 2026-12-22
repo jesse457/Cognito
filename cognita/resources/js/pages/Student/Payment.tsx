@@ -1,6 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
-    ArrowLeft,
     ArrowRight,
     Bank,
     CheckCircle,
@@ -12,6 +11,7 @@ import {
 } from '@phosphor-icons/react';
 import type { FormEvent } from 'react';
 import Button from '@/components/ui/Button';
+import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { csrfToken } from '@/lib/http';
 import { routes } from '@/lib/routes';
 import type { PaymentState } from '@/types';
@@ -63,16 +63,13 @@ export default function StudentPayment({ course, payment, checkout_result: check
         <>
             <Head title={`Pay for ${course.title}`} />
 
-            <nav className="flex items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
-                <Link href={routes.student.courses} className="inline-flex items-center gap-1 hover:text-ink">
-                    <ArrowLeft size={13} aria-hidden="true" />
-                    Courses
-                </Link>
-                <span aria-hidden="true">/</span>
-                <Link href={routes.student.course(course.id)} className="hover:text-ink">{course.title}</Link>
-                <span aria-hidden="true">/</span>
-                <span className="text-ink">Payment</span>
-            </nav>
+            <Breadcrumbs
+                items={[
+                    { label: 'Courses', href: routes.student.courses },
+                    { label: course.title, href: routes.student.course(course.id) },
+                    { label: 'Payment' },
+                ]}
+            />
 
             <header className="flex flex-wrap items-end justify-between gap-4">
                 <div className="min-w-0">

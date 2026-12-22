@@ -1,8 +1,10 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight, CheckCircle, Clock, FileArrowUp } from '@phosphor-icons/react';
+import AttachmentGallery from '@/components/assignments/AttachmentGallery';
 import AttachmentPreview from '@/components/assignments/AttachmentPreview';
 import FilePicker from '@/components/ui/FilePicker';
 import { Field, TextArea } from '@/components/ui/Field';
+import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { routes } from '@/lib/routes';
 import { cn, formatMoment } from '@/lib/utils';
 import type { AssignmentDetailView, AssignmentSubmissionView } from '@/types';
@@ -30,9 +32,9 @@ interface AssignmentProps {
  * @returns The assignment detail page.
  */
 export default function StudentAssignment({ assignment, submission }: AssignmentProps) {
-    const form = useForm<{ body: string; file: File | null }>({
+    const form = useForm<{ body: string; files: File[] }>({
         body: submission?.body ?? '',
-        file: null,
+        files: [],
     });
     const graded = submission?.status === 'graded';
     const duePassed =
@@ -51,11 +53,12 @@ export default function StudentAssignment({ assignment, submission }: Assignment
         <>
             <Head title={assignment.title} />
 
-            <nav className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
-                <Link href={routes.student.assignments} className="hover:text-ink">Assignments</Link>
-                <span aria-hidden="true">/</span>
-                <span className="text-ink">{assignment.title}</span>
-            </nav>
+            <Breadcrumbs
+                items={[
+                    { label: 'Assignments', href: routes.student.assignments },
+                    { label: assignment.title },
+                ]}
+            />
 
             <header className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
@@ -100,15 +103,24 @@ export default function StudentAssignment({ assignment, submission }: Assignment
                                 {assignment.instructions ?? assignment.description ?? 'No extra instructions were added.'}
                             </p>
                         </div>
-                        {assignment.has_file ? (
+                        {(assignment.documents ?? []).length > 0 || assignment.has_file ? (
                             <div className="border-t border-line px-4 py-4">
                                 <p className="eyebrow mb-2">Attached brief</p>
-                                <AttachmentPreview
-                                    fileName={assignment.file_name}
-                                    kind={assignment.preview_kind}
-                                    url={routes.student.assignmentBrief(assignment.id)}
-                                    title={`${assignment.title} brief`}
-                                />
+                                {(assignment.documents ?? []).length > 0 ? (
+                                    <AttachmentGallery
+                                        documents={assignment.documents ?? []}
+                                        urlFor={(document) =>
+                                            routes.student.assignmentDocument(assignment.id, document.id)
+                                        }
+                                    />
+                                ) : (
+                                    <AttachmentPreview
+                                        fileName={assignment.file_name}
+                                        kind={assignment.preview_kind}
+                                        url={routes.student.assignmentBrief(assignment.id)}
+                                        title={`${assignment.title} brief`}
+                                    />
+                                )}
                             </div>
                         ) : null}
                     </div>
@@ -136,15 +148,27 @@ export default function StudentAssignment({ assignment, submission }: Assignment
                                         </p>
                                     </div>
                                 ) : null}
-                                {submission?.has_file ? (
+                                {submission !== null && ((submission.documents ?? []).length > 0 || submission.has_file) ? (
                                     <div className="mt-4">
-                                        <p className="eyebrow mb-2">Your file</p>
-                                        <AttachmentPreview
-                                            fileName={submission.file_name}
-                                            kind={submission.preview_kind ?? null}
-                                            url={routes.student.assignmentFile(submission.assignment_id)}
-                                            title={`${assignment.title} submission`}
-                                        />
+                                        <p className="eyebrow mb-2">Your files</p>
+                                        {(submission.documents ?? []).length > 0 ? (
+                                            <AttachmentGallery
+                                                documents={submission.documents ?? []}
+                                                urlFor={(document) =>
+                                                    routes.student.assignmentSubmissionDocument(
+                                                        submission.assignment_id,
+                                                        document.id,
+                                                    )
+                                                }
+                                            />
+                                        ) : (
+                                            <AttachmentPreview
+                                                fileName={submission.file_name}
+                                                kind={submission.preview_kind ?? null}
+                                                url={routes.student.assignmentFile(submission.assignment_id)}
+                                                title={`${assignment.title} submission`}
+                                            />
+                                        )}
                                     </div>
                                 ) : null}
                             </div>
@@ -176,14 +200,20 @@ export default function StudentAssignment({ assignment, submission }: Assignment
                                     />
                                 )}
                             </Field>
-                            <Field label="File (optional)" error={form.errors.file} hint="Up to 10 MB. Images and PDFs preview here; other files can be downloaded.">
+                            <Field
+                                label="Files (optional)"
+                                error={form.errors.files}
+                                hint="Add up to 10 files, 10 MB each. Images and PDFs preview here; other files can be downloaded."
+                            >
                                 {(id) => (
                                     <FilePicker
-                                        file={form.data.file}
-                                        label="Choose a file to attach, or drag and drop it here"
-                                        accept="application/pdf,image/png,image/jpeg,image/webp,image/gif"
+                                        multiple
+                                        maxFiles={10}
+                                        files={form.data.files}
+                                        label="Add files to attach, or drag and drop them here"
+                                        accept="application/pdf,image/png,image/jpeg,image/webp,image/gif,.doc,.docx,.txt,.rtf,.ppt,.pptx,.xls,.xlsx,.csv"
                                         disabled={duePassed || form.processing}
-                                        onChange={(file) => form.setData('file', file)}
+                                        onFilesChange={(files) => form.setData('files', files)}
                                     />
                                 )}
                             </Field>
@@ -197,15 +227,27 @@ export default function StudentAssignment({ assignment, submission }: Assignment
                                     {!duePassed ? <ArrowRight size={15} weight="bold" aria-hidden="true" /> : null}
                                 </button>
                             </div>
-                            {submission?.has_file ? (
+                            {submission !== null && ((submission.documents ?? []).length > 0 || submission.has_file) ? (
                                 <div>
-                                    <p className="eyebrow mb-2">Your file</p>
-                                    <AttachmentPreview
-                                        fileName={submission.file_name}
-                                        kind={submission.preview_kind ?? null}
-                                        url={routes.student.assignmentFile(submission.assignment_id)}
-                                        title={`${assignment.title} submission`}
-                                    />
+                                    <p className="eyebrow mb-2">Your files</p>
+                                    {(submission.documents ?? []).length > 0 ? (
+                                        <AttachmentGallery
+                                            documents={submission.documents ?? []}
+                                            urlFor={(document) =>
+                                                routes.student.assignmentSubmissionDocument(
+                                                    submission.assignment_id,
+                                                    document.id,
+                                                )
+                                            }
+                                        />
+                                    ) : (
+                                        <AttachmentPreview
+                                            fileName={submission.file_name}
+                                            kind={submission.preview_kind ?? null}
+                                            url={routes.student.assignmentFile(submission.assignment_id)}
+                                            title={`${assignment.title} submission`}
+                                        />
+                                    )}
                                 </div>
                             ) : null}
                         </form>

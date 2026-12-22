@@ -3,12 +3,11 @@ import {
     ArrowRight,
     FilePdf,
 } from '@phosphor-icons/react';
-import { useState } from 'react';
-import type { FormEvent } from 'react';
-import Button from '@/components/ui/Button';
+import { useEffect, useRef, useState } from 'react';
 import EmptyState from '@/components/ui/EmptyState';
-import SearchInput from '@/components/ui/SearchInput';
+import ListToolbar from '@/components/ui/ListToolbar';
 import MediaPicker from '@/components/ui/MediaPicker';
+import PageHeader from '@/components/ui/PageHeader';
 import { routes } from '@/lib/routes';
 import { pluralize } from '@/lib/utils';
 
@@ -77,65 +76,51 @@ export default function StudentMaterials({ filters, stats, documents }: Material
         {},
     );
 
-    function submit(event: FormEvent): void {
-        event.preventDefault();
-        router.get(
-            routes.student.materials,
-            q.trim() === '' ? {} : { q: q.trim() },
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
-    }
+    const firstSearch = useRef(true);
+
+    useEffect(() => {
+        if (firstSearch.current) {
+            firstSearch.current = false;
+            return;
+        }
+
+        const timer = setTimeout(() => {
+            router.get(
+                routes.student.materials,
+                q.trim() === '' ? {} : { q: q.trim() },
+                { preserveState: true, preserveScroll: true, replace: true },
+            );
+        }, 350);
+
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [q]);
 
     return (
         <>
             <Head title="Materials" />
 
-            <header>
-                <h1 className="page-title">Materials</h1>
-                <p className="page-sub">
-                    This page lists every PDF attached to a class you joined. It is the same library that the live
-                    board presents. You can read these PDFs between calls.
-                </p>
-            </header>
+            <PageHeader
+                eyebrow="My classroom"
+                title="Materials"
+                description="This page lists every PDF attached to a class you joined. It is the same library that the live board presents. You can read these PDFs between calls."
+            />
 
-            <form onSubmit={submit} className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
-                <SearchInput
-                    className="flex-1"
-                    label="Search materials"
-                    value={q}
-                    onChange={setQ}
-                    placeholder="File name"
-                    ariaLabel="Search materials by file name"
-                />
-                <div className="flex gap-2">
-                    <Button type="submit" variant="primary">
-                        Search
-                    </Button>
-                    {filters.q !== '' ? (
-                        <Button
-                            type="button"
-                            variant="quiet"
-                            onClick={() => {
-                                setQ('');
-                                router.get(
-                                    routes.student.materials,
-                                    {},
-                                    { preserveState: true, preserveScroll: true, replace: true },
-                                );
-                            }}
-                        >
-                            Clear
-                        </Button>
-                    ) : null}
-                </div>
-            </form>
+            <ListToolbar
+                value={q}
+                onChange={setQ}
+                placeholder="Search materials by name…"
+                ariaLabel="Search materials by file name"
+            />
 
             <section aria-labelledby="library-heading" className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 id="library-heading" className="section-title">
                         {filters.q === '' ? 'Your library' : `Results for “${filters.q}”`}
                     </h2>
-                    <p className="meta">{pluralize(documents.length, 'file')} across {pluralize(Object.keys(grouped).length, 'class')}.</p>
+                    <p className="meta" role="status" aria-live="polite">
+                        {pluralize(documents.length, 'file')} across {pluralize(Object.keys(grouped).length, 'class')}.
+                    </p>
                 </div>
 
                 {documents.length === 0 ? (
@@ -152,7 +137,11 @@ export default function StudentMaterials({ filters, stats, documents }: Material
                                     <Link href={routes.student.classrooms} className="btn btn-outline">
                                         Open my classes
                                     </Link>
-                                ) : undefined
+                                ) : (
+                                    <button type="button" className="btn btn-outline" onClick={() => setQ('')}>
+                                        Clear search
+                                    </button>
+                                )
                             }
                         />
                     </div>

@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Enums\AssignmentSubmissionStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** Stores one student's submission for an assignment. */
 class AssignmentSubmission extends Model
@@ -54,6 +55,14 @@ class AssignmentSubmission extends Model
     public function student(): BelongsTo
     {
         return $this->belongsTo(User::class, 'student_id');
+    }
+
+    /** Returns the attached documents relation for this submission. @return HasMany<AssignmentSubmissionDocument, $this> */
+    public function documents(): HasMany
+    {
+        return $this->hasMany(AssignmentSubmissionDocument::class, 'assignment_submission_id')
+            ->orderBy('position')
+            ->orderBy('id');
     }
 
     /** Returns the grader relation for this assignment submission. @return BelongsTo<User, $this> */

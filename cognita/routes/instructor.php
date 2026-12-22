@@ -99,6 +99,9 @@ Route::get('assignments/{assignment}', [AssignmentController::class, 'show'])
 Route::get('assignments/{assignment}/brief', [AssignmentController::class, 'brief'])
     ->whereNumber('assignment')
     ->name('assignments.brief');
+Route::get('assignments/{assignment}/documents/{document}', [AssignmentController::class, 'document'])
+    ->whereNumber(['assignment', 'document'])
+    ->name('assignments.documents.show');
 Route::patch('assignments/{assignment}', [AssignmentController::class, 'update'])
     ->whereNumber('assignment')
     ->name('assignments.update');
@@ -108,6 +111,9 @@ Route::delete('assignments/{assignment}', [AssignmentController::class, 'destroy
 Route::get('assignments/{assignment}/submissions/{submission}/file', [AssignmentController::class, 'file'])
     ->whereNumber(['assignment', 'submission'])
     ->name('assignments.submissions.file');
+Route::get('assignments/{assignment}/submissions/{submission}/documents/{document}', [AssignmentController::class, 'submissionDocument'])
+    ->whereNumber(['assignment', 'submission', 'document'])
+    ->name('assignments.submissions.documents.show');
 Route::patch('assignments/{assignment}/submissions/{submission}', [AssignmentController::class, 'grade'])
     ->whereNumber(['assignment', 'submission'])
     ->name('assignments.submissions.grade');

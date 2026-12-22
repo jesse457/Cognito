@@ -5,7 +5,9 @@ import { useMemo, useState } from 'react';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import FilterBar from '@/components/ui/FilterBar';
-import SearchInput from '@/components/ui/SearchInput';
+import FilterIndicators from '@/components/ui/FilterIndicators';
+import ListToolbar from '@/components/ui/ListToolbar';
+import PageHeader from '@/components/ui/PageHeader';
 import Select from '@/components/ui/Select';
 import { routes } from '@/lib/routes';
 import { pluralize } from '@/lib/utils';
@@ -111,7 +113,18 @@ export default function StudentCourses({
         });
     }, [access, explore, query, sort]);
 
-    const filtering = query.trim() !== '' || access !== 'all';
+    const activeCount = access === 'all' ? 0 : 1;
+    const activeIndicators =
+        access === 'all'
+            ? []
+            : [
+                  {
+                      id: 'access',
+                      label: 'Access',
+                      value: access === 'free' ? 'Free' : 'Paid',
+                      onRemove: () => setAccess('all'),
+                  },
+              ];
 
     function reset(): void {
         setQuery('');
@@ -123,14 +136,11 @@ export default function StudentCourses({
         <>
             <Head title="Courses" />
 
-            <header>
-                <p className="eyebrow">Community · Learning</p>
-                <h1 className="page-title mt-1.5">Courses</h1>
-                <p className="page-sub max-w-[72ch]">
-                    Your courses are listed first, with their progress. The rest of the catalogue is below. It includes
-                    free and paid courses you have not joined yet.
-                </p>
-            </header>
+            <PageHeader
+                eyebrow="My classroom"
+                title="Courses"
+                description="Your courses are listed first, with their progress. The rest of the catalogue is below. It includes free and paid courses you have not joined yet."
+            />
 
             <section aria-labelledby="my-courses-heading" className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-end justify-between gap-3">
@@ -259,54 +269,48 @@ export default function StudentCourses({
                         <h2 id="explore-heading" className="section-title">Explore courses</h2>
                         <p className="meta mt-0.5">New courses are listed here. Courses you have joined are not listed here.</p>
                     </div>
-                    {filtering ? (
-                        <p className="meta">Showing {visible.length} of {explore.length} courses</p>
-                    ) : null}
+                    <p className="meta" role="status" aria-live="polite">
+                        {visible.length} of {pluralize(explore.length, 'course')}
+                    </p>
                 </div>
 
-                <div className="flex items-center gap-2.5">
-                    <FilterBar active={access !== 'all'}>
-                        <label className="w-[170px]">
-                            <span className="label">Access</span>
-                            <Select
-                                value={access}
-                                onChange={(value) => setAccess(value as AccessFilter)}
-                                options={[
-                                    { value: 'all', label: 'All courses' },
-                                    { value: 'free', label: 'Free' },
-                                    { value: 'paid', label: 'Paid' },
-                                ]}
-                            />
-                        </label>
+                <ListToolbar
+                    value={query}
+                    onChange={setQuery}
+                    placeholder="Search course, teacher or topic…"
+                    ariaLabel="Search courses"
+                    filters={
+                        <FilterBar activeCount={activeCount} onReset={reset} align="end">
+                            <label className="block">
+                                <span className="label">Access</span>
+                                <Select
+                                    value={access}
+                                    onChange={(value) => setAccess(value as AccessFilter)}
+                                    options={[
+                                        { value: 'all', label: 'All courses' },
+                                        { value: 'free', label: 'Free' },
+                                        { value: 'paid', label: 'Paid' },
+                                    ]}
+                                />
+                            </label>
 
-                        <label className="w-[190px]">
-                            <span className="label">Sort by</span>
-                            <Select
-                                value={sort}
-                                onChange={(value) => setSort(value as CourseSort)}
-                                options={[
-                                    { value: 'title', label: 'Title' },
-                                    { value: 'sections', label: 'Most sections' },
-                                    { value: 'lessons', label: 'Most lessons' },
-                                ]}
-                            />
-                        </label>
+                            <label className="block">
+                                <span className="label">Sort by</span>
+                                <Select
+                                    value={sort}
+                                    onChange={(value) => setSort(value as CourseSort)}
+                                    options={[
+                                        { value: 'title', label: 'Title' },
+                                        { value: 'sections', label: 'Most sections' },
+                                        { value: 'lessons', label: 'Most lessons' },
+                                    ]}
+                                />
+                            </label>
+                        </FilterBar>
+                    }
+                />
 
-                        {filtering ? (
-                            <Button type="button" variant="quiet" onClick={reset}>
-                                Reset
-                            </Button>
-                        ) : null}
-                    </FilterBar>
-
-                    <SearchInput
-                        className="flex-1"
-                        value={query}
-                        onChange={setQuery}
-                        placeholder="Course, teacher or topic"
-                        ariaLabel="Search courses"
-                    />
-                </div>
+                <FilterIndicators indicators={activeIndicators} onClearAll={reset} />
 
                 {visible.length === 0 ? (
                     <div className="card">

@@ -57,7 +57,7 @@ export default function Stat({
     const tile = (
         <div className={cn('stat', href !== undefined && 'transition hover:bg-surface-sunken/60')}>
             <div className="flex items-start justify-between gap-3">
-                <p className={cn('flex items-center gap-1.5 text-[11.5px] font-medium tracking-[0.01em] text-ink-soft uppercase', labelClassName)}>
+                <p className={cn('flex min-w-0 items-center gap-1.5 text-[11.5px] leading-snug font-medium tracking-[0.01em] text-ink-soft uppercase', labelClassName)}>
                     {tone === 'live' ? (
                         <span className="relative flex size-1.5" aria-hidden="true">
                             <span className="absolute inline-flex size-full animate-ping rounded-full bg-live opacity-60" />
@@ -102,7 +102,7 @@ export default function Stat({
     return (
         <Link
             href={href}
-            className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand justify-center"
+            className="block min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand justify-center"
         >
             {tile}
         </Link>

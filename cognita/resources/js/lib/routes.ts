@@ -75,10 +75,14 @@ export const routes = {
         assignmentUpdate: (id: number) => `/instructor/assignments/${id}`,
         assignmentDestroy: (id: number) => `/instructor/assignments/${id}`,
         assignmentBrief: (id: number) => `/instructor/assignments/${id}/brief`,
+        assignmentDocument: (assignmentId: number, documentId: number) =>
+            `/instructor/assignments/${assignmentId}/documents/${documentId}`,
         assignmentGrade: (assignmentId: number, submissionId: number) =>
             `/instructor/assignments/${assignmentId}/submissions/${submissionId}`,
         assignmentFile: (assignmentId: number, submissionId: number) =>
             `/instructor/assignments/${assignmentId}/submissions/${submissionId}/file`,
+        assignmentSubmissionDocument: (assignmentId: number, submissionId: number, documentId: number) =>
+            `/instructor/assignments/${assignmentId}/submissions/${submissionId}/documents/${documentId}`,
         courseMaterials: (id: number) => `/instructor/courses/${id}/materials`,
         courseMaterial: (courseId: number, materialId: number) =>
             `/instructor/courses/${courseId}/materials/${materialId}`,
@@ -132,8 +136,12 @@ export const routes = {
         assignments: '/student/assignments',
         assignment: (id: number) => `/student/assignments/${id}`,
         assignmentBrief: (id: number) => `/student/assignments/${id}/brief`,
+        assignmentDocument: (assignmentId: number, documentId: number) =>
+            `/student/assignments/${assignmentId}/documents/${documentId}`,
         assignmentSubmit: (id: number) => `/student/assignments/${id}/submit`,
         assignmentFile: (id: number) => `/student/assignments/${id}/file`,
+        assignmentSubmissionDocument: (assignmentId: number, documentId: number) =>
+            `/student/assignments/${assignmentId}/submission/documents/${documentId}`,
         courses: '/student/courses',
         course: (id: number) => `/student/courses/${id}`,
         courseEnroll: (id: number) => `/student/courses/${id}/enroll`,

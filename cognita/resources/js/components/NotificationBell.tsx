@@ -66,7 +66,7 @@ export default function NotificationBell(): ReactNode {
     const [open, setOpen] = useState(false);
     const [items, setItems] = useState<NotificationItem[]>([]);
     const [unread, setUnread] = useState(sharedUnread);
-    const [loading, setLoading] = useState(false);
+    const [loaded, setLoaded] = useState(false);
     const wrapper = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -126,18 +126,20 @@ export default function NotificationBell(): ReactNode {
     }, [open]);
 
     async function load(): Promise<void> {
-        setLoading(true);
-
         try {
             const payload = await fetchJson(routes.notifications);
             setItems(payload.data);
             setUnread(payload.unread);
         } catch {
-            setItems([]);
+            /* Keep the current list when a background refresh fails. */
         } finally {
-            setLoading(false);
+            setLoaded(true);
         }
     }
+
+    useEffect(() => {
+        void load();
+    }, []);
 
     function toggle(): void {
         const next = !open;
@@ -222,9 +224,7 @@ export default function NotificationBell(): ReactNode {
                         ) : null}
                     </div>
 
-                    {loading ? (
-                        <p className="px-4 py-6 text-center text-[12.5px] text-ink-muted">Loading notifications…</p>
-                    ) : items.length === 0 ? (
+                    {!loaded ? null : items.length === 0 ? (
                         <p className="px-4 py-6 text-center text-[12.5px] leading-relaxed text-ink-muted">
                             No notifications yet. New assignments and scheduled classes will appear here.
                         </p>

@@ -194,15 +194,15 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                 </div>
             </section>
 
-            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-                <div className="flex flex-col gap-6">
+            <div className="grid min-w-0 grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+                <div className="flex min-w-0 flex-col gap-6">
                     <SectionCard
                         title="Upcoming classes"
                         subtitle="This lists rooms you can enter. Live classes are listed first."
                         action={
                             <Link
                                 href={routes.student.classrooms}
-                                className="inline-flex items-center gap-1 text-[12.5px] font-medium text-brand transition-colors hover:text-brand-strong"
+                                className="inline-flex items-center gap-1 whitespace-nowrap text-[12.5px] font-medium text-brand transition-colors hover:text-brand-strong"
                             >
                                 All classes
                                 <ArrowRight size={13} weight="bold" aria-hidden="true" />
@@ -227,7 +227,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                                           : classroom.last_attended;
 
                                     return (
-                                        <li key={classroom.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                                        <li key={classroom.id} className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
                                             <span
                                                 className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-surface-sunken text-[14px] font-semibold text-ink/70"
                                                 aria-hidden="true"
@@ -330,7 +330,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                     </SectionCard>
                 </div>
 
-                <aside className="flex flex-col gap-6" aria-label="Join and next steps">
+                <aside className="flex min-w-0 flex-col gap-6" aria-label="Join and next steps">
                     <SectionCard
                         title="Join a class"
                         subtitle="Use the key from your instructor."

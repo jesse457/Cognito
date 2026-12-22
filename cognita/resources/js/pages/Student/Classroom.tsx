@@ -1,6 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
-    ArrowLeft,
     ArrowRight,
     CalendarCheck,
     CheckCircle,
@@ -16,6 +15,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import KeyChip from '@/components/ui/KeyChip';
 import LiveChip from '@/components/ui/LiveChip';
 import Stat from '@/components/ui/Stat';
+import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { routes } from '@/lib/routes';
 import { cn, formatBytes, formatMoment, formatUntil, pluralize } from '@/lib/utils';
 import type { ClassSession, PaymentState, SessionState } from '@/types';
@@ -176,14 +176,12 @@ export default function StudentClassroom({
         <>
             <Head title={classroom.name} />
 
-            <nav className="flex items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
-                <Link href={routes.student.classrooms} className="inline-flex items-center gap-1 hover:text-ink">
-                    <ArrowLeft size={13} aria-hidden="true" />
-                    My classes
-                </Link>
-                <span aria-hidden="true">/</span>
-                <span className="text-ink">{classroom.name}</span>
-            </nav>
+            <Breadcrumbs
+                items={[
+                    { label: 'My classes', href: routes.student.classrooms },
+                    { label: classroom.name },
+                ]}
+            />
 
             <header className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">

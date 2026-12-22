@@ -9,7 +9,8 @@ import ModalFooter from '@/components/ui/ModalFooter';
 import EmptyState from '@/components/ui/EmptyState';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
 import Modal from '@/components/ui/Modal';
-import SearchInput from '@/components/ui/SearchInput';
+import ListToolbar from '@/components/ui/ListToolbar';
+import PageHeader from '@/components/ui/PageHeader';
 import Select from '@/components/ui/Select';
 import { notify } from '@/lib/alerts';
 import { routes } from '@/lib/routes';
@@ -171,35 +172,37 @@ export default function InstructorCourses({ courses }: CoursesProps) {
         <>
             <Head title="Courses" />
 
-            <header className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                    <h1 className="page-title">Courses</h1>
-                    <p className="page-sub">
-                        A course contains sections in order, with lessons inside them. Create a course, then open it
-                        to write.
-                    </p>
-                </div>
-                <Button variant="primary" onClick={() => setCreating(true)}>
-                    <Plus size={16} weight="bold" aria-hidden="true" />
-                    New course
-                </Button>
-            </header>
+            <PageHeader
+                eyebrow="Teaching"
+                title="Courses"
+                description="A course contains sections in order, with lessons inside them. Create a course, then open it to write."
+                actions={
+                    <Button variant="primary" onClick={() => setCreating(true)}>
+                        <Plus size={16} weight="bold" aria-hidden="true" />
+                        New course
+                    </Button>
+                }
+            />
+
+            {courses.length > 0 ? (
+                <ListToolbar
+                    value={query}
+                    onChange={setQuery}
+                    placeholder="Search courses…"
+                    ariaLabel="Search courses"
+                />
+            ) : null}
 
             <section className="flex flex-col gap-4" aria-labelledby="course-list-heading">
                 <div className="flex flex-wrap items-center gap-3">
                     <h2 id="course-list-heading" className="section-title">
                         {query.trim() === '' ? 'All courses' : `${visible.length} ${visible.length === 1 ? 'match' : 'matches'}`}
                     </h2>
-                    <p className="meta">{pluralize(courses.length, 'course')}</p>
-                    {courses.length > 0 ? (
-                        <SearchInput
-                            className="ml-auto w-full sm:w-64"
-                            value={query}
-                            onChange={setQuery}
-                            placeholder="Search courses"
-                            ariaLabel="Search courses"
-                        />
-                    ) : null}
+                    <p className="meta" role="status" aria-live="polite">
+                        {query.trim() === ''
+                            ? pluralize(courses.length, 'course')
+                            : `Showing ${visible.length} of ${pluralize(courses.length, 'course')}`}
+                    </p>
                 </div>
 
                 {courses.length === 0 ? (

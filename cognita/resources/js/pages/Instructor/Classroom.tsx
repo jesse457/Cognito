@@ -15,11 +15,13 @@ import type { FormEvent } from 'react';
 import Button from '@/components/ui/Button';
 import DateTimePicker from '@/components/ui/DateTimePicker';
 import EmptyState from '@/components/ui/EmptyState';
+import FilePicker from '@/components/ui/FilePicker';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
 import KeyChip from '@/components/ui/KeyChip';
 import Select from '@/components/ui/Select';
 import CreateAssignmentModal from '@/components/instructor/CreateAssignmentModal';
 import LiveChip from '@/components/ui/LiveChip';
+import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { routes } from '@/lib/routes';
 import { cn, formatBytes, formatMoment, formatUntil, pluralize } from '@/lib/utils';
 import type { ClassAssignmentView, ClassMaterial, ClassSession } from '@/types';
@@ -201,13 +203,12 @@ export default function InstructorClassroom({
         <>
             <Head title={classroom.name} />
 
-            <nav className="flex items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
-                <Link href={routes.instructor.classrooms} className="hover:text-ink">
-                    Classes
-                </Link>
-                <span aria-hidden="true">/</span>
-                <span className="text-ink">{classroom.name}</span>
-            </nav>
+            <Breadcrumbs
+                items={[
+                    { label: 'Classes', href: routes.instructor.classrooms },
+                    { label: classroom.name },
+                ]}
+            />
 
             <header className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
@@ -510,17 +511,17 @@ export default function InstructorClassroom({
                         <span className="chip chip-neutral">{pluralize(materials.length, 'file')}</span>
                     </div>
 
-                    <form onSubmit={uploadMaterial} className="flex flex-col gap-3 border-b border-line px-4 py-4 sm:flex-row sm:items-end">
+                    <form onSubmit={uploadMaterial} className="flex flex-col gap-3 border-b border-line px-4 py-4">
                         <Field label="Add a PDF" error={upload.errors.document}>
-                            {(id) => (
-                                <input
+                            {() => (
+                                <FilePicker
                                     key={uploadKey}
-                                    id={id}
-                                    type="file"
+                                    file={upload.data.document}
+                                    label="Choose a PDF, or drag and drop it here"
                                     accept="application/pdf"
-                                    className="input w-full text-xs file:mr-3 file:rounded-full file:border-0 file:bg-brand/10 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-brand"
-                                    onChange={(event) => {
-                                        upload.setData('document', event.target.files?.[0] ?? null);
+                                    disabled={upload.processing}
+                                    onChange={(file) => {
+                                        upload.setData('document', file);
                                         upload.clearErrors('document');
                                     }}
                                 />
@@ -529,6 +530,7 @@ export default function InstructorClassroom({
                         <Button
                             type="submit"
                             variant="primary"
+                            className="self-start"
                             disabled={upload.processing || upload.data.document === null}
                         >
                             <UploadSimple size={16} aria-hidden="true" />

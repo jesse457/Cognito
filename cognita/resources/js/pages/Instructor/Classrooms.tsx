@@ -6,13 +6,14 @@ import {
     Plus,
 } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
 import NewClassModal from '@/components/instructor/NewClassModal';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import KeyChip from '@/components/ui/KeyChip';
 import FilterBar from '@/components/ui/FilterBar';
-import SearchInput from '@/components/ui/SearchInput';
+import FilterIndicators from '@/components/ui/FilterIndicators';
+import ListToolbar from '@/components/ui/ListToolbar';
+import PageHeader from '@/components/ui/PageHeader';
 import Select from '@/components/ui/Select';
 import LiveChip from '@/components/ui/LiveChip';
 import { routes } from '@/lib/routes';
@@ -99,11 +100,6 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
         );
     }
 
-    function submit(event: FormEvent): void {
-        event.preventDefault();
-        navigate();
-    }
-
     // Text search uses a short delay before it navigates. The course and
     // status selects navigate immediately.
     const firstSearch = useRef(true);
@@ -128,29 +124,62 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
     }
 
     const filtering = filters.q !== '' || filters.course !== null || filters.status !== 'all';
+    const activeCount = (filters.course !== null ? 1 : 0) + (filters.status !== 'all' ? 1 : 0);
+    const selectedCourse = courses.find((option) => option.id === filters.course) ?? null;
+    const activeIndicators = [
+        ...(selectedCourse === null
+            ? []
+            : [
+                  {
+                      id: 'course',
+                      label: 'Course',
+                      value: selectedCourse.title,
+                      onRemove: () => {
+                          setCourse('');
+                          navigate({ course: '' });
+                      },
+                  },
+              ]),
+        ...(filters.status === 'all'
+            ? []
+            : [
+                  {
+                      id: 'status',
+                      label: 'Status',
+                      value: filters.status === 'live' ? 'Live now' : 'Not live',
+                      onRemove: () => {
+                          setStatus('all');
+                          navigate({ status: 'all' });
+                      },
+                  },
+              ]),
+    ];
 
     return (
         <>
             <Head title="Classes" />
 
-            <header className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                    <h1 className="page-title">Classes</h1>
-                    <p className="page-sub">
-                        This list shows every class you teach. Open a class to see its roster, key, board, and
-                        register. Create a new class when you need another group.
-                    </p>
-                </div>
-                <Button variant="primary" onClick={() => setCreating(true)}>
-                    <Plus size={16} weight="bold" aria-hidden="true" />
-                    New class
-                </Button>
-            </header>
+            <PageHeader
+                eyebrow="Teaching"
+                title="Classes"
+                description="This list shows every class you teach. Open a class to see its roster, key, board, and register. Create a new class when you need another group."
+                actions={
+                    <Button variant="primary" onClick={() => setCreating(true)}>
+                        <Plus size={16} weight="bold" aria-hidden="true" />
+                        New class
+                    </Button>
+                }
+            />
 
-            <form onSubmit={submit} role="search">
-                <div className="flex items-center gap-2.5">
-                    <FilterBar active={filtering}>
-                        <div className="w-[200px]">
+            <ListToolbar
+                value={q}
+                onChange={setQ}
+                placeholder="Search class name, course or key…"
+                ariaLabel="Search classes"
+                filters={
+                    <FilterBar activeCount={activeCount} onReset={reset} align="end">
+                        <label className="block">
+                            <span className="label">Course</span>
                             <Select
                                 value={course}
                                 ariaLabel="Course"
@@ -163,9 +192,10 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                                     ...courses.map((option) => ({ value: String(option.id), label: option.title })),
                                 ]}
                             />
-                        </div>
+                        </label>
 
-                        <div className="w-[160px]">
+                        <label className="block">
+                            <span className="label">Status</span>
                             <Select
                                 value={status}
                                 ariaLabel="Status"
@@ -179,28 +209,12 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                                     { value: 'idle', label: 'Not live' },
                                 ]}
                             />
-                        </div>
-
-                        {filtering ? (
-                            <button
-                                type="button"
-                                onClick={reset}
-                                className="h-9 shrink-0 text-[13px] font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline"
-                            >
-                                Clear all
-                            </button>
-                        ) : null}
+                        </label>
                     </FilterBar>
+                }
+            />
 
-                    <SearchInput
-                        className="flex-1"
-                        value={q}
-                        onChange={setQ}
-                        placeholder="Class name, course or key"
-                        ariaLabel="Search classes"
-                    />
-                </div>
-            </form>
+            <FilterIndicators indicators={activeIndicators} onClearAll={reset} />
 
             <section className="card" aria-labelledby="class-list-heading">
                 <div className="card-head">
@@ -208,7 +222,8 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                         <h2 id="class-list-heading" className="section-title">
                             {filtering ? pluralize(classrooms.length, 'match') : 'All classes'}
                         </h2>
-                        <p className="meta mt-0.5">
+                        <p className="meta mt-0.5" role="status" aria-live="polite">
+                            {filtering ? `${pluralize(classrooms.length, 'match')} · ` : ''}
                             {pluralize(stats.students, 'student')} · {pluralize(stats.classes, 'class')}
                         </p>
                     </div>

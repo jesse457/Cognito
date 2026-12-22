@@ -105,7 +105,7 @@ function DashboardFrame({ children }: { children: ReactNode }): ReactNode {
                     showRail ? 'lg:ml-[256px]' : 'lg:ml-[72px]'
                 } ${isMobileOpen ? 'ml-0' : ''}`}
             >
-                <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas/95 px-4 backdrop-blur-md sm:px-6">
+                <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur-md sm:px-6">
                     <button
                         type="button"
                         onClick={toggleRail}
@@ -125,9 +125,11 @@ function DashboardFrame({ children }: { children: ReactNode }): ReactNode {
                         </span>
                     </button>
 
-                    <p className="truncate text-[13.5px] font-semibold text-ink">
-                        {current?.name ?? 'Dashboard'}
-                    </p>
+                    {!showRail ? (
+                        <p className="truncate text-[13.5px] font-semibold text-ink">
+                            {current?.name ?? 'Dashboard'}
+                        </p>
+                    ) : null}
 
                     <button
                         type="button"

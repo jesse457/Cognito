@@ -162,16 +162,16 @@ export default function InstructorDashboard({ learning, stats, courses, classroo
                 </div>
             </section>
 
-            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-                <div className="flex flex-col gap-6">
+            <div className="grid min-w-0 grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+                <div className="flex min-w-0 flex-col gap-6">
                     <SectionCard
                         title="Your classes"
                         subtitle="Live rooms are listed first. The rest of your timetable follows."
                         action={
-                            <div className="flex items-center gap-2">
+                            <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
                                 <Link
                                     href={routes.instructor.classrooms}
-                                    className="inline-flex items-center gap-1 text-[12.5px] font-medium text-brand transition-colors hover:text-brand-strong"
+                                    className="inline-flex items-center gap-1 whitespace-nowrap text-[12.5px] font-medium text-brand transition-colors hover:text-brand-strong"
                                 >
                                     All classes
                                     <ArrowRight size={13} weight="bold" aria-hidden="true" />
@@ -206,7 +206,7 @@ export default function InstructorDashboard({ learning, stats, courses, classroo
                                           : classroom.last_session;
 
                                     return (
-                                        <li key={classroom.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                                        <li key={classroom.id} className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
                                             <span
                                                 className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-surface-sunken text-[14px] font-semibold text-ink/70"
                                                 aria-hidden="true"
@@ -303,7 +303,7 @@ export default function InstructorDashboard({ learning, stats, courses, classroo
                     </SectionCard>
                 </div>
 
-                <aside className="flex flex-col gap-6" aria-label="Activity and shortcuts">
+                <aside className="flex min-w-0 flex-col gap-6" aria-label="Activity and shortcuts">
                     <SectionCard
                         title="Recent activity"
                         subtitle="Joins and calls are recorded automatically."

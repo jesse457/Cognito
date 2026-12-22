@@ -8,6 +8,7 @@ import {
 import type { FormEvent } from 'react';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
+import PageHeader from '@/components/ui/PageHeader';
 import { routes } from '@/lib/routes';
 import { pluralize } from '@/lib/utils';
 import type { PaymentTransactionRow, PayoutRow } from '@/types';
@@ -117,13 +118,11 @@ export default function InstructorPayouts({ stripe, totals, transactions, payout
         <>
             <Head title="Payouts" />
 
-            <header>
-                <h1 className="page-title">Payouts</h1>
-                <p className="page-sub">
-                    Students pay Cognita for their courses. Your share is held here until you withdraw it to your
-                    connected Stripe account.
-                </p>
-            </header>
+            <PageHeader
+                eyebrow="Teaching"
+                title="Payouts"
+                description="Students pay Cognita for their courses. Your share is held here until you withdraw it to your connected Stripe account."
+            />
 
             {!stripe.configured ? (
                 <section className="card border-warn/30 bg-warn-soft/40 p-4">

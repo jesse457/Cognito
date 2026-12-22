@@ -3,11 +3,13 @@ import { ArrowRight, ClipboardText, Plus } from '@phosphor-icons/react';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import FilterBar from '@/components/ui/FilterBar';
-import SearchInput from '@/components/ui/SearchInput';
+import FilterIndicators from '@/components/ui/FilterIndicators';
+import ListToolbar from '@/components/ui/ListToolbar';
+import PageHeader from '@/components/ui/PageHeader';
 import Select from '@/components/ui/Select';
 import CreateAssignmentModal from '@/components/instructor/CreateAssignmentModal';
 import { useEffect, useRef, useState } from 'react';
-import { cn, formatMoment } from '@/lib/utils';
+import { cn, formatMoment, pluralize } from '@/lib/utils';
 import { routes } from '@/lib/routes';
 import type { InstructorAssignmentView } from '@/types';
 
@@ -94,32 +96,90 @@ export default function InstructorAssignments({ assignments, classrooms, courses
     }
 
     const filtering = filters.q !== '' || filters.classroom_id !== null || filters.course_id !== null || filters.due !== '';
+    const activeCount =
+        (filters.classroom_id !== null ? 1 : 0) + (filters.course_id !== null ? 1 : 0) + (filters.due !== '' ? 1 : 0);
+    const selectedClassroom = classrooms.find((classroom) => classroom.id === filters.classroom_id) ?? null;
+    const selectedCourse = courses.find((course) => course.id === filters.course_id) ?? null;
+    const selectedDue = DUE_OPTIONS.find((option) => option.value === filters.due && option.value !== '') ?? null;
+    const activeIndicators = [
+        ...(selectedClassroom === null
+            ? []
+            : [
+                  {
+                      id: 'classroom',
+                      label: 'Class',
+                      value: selectedClassroom.course
+                          ? `${selectedClassroom.name} · ${selectedClassroom.course}`
+                          : selectedClassroom.name,
+                      onRemove: () => {
+                          setClassroomId('');
+                          navigate({ classroomId: '' });
+                      },
+                  },
+              ]),
+        ...(selectedCourse === null
+            ? []
+            : [
+                  {
+                      id: 'course',
+                      label: 'Course',
+                      value: selectedCourse.title,
+                      onRemove: () => {
+                          setCourseId('');
+                          navigate({ courseId: '' });
+                      },
+                  },
+              ]),
+        ...(selectedDue === null
+            ? []
+            : [
+                  {
+                      id: 'due',
+                      label: 'Due',
+                      value: selectedDue.label,
+                      onRemove: () => {
+                          setDue('');
+                          navigate({ due: '' });
+                      },
+                  },
+              ]),
+    ];
     const [creating, setCreating] = useState(false);
 
     return (
         <>
             <Head title="Assignments" />
 
-            <header>
-                <p className="eyebrow">Teaching</p>
-                <h1 className="page-title mt-1.5">Assignments</h1>
-                <p className="page-sub max-w-[72ch]">
-                    Set work for a class, or for a whole course when it does not belong to one class. Review what
-                    students hand in, and record grades and feedback.
-                </p>
-                <Button variant="primary" className="mt-3" onClick={() => setCreating(true)}>
-                    <Plus size={16} weight="bold" aria-hidden="true" />
-                    New assignment
-                </Button>
-            </header>
+            <PageHeader
+                eyebrow="Teaching"
+                title="Assignments"
+                description="Set work for a class, or for a whole course when it does not belong to one class. Review what students hand in, and record grades and feedback."
+                actions={
+                    <Button variant="primary" onClick={() => setCreating(true)}>
+                        <Plus size={16} weight="bold" aria-hidden="true" />
+                        New assignment
+                    </Button>
+                }
+            />
 
             <div>
                 <section className="flex flex-col gap-3">
                     <div className="flex flex-wrap items-center gap-2.5">
                         <h2 className="section-title">Your assignments</h2>
-                        <div className="ml-auto flex w-full items-center gap-2 sm:w-auto">
-                            <FilterBar active={filters.classroom_id !== null || filters.course_id !== null || filters.due !== ''}>
-                                <div className="w-[180px]">
+                        <p className="meta" role="status" aria-live="polite">
+                            {pluralize(assignments.length, 'assignment')}
+                        </p>
+                    </div>
+
+                    <ListToolbar
+                        value={q}
+                        onChange={setQ}
+                        placeholder="Search assignments…"
+                        ariaLabel="Search assignments"
+                        filters={
+                            <FilterBar activeCount={activeCount} onReset={resetFilters} align="end">
+                                <label className="block">
+                                    <span className="label">Class</span>
                                     <Select
                                         value={classroomId}
                                         ariaLabel="Filter by class"
@@ -135,8 +195,9 @@ export default function InstructorAssignments({ assignments, classrooms, courses
                                             })),
                                         ]}
                                     />
-                                </div>
-                                <div className="w-[160px]">
+                                </label>
+                                <label className="block">
+                                    <span className="label">Course</span>
                                     <Select
                                         value={courseId}
                                         ariaLabel="Filter by course"
@@ -149,8 +210,9 @@ export default function InstructorAssignments({ assignments, classrooms, courses
                                             ...courses.map((course) => ({ value: String(course.id), label: course.title })),
                                         ]}
                                     />
-                                </div>
-                                <div className="w-[140px]">
+                                </label>
+                                <label className="block">
+                                    <span className="label">Due date</span>
                                     <Select
                                         value={due}
                                         ariaLabel="Filter by due date"
@@ -160,26 +222,12 @@ export default function InstructorAssignments({ assignments, classrooms, courses
                                         }}
                                         options={DUE_OPTIONS}
                                     />
-                                </div>
-                                {filtering ? (
-                                    <button
-                                        type="button"
-                                        onClick={resetFilters}
-                                        className="h-9 shrink-0 text-[13px] font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline"
-                                    >
-                                        Clear all
-                                    </button>
-                                ) : null}
+                                </label>
                             </FilterBar>
-                            <SearchInput
-                                className="min-w-[170px] flex-1 sm:flex-none sm:w-[190px]"
-                                value={q}
-                                onChange={setQ}
-                                placeholder="Search assignments"
-                                ariaLabel="Search assignments"
-                            />
-                        </div>
-                    </div>
+                        }
+                    />
+
+                    <FilterIndicators indicators={activeIndicators} onClearAll={resetFilters} />
 
                     {assignments.length === 0 ? (
                         <div className="card">

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import EmptyState from '@/components/ui/EmptyState';
-import SearchInput from '@/components/ui/SearchInput';
+import ListToolbar from '@/components/ui/ListToolbar';
+import PageHeader from '@/components/ui/PageHeader';
 
 /**
  * One column in the inventory table.
@@ -69,30 +70,24 @@ export default function InventoryTable<T extends { id: number }>({
 
     return (
         <>
-            <header>
-                <h1 className="page-title">{title}</h1>
-                <p className="page-sub">{subtitle}</p>
-            </header>
+            <PageHeader eyebrow="Administration" title={title} description={subtitle} />
+
+            {searchText !== undefined ? (
+                <ListToolbar
+                    value={query}
+                    onChange={setQuery}
+                    placeholder={`Search ${title.toLowerCase()}…`}
+                    ariaLabel={`Search ${title.toLowerCase()}`}
+                />
+            ) : null}
 
             <div className="card">
                 <div className="card-head">
                     <h2 className="section-title">All {title.toLowerCase()}</h2>
-                    <span className="chip chip-neutral">
+                    <span className="chip chip-neutral" role="status" aria-live="polite">
                         {filtering ? `${visible.length} of ${rows.length}` : count}
                     </span>
                 </div>
-
-                {searchText !== undefined ? (
-                    <div className="border-b border-line px-4 py-3">
-                        <SearchInput
-                            className="sm:w-72"
-                            value={query}
-                            onChange={setQuery}
-                            placeholder={`Search ${title.toLowerCase()}`}
-                            ariaLabel={`Search ${title.toLowerCase()}`}
-                        />
-                    </div>
-                ) : null}
 
                 {visible.length === 0 ? (
                     <EmptyState

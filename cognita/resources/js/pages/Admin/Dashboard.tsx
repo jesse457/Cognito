@@ -112,8 +112,8 @@ export default function AdminDashboard({ counts, recentUsers }: AdminDashboardPr
                 </div>
             </section>
 
-            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-                <div className="flex flex-col gap-6">
+            <div className="grid min-w-0 grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+                <div className="flex min-w-0 flex-col gap-6">
                     <SectionCard
                         title="Newest accounts"
                         subtitle="These are the most recently created accounts."
@@ -153,7 +153,7 @@ export default function AdminDashboard({ counts, recentUsers }: AdminDashboardPr
 
                 </div>
 
-                <aside className="flex flex-col gap-6" aria-label="Platform totals and shortcuts">
+                <aside className="flex min-w-0 flex-col gap-6" aria-label="Platform totals and shortcuts">
                     <SectionCard
                         title="Platform totals"
                         subtitle="Counts cover all time unless a shorter period is stated."

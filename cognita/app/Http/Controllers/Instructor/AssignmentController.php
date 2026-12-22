@@ -7,7 +7,9 @@ namespace App\Http\Controllers\Instructor;
 use App\Enums\AssignmentSubmissionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Assignment;
+use App\Models\AssignmentDocument;
 use App\Models\AssignmentSubmission;
+use App\Models\AssignmentSubmissionDocument;
 use App\Models\Classroom;
 use App\Models\Course;
 use App\Models\User;
@@ -17,6 +19,7 @@ use App\Support\MediaResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -144,6 +147,8 @@ class AssignmentController extends Controller
             'due_at' => ['nullable', 'date'],
             'max_points' => ['nullable', 'integer', 'min:1', 'max:1000'],
             'file' => ['nullable', 'file', 'max:10240'],
+            'files' => ['nullable', 'array', 'max:10'],
+            'files.*' => ['file', 'max:10240'],
         ]);
 
         /** @var User $instructor */
@@ -168,7 +173,7 @@ class AssignmentController extends Controller
             $course = $classroom->course;
         }
 
-        $assignment = $this->assignments->create($instructor, $classroom, $course, $data, $request->file('file'));
+        $assignment = $this->assignments->create($instructor, $classroom, $course, $data, $this->uploadedFiles($request));
 
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
             $assignment->load(['classroom:id,name', 'course:id,title']);
@@ -196,7 +201,9 @@ class AssignmentController extends Controller
             'classroom:id,name',
             'course:id,title',
             'lesson:id,title',
+            'documents',
             'submissions.student:id,name,email',
+            'submissions.documents',
         ]);
 
         return Inertia::render('Instructor/Assignment', [
@@ -216,6 +223,7 @@ class AssignmentController extends Controller
                 'mime_type' => $assignment->mime_type,
                 'preview_kind' => MediaResponse::previewKind($assignment->mime_type, $assignment->file_name),
                 'has_file' => $assignment->file_path !== null,
+                'documents' => $this->documentRows($assignment->documents),
             ],
             'submissions' => $assignment->submissions
                 ->map(fn (AssignmentSubmission $submission): array => [
@@ -227,6 +235,7 @@ class AssignmentController extends Controller
                     'mime_type' => $submission->mime_type,
                     'preview_kind' => MediaResponse::previewKind($submission->mime_type, $submission->file_name),
                     'has_file' => $submission->file_path !== null,
+                    'documents' => $this->documentRows($submission->documents),
                     'assignment_id' => (int) $assignment->getKey(),
                     'status' => $submission->status->value,
                     'grade' => $submission->grade,
@@ -261,9 +270,11 @@ class AssignmentController extends Controller
             'due_at' => ['nullable', 'date'],
             'max_points' => ['nullable', 'integer', 'min:1', 'max:1000'],
             'file' => ['nullable', 'file', 'max:10240'],
+            'files' => ['nullable', 'array', 'max:10'],
+            'files.*' => ['file', 'max:10240'],
         ]);
 
-        $this->assignments->update($assignment, $data, $request->file('file'));
+        $this->assignments->update($assignment, $data, $this->uploadedFiles($request));
 
         return back()->with('success', 'The assignment was updated.');
     }
@@ -367,6 +378,104 @@ class AssignmentController extends Controller
             $submission->mime_type,
             $request->boolean('download'),
         );
+    }
+
+    /**
+     * Serves one document attached to an assignment brief.
+     *
+     * @param  Request  $request  Current request with an optional `download` flag.
+     * @param  Assignment  $assignment  Assignment that owns the document.
+     * @param  AssignmentDocument  $document  Document to serve.
+     * @return StreamedResponse Response containing the document, inline when previewable.
+     */
+    public function document(Request $request, Assignment $assignment, AssignmentDocument $document): StreamedResponse
+    {
+        $this->authorize('view', $assignment);
+        abort_unless((int) $document->assignment_id === (int) $assignment->getKey(), 404);
+
+        return MediaResponse::response(
+            MediaDisk::of(null),
+            $document->path,
+            $document->name,
+            $document->mime_type,
+            $request->boolean('download'),
+        );
+    }
+
+    /**
+     * Serves one document attached to a student submission.
+     *
+     * @param  Request  $request  Current request with an optional `download` flag.
+     * @param  Assignment  $assignment  Assignment that owns the submission.
+     * @param  AssignmentSubmission  $submission  Submission that owns the document.
+     * @param  AssignmentSubmissionDocument  $document  Document to serve.
+     * @return StreamedResponse Response containing the document, inline when previewable.
+     */
+    public function submissionDocument(
+        Request $request,
+        Assignment $assignment,
+        AssignmentSubmission $submission,
+        AssignmentSubmissionDocument $document,
+    ): StreamedResponse {
+        abort_unless((int) $submission->assignment_id === (int) $assignment->getKey(), 404);
+        abort_unless((int) $document->assignment_submission_id === (int) $submission->getKey(), 404);
+        $this->authorize('view', $submission);
+
+        return MediaResponse::response(
+            MediaDisk::of(null),
+            $document->path,
+            $document->name,
+            $document->mime_type,
+            $request->boolean('download'),
+        );
+    }
+
+    /**
+     * Returns all uploaded files from the legacy single `file` field and the `files` array.
+     *
+     * @param  Request  $request  Current request.
+     * @return list<UploadedFile>
+     */
+    private function uploadedFiles(Request $request): array
+    {
+        $files = $request->file('files', []);
+
+        if ($files instanceof UploadedFile) {
+            $files = [$files];
+        } elseif (! is_array($files)) {
+            $files = [];
+        }
+
+        $legacy = $request->file('file');
+
+        if ($legacy instanceof UploadedFile) {
+            $files[] = $legacy;
+        }
+
+        return array_values(array_filter($files, static fn ($file): bool => $file instanceof UploadedFile));
+    }
+
+    /**
+     * Formats documents for Inertia payloads.
+     *
+     * @param  iterable<AssignmentDocument|AssignmentSubmissionDocument>  $documents  Documents to format.
+     * @return list<array<string, mixed>>
+     */
+    private function documentRows(iterable $documents): array
+    {
+        $rows = [];
+
+        foreach ($documents as $document) {
+            $rows[] = [
+                'id' => (int) $document->getKey(),
+                'file_name' => $document->name,
+                'mime_type' => $document->mime_type,
+                'preview_kind' => MediaResponse::previewKind($document->mime_type, $document->name),
+                'size' => (int) $document->size,
+            ];
+        }
+
+        return $rows;
     }
 
     /**

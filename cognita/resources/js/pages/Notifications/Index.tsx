@@ -2,6 +2,7 @@ import { Head, router } from '@inertiajs/react';
 import { Bell, Checks } from '@phosphor-icons/react';
 import { useEffect } from 'react';
 import EmptyState from '@/components/ui/EmptyState';
+import PageHeader from '@/components/ui/PageHeader';
 import Pagination from '@/components/ui/Pagination';
 import { routes } from '@/lib/routes';
 import type { Paginated } from '@/types';
@@ -83,23 +84,23 @@ export default function NotificationsIndex({ notifications, unread }: Notificati
         <>
             <Head title="Notifications" />
 
-            <header className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0">
-                    <h1 className="page-title">Notifications</h1>
-                    <p className="page-sub">
-                        {unread > 0
-                            ? `You have ${unread} unread ${unread === 1 ? 'notification' : 'notifications'}.`
-                            : 'New assignments and scheduled classes appear here as soon as they happen.'}
-                    </p>
-                </div>
-
-                {unread > 0 ? (
-                    <button type="button" onClick={markAllRead} className="btn btn-outline">
-                        <Checks size={15} aria-hidden="true" />
-                        Mark all read
-                    </button>
-                ) : null}
-            </header>
+            <PageHeader
+                eyebrow="Inbox"
+                title="Notifications"
+                description={
+                    unread > 0
+                        ? `You have ${unread} unread ${unread === 1 ? 'notification' : 'notifications'}.`
+                        : 'New assignments and scheduled classes appear here as soon as they happen.'
+                }
+                actions={
+                    unread > 0 ? (
+                        <button type="button" onClick={markAllRead} className="btn btn-outline">
+                            <Checks size={15} aria-hidden="true" />
+                            Mark all read
+                        </button>
+                    ) : undefined
+                }
+            />
 
             <div className="card overflow-hidden">
                 {notifications.data.length === 0 ? (

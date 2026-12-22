@@ -70,12 +70,18 @@ Route::get('assignments/{assignment}', [AssignmentController::class, 'show'])
 Route::get('assignments/{assignment}/brief', [AssignmentController::class, 'brief'])
     ->whereNumber('assignment')
     ->name('assignments.brief');
+Route::get('assignments/{assignment}/documents/{document}', [AssignmentController::class, 'document'])
+    ->whereNumber(['assignment', 'document'])
+    ->name('assignments.documents.show');
 Route::post('assignments/{assignment}/submit', [AssignmentController::class, 'submit'])
     ->whereNumber('assignment')
     ->name('assignments.submit');
 Route::get('assignments/{assignment}/file', [AssignmentController::class, 'file'])
     ->whereNumber('assignment')
     ->name('assignments.file');
+Route::get('assignments/{assignment}/submission/documents/{document}', [AssignmentController::class, 'submissionDocument'])
+    ->whereNumber(['assignment', 'document'])
+    ->name('assignments.submission.documents.show');
 
 Route::get('classes', [ClassroomController::class, 'index'])->name('classes.index');
 Route::get('classes/{classroom}', [ClassroomController::class, 'show'])

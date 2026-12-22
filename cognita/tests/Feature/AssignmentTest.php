@@ -120,6 +120,87 @@ class AssignmentTest extends TestCase
             ->assertDownload('worksheet.pdf');
     }
 
+    public function test_an_instructor_and_student_can_attach_multiple_documents(): void
+    {
+        Storage::fake('local');
+
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->getKey()]);
+        $student = User::factory()->student()->create();
+        $this->membershipFor($student, $classroom);
+
+        $this->actingAs($instructor)
+            ->post(route('instructor.assignments.store'), [
+                'classroom_id' => $classroom->getKey(),
+                'title' => 'Multi-file worksheet',
+                'max_points' => 20,
+                'files' => [
+                    UploadedFile::fake()->create('worksheet.pdf', 12, 'application/pdf'),
+                    UploadedFile::fake()->createWithContent('notes.txt', 'Read chapter one.'),
+                ],
+            ])
+            ->assertRedirect();
+
+        $assignment = Assignment::query()->firstOrFail();
+        $assignment->load('documents');
+
+        $this->assertCount(2, $assignment->documents);
+        $this->assertSame('worksheet.pdf', $assignment->file_name);
+        $this->assertSame('worksheet.pdf', $assignment->documents[0]->name);
+        $this->assertSame('notes.txt', $assignment->documents[1]->name);
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.show', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('assignment.documents', 2)
+                ->where('assignment.documents.0.file_name', 'worksheet.pdf')
+                ->where('assignment.documents.1.file_name', 'notes.txt')
+            );
+
+        $this->actingAs($student)
+            ->get(route('student.assignments.documents.show', [
+                'assignment' => $assignment,
+                'document' => $assignment->documents[1]->getKey(),
+            ]))
+            ->assertOk()
+            ->assertDownload('notes.txt');
+
+        $this->actingAs($student)
+            ->post(route('student.assignments.submit', ['assignment' => $assignment]), [
+                'body' => 'My work is attached.',
+                'files' => [
+                    UploadedFile::fake()->image('graph.png', 20, 20),
+                    UploadedFile::fake()->create('explanation.pdf', 10, 'application/pdf'),
+                ],
+            ])
+            ->assertRedirect(route('student.assignments.show', ['assignment' => $assignment]));
+
+        $submission = AssignmentSubmission::query()->firstOrFail();
+        $submission->load('documents');
+
+        $this->assertCount(2, $submission->documents);
+        $this->assertSame('graph.png', $submission->file_name);
+        $this->assertSame('application/pdf', $submission->documents[1]->mime_type);
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.assignments.show', ['assignment' => $assignment]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('submissions.0.documents', 2)
+                ->where('submissions.0.documents.0.file_name', 'graph.png')
+            );
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.assignments.submissions.documents.show', [
+                'assignment' => $assignment,
+                'submission' => $submission,
+                'document' => $submission->documents[1]->getKey(),
+            ]))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+    }
+
     public function test_assignment_images_and_pdfs_render_inline_for_students_and_instructors(): void
     {
         Storage::fake('local');

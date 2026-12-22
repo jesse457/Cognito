@@ -56,7 +56,7 @@ export default function CreateAssignmentModal({
         instructions: string;
         due_at: string;
         max_points: string;
-        file: File | null;
+        files: File[];
     }>({
         classroom_id: '',
         course_id: '',
@@ -65,7 +65,7 @@ export default function CreateAssignmentModal({
         instructions: '',
         due_at: '',
         max_points: '20',
-        file: null,
+        files: [],
     });
 
     useEffect(() => {
@@ -103,7 +103,7 @@ export default function CreateAssignmentModal({
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
-                form.reset('title', 'description', 'instructions', 'due_at', 'file');
+                form.reset('title', 'description', 'instructions', 'due_at', 'files');
                 onCreated?.();
                 onClose();
             },
@@ -218,14 +218,20 @@ export default function CreateAssignmentModal({
                     </Field>
                 </div>
 
-                <Field label="Brief (optional)" error={form.errors.file} hint="Up to 10 MB. Images and PDFs preview in the app; students can download any file.">
+                <Field
+                    label="Brief documents (optional)"
+                    error={form.errors.files}
+                    hint="Add up to 10 files, 10 MB each. Images and PDFs preview in the app; students can download any file."
+                >
                     {(id) => (
                         <FilePicker
-                            file={form.data.file}
-                            label="Choose a brief file, or drag and drop it here"
-                            accept="application/pdf,image/png,image/jpeg,image/webp,image/gif"
+                            multiple
+                            maxFiles={10}
+                            files={form.data.files}
+                            label="Add brief documents, or drag and drop them here"
+                            accept="application/pdf,image/png,image/jpeg,image/webp,image/gif,.doc,.docx,.txt,.rtf,.ppt,.pptx,.xls,.xlsx,.csv"
                             disabled={form.processing}
-                            onChange={(file) => form.setData('file', file)}
+                            onFilesChange={(files) => form.setData('files', files)}
                         />
                     )}
                 </Field>

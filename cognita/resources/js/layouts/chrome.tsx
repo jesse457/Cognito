@@ -188,15 +188,24 @@ export function AccountMenu({ user }: { user: AuthUser }): ReactNode {
                 <span className="hidden max-w-[16ch] truncate text-[12.5px] font-medium text-ink md:block">
                     {user.name}
                 </span>
-                <CaretDown size={12} className="hidden text-ink-soft md:block" aria-hidden="true" />
+                <CaretDown
+                    size={12}
+                    className={cn(
+                        'hidden text-ink-soft transition-transform duration-200 md:block',
+                        open && 'rotate-180',
+                    )}
+                    aria-hidden="true"
+                />
             </button>
 
-            {open ? (
-                <div
-                    role="menu"
-                    aria-label="Account"
-                    className="panel-in absolute top-[calc(100%+8px)] right-0 z-50 w-[250px] overflow-hidden rounded-xl border border-line bg-surface shadow-float"
-                >
+            <div
+                role="menu"
+                aria-label="Account"
+                aria-hidden={!open}
+                inert={!open}
+                data-open={open}
+                className="menu-panel absolute top-[calc(100%+8px)] right-0 z-50 w-[250px] overflow-hidden rounded-xl border border-line bg-surface shadow-float"
+            >
                     <div className="border-b border-line px-3.5 py-3">
                         <div className="flex items-center gap-2.5">
                             <Avatar name={user.name} src={user.avatar_url} size="md" />
@@ -238,8 +247,7 @@ export function AccountMenu({ user }: { user: AuthUser }): ReactNode {
                             Sign out
                         </button>
                     </div>
-                </div>
-            ) : null}
+            </div>
         </div>
     );
 }

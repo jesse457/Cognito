@@ -19,11 +19,13 @@ import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import type { ConfirmRequest } from '@/components/ui/ConfirmDialog';
 import EmptyState from '@/components/ui/EmptyState';
+import FilePicker from '@/components/ui/FilePicker';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
 import Modal from '@/components/ui/Modal';
 import ModalFooter from '@/components/ui/ModalFooter';
 import Select from '@/components/ui/Select';
 import Stat from '@/components/ui/Stat';
+import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { embedUrl } from '@/lib/embed';
 import { routes } from '@/lib/routes';
 import { pluralize } from '@/lib/utils';
@@ -136,13 +138,12 @@ export default function InstructorCurriculum({
         <>
             <Head title={`${course.title} outline`} />
 
-            <nav className="flex items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
-                <Link href={routes.instructor.courses} className="hover:text-ink">
-                    Courses
-                </Link>
-                <span aria-hidden="true">/</span>
-                <span className="text-ink">{course.title}</span>
-            </nav>
+            <Breadcrumbs
+                items={[
+                    { label: 'Courses', href: routes.instructor.courses },
+                    { label: course.title },
+                ]}
+            />
 
             <header className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
@@ -852,9 +853,26 @@ function LessonMaterials({
             <ul className="divide-y divide-line">
                 {materials.map((material) => (
                     <li key={material.id} className="flex items-center gap-3 py-2.5">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-ink-muted">
-                            <Files size={15} aria-hidden="true" />
-                        </span>
+                        {material.kind === 'image' ? (
+                            <a
+                                href={routes.courseMaterial(material.id)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-line bg-surface-sunken"
+                                aria-label={`Open ${material.title}`}
+                            >
+                                <img
+                                    src={routes.courseMaterial(material.id)}
+                                    alt=""
+                                    loading="lazy"
+                                    className="h-full w-full object-cover"
+                                />
+                            </a>
+                        ) : (
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-ink-muted">
+                                <Files size={15} aria-hidden="true" />
+                            </span>
+                        )}
                         <div className="min-w-0 flex-1">
                             <p className="truncate text-[13px] font-medium">{material.title}</p>
                             <p className="meta mt-0.5">{material.size_label} · {material.kind}</p>
@@ -942,12 +960,15 @@ function MaterialComposer({
     return (
         <form onSubmit={submit} className="flex flex-col gap-4">
             <Field label="File" error={form.errors.document}>
-                {(id) => (
-                    <input
-                        id={id}
-                        type="file"
-                        className="input py-2"
-                        onChange={(event) => form.setData('document', event.target.files?.[0] ?? null)}
+                {() => (
+                    <FilePicker
+                        file={form.data.document}
+                        label="Choose a file, or drag and drop it here"
+                        disabled={form.processing}
+                        onChange={(file) => {
+                            form.setData('document', file);
+                            form.clearErrors('document');
+                        }}
                     />
                 )}
             </Field>

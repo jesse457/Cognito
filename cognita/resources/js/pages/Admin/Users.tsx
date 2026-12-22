@@ -1,21 +1,23 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowsLeftRight, EnvelopeSimple, Trash, UserPlus } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import Avatar from '@/components/ui/Avatar';
 import Button from '@/components/ui/Button';
 import ConfirmDialog, { type ConfirmRequest } from '@/components/ui/ConfirmDialog';
 import EmptyState from '@/components/ui/EmptyState';
 import { Field, TextInput } from '@/components/ui/Field';
+import FilterBar from '@/components/ui/FilterBar';
+import FilterIndicators from '@/components/ui/FilterIndicators';
+import ListToolbar from '@/components/ui/ListToolbar';
 import Modal from '@/components/ui/Modal';
 import ModalFooter from '@/components/ui/ModalFooter';
+import PageHeader from '@/components/ui/PageHeader';
 import Pagination from '@/components/ui/Pagination';
 import RoleChip from '@/components/ui/RoleChip';
-import FilterBar from '@/components/ui/FilterBar';
-import SearchInput from '@/components/ui/SearchInput';
 import Select from '@/components/ui/Select';
 import { routes } from '@/lib/routes';
-import { cn } from '@/lib/utils';
+import { pluralize } from '@/lib/utils';
 import type { Paginated, SharedProps } from '@/types';
 
 /**
@@ -76,6 +78,25 @@ export default function AdminUsers({ users, stats, filters }: UsersProps) {
     const [resendingId, setResendingId] = useState<number | null>(null);
     const [confirmDelete, setConfirmDelete] = useState<ConfirmRequest | null>(null);
     const invite = useForm({ name: '', email: '' });
+    const firstSearch = useRef(true);
+
+    useEffect(() => {
+        if (firstSearch.current) {
+            firstSearch.current = false;
+            return;
+        }
+
+        const timer = setTimeout(() => {
+            router.get(
+                routes.admin.users,
+                { search: search.trim() === '' ? undefined : search.trim(), role: filters.role },
+                { preserveState: true, preserveScroll: true, replace: true },
+            );
+        }, 350);
+
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [search]);
 
     const statCards = [
         { label: 'Total people', value: stats.total },
@@ -84,13 +105,12 @@ export default function AdminUsers({ users, stats, filters }: UsersProps) {
         { label: 'Students', value: stats.students },
     ];
 
-    function filter(event: FormEvent): void {
-        event.preventDefault();
-        router.get(routes.admin.users, { search, role: filters.role }, { preserveState: true, preserveScroll: true });
-    }
-
     function setRole(role: string): void {
-        router.get(routes.admin.users, { search: filters.search, role }, { preserveState: true, preserveScroll: true });
+        router.get(
+            routes.admin.users,
+            { search: search.trim() === '' ? undefined : search.trim(), role },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
     }
 
     function sendInvite(event: FormEvent): void {
@@ -152,20 +172,17 @@ export default function AdminUsers({ users, stats, filters }: UsersProps) {
         <>
             <Head title="People" />
 
-            <header className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0">
-                    <h1 className="page-title">People</h1>
-                    <p className="page-sub">
-                        Accounts, roles, and invitations in one place. Invite instructors, resend an invitation when
-                        one goes missing, or change a role from its dialog.
-                    </p>
-                </div>
-
-                <Button type="button" variant="primary" onClick={() => setInviting(true)}>
-                    <UserPlus size={16} weight="bold" aria-hidden="true" />
-                    Invite instructor
-                </Button>
-            </header>
+            <PageHeader
+                eyebrow="Administration"
+                title="People"
+                description="Accounts, roles, and invitations in one place. Invite instructors, resend an invitation when one goes missing, or change a role from its dialog."
+                actions={
+                    <Button type="button" variant="primary" onClick={() => setInviting(true)}>
+                        <UserPlus size={16} weight="bold" aria-hidden="true" />
+                        Invite instructor
+                    </Button>
+                }
+            />
 
             <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="People summary">
                 {statCards.map((stat) => (
@@ -178,47 +195,67 @@ export default function AdminUsers({ users, stats, filters }: UsersProps) {
                 ))}
             </section>
 
+            <ListToolbar
+                value={search}
+                onChange={setSearch}
+                placeholder="Search name or email…"
+                ariaLabel="Search people"
+                filters={
+                    <FilterBar activeCount={filters.role === '' ? 0 : 1} onReset={() => setRole('')} align="end">
+                        <label className="block">
+                            <span className="label">Role</span>
+                            <Select
+                                value={filters.role}
+                                ariaLabel="Filter by role"
+                                onChange={setRole}
+                                options={[
+                                    { value: '', label: 'All roles' },
+                                    { value: 'admin', label: 'Admins' },
+                                    { value: 'instructor', label: 'Instructors' },
+                                    { value: 'student', label: 'Students' },
+                                ]}
+                            />
+                        </label>
+                    </FilterBar>
+                }
+            />
+
             <div className="card">
                 <div className="card-head">
-                    <form onSubmit={filter} className="flex flex-1 flex-wrap items-center gap-2">
-                        <SearchInput
-                            className="min-w-[220px] flex-1"
-                            value={search}
-                            onChange={setSearch}
-                            placeholder="Search name or email"
-                            ariaLabel="Search people"
-                        />
-                        <Button type="submit" variant="outline">
-                            Search
-                        </Button>
-                    </form>
-
-                    <FilterBar active={filters.role !== ''}>
-                        <div className="flex items-center gap-1 rounded-full bg-surface-sunken p-1" role="group" aria-label="Filter by role">
-                            {[
-                                { value: '', label: 'All' },
-                                { value: 'admin', label: 'Admins' },
-                                { value: 'instructor', label: 'Instructors' },
-                                { value: 'student', label: 'Students' },
-                            ].map((option) => (
-                                <button
-                                    key={option.value}
-                                    type="button"
-                                    onClick={() => setRole(option.value)}
-                                    className={cn(
-                                        'rounded-full px-3 py-2 text-xs font-medium transition',
-                                        filters.role === option.value
-                                            ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(25,28,32,0.08)]'
-                                            : 'text-ink-muted hover:text-ink',
-                                    )}
-                                    aria-pressed={filters.role === option.value}
-                                >
-                                    {option.label}
-                                </button>
-                            ))}
-                        </div>
-                    </FilterBar>
+                    <div>
+                        <h2 className="section-title">{filters.role === '' && filters.search === '' ? 'All people' : 'Matching people'}</h2>
+                        <p className="meta mt-0.5" role="status" aria-live="polite">
+                            {filters.role !== '' || filters.search !== ''
+                                ? `Showing ${users.data.length} of ${pluralize(users.total, 'account')}`
+                                : `${pluralize(users.total, 'account')} in total.`}
+                        </p>
+                    </div>
+                    <span className="chip chip-neutral">
+                        {filters.role === '' && filters.search === '' ? 'Everyone' : 'Filtered'}
+                    </span>
                 </div>
+
+                <FilterIndicators
+                    className="border-b border-line px-5 py-3"
+                    indicators={
+                        filters.role === ''
+                            ? []
+                            : [
+                                  {
+                                      id: 'role',
+                                      label: 'Role',
+                                      value:
+                                          {
+                                              admin: 'Admin',
+                                              instructor: 'Instructor',
+                                              student: 'Student',
+                                          }[filters.role] ?? filters.role,
+                                      onRemove: () => setRole(''),
+                                  },
+                              ]
+                    }
+                    onClearAll={() => setRole('')}
+                />
 
                 {users.data.length === 0 ? (
                     <EmptyState title="No accounts match" body="Try a different search term or clear the role filter." />

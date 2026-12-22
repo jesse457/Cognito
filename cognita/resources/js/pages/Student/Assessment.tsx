@@ -11,6 +11,7 @@ import {
     XCircle,
 } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
+import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
 import type { AssessmentQuestionView, AssessmentView } from '@/types';
@@ -330,15 +331,14 @@ export default function StudentAssessment({ lesson, course, assessment }: Assess
         <>
             <Head title={`${lesson.title} check`} />
 
-            <nav className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
-                <Link href={routes.student.courses} className="hover:text-ink">Courses</Link>
-                <span aria-hidden="true">/</span>
-                <Link href={routes.student.course(course.id)} className="hover:text-ink">{course.title}</Link>
-                <span aria-hidden="true">/</span>
-                <Link href={routes.student.lesson(lesson.id)} className="hover:text-ink">{lesson.title}</Link>
-                <span aria-hidden="true">/</span>
-                <span className="text-ink">Check</span>
-            </nav>
+            <Breadcrumbs
+                items={[
+                    { label: 'Courses', href: routes.student.courses },
+                    { label: course.title, href: routes.student.course(course.id) },
+                    { label: lesson.title, href: routes.student.lesson(lesson.id) },
+                    { label: 'Check' },
+                ]}
+            />
 
             <header className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">

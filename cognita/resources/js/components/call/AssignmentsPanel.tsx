@@ -22,7 +22,7 @@ const EMPTY_FORM = {
     instructions: '',
     due_at: '',
     max_points: '20',
-    file: null as File | null,
+    files: [] as File[],
 };
 
 /**
@@ -77,8 +77,8 @@ export default function AssignmentsPanel({
         body.append('due_at', form.due_at);
         body.append('max_points', form.max_points);
 
-        if (form.file !== null) {
-            body.append('file', form.file);
+        for (const file of form.files) {
+            body.append('files[]', file);
         }
 
         setBusy(true);
@@ -239,14 +239,16 @@ export default function AssignmentsPanel({
                         </div>
 
                         <div className="flex flex-col gap-1">
-                            <span className="text-[10px] font-medium text-stage-ink/45">Brief (optional)</span>
+                            <span className="text-[10px] font-medium text-stage-ink/45">Brief documents (optional)</span>
                             <FilePicker
                                 tone="stage"
-                                file={form.file}
-                                label="Choose a brief file"
+                                multiple
+                                maxFiles={10}
+                                files={form.files}
+                                label="Add brief documents"
                                 disabled={busy}
-                                onChange={(file) => setForm((current) => ({ ...current, file }))}
-                                accept="application/pdf,image/png,image/jpeg,image/webp,image/gif"
+                                onFilesChange={(files) => setForm((current) => ({ ...current, files }))}
+                                accept="application/pdf,image/png,image/jpeg,image/webp,image/gif,.doc,.docx,.txt,.rtf,.ppt,.pptx,.xls,.xlsx,.csv"
                             />
                         </div>
 

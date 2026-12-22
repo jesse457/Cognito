@@ -1076,7 +1076,34 @@ export default function CourseEditor(props: CourseEditorProps) {
                                             <ul className="flex flex-col divide-y divide-line rounded-xl border border-line">
                                                 {activeMaterials.map((material) => (
                                                     <li key={material.id} className="flex items-center gap-3 px-3.5 py-2.5">
-                                                        <FilePdf size={16} className="shrink-0 text-brand" aria-hidden="true" />
+                                                        {material.mime_type.startsWith('image/') ? (
+                                                            <a
+                                                                href={material.url}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-line bg-surface-sunken"
+                                                                aria-label={`Open ${material.title}`}
+                                                            >
+                                                                <img
+                                                                    src={material.url}
+                                                                    alt=""
+                                                                    loading="lazy"
+                                                                    className="h-full w-full object-cover"
+                                                                />
+                                                            </a>
+                                                        ) : (
+                                                            <span
+                                                                className={cn(
+                                                                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg',
+                                                                    material.mime_type === 'application/pdf'
+                                                                        ? 'bg-danger-soft text-danger'
+                                                                        : 'bg-surface-sunken text-brand',
+                                                                )}
+                                                                aria-hidden="true"
+                                                            >
+                                                                <FilePdf size={17} aria-hidden="true" />
+                                                            </span>
+                                                        )}
                                                         <a
                                                             href={material.url}
                                                             target="_blank"
