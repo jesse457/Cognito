@@ -113,9 +113,7 @@ export default function InstructorAttendance({
         if (next === 'session') {
             const target = activeSessionId ?? sessions[0]?.id;
 
-            return target
-                ? routes.instructor.classroomAttendanceSession(classroom.id, target)
-                : routes.instructor.classroomAttendance(classroom.id, currentDate);
+            return routes.instructor.classroomAttendanceSession(classroom.id, target ?? undefined);
         }
 
         return routes.instructor.classroomAttendance(classroom.id, currentDate);

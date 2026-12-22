@@ -357,6 +357,23 @@ class AttendanceTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_session_mode_opens_even_before_any_session_was_held(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $student = User::factory()->student()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
+        $this->membership($student, $classroom);
+
+        $this->actingAs($instructor)
+            ->get("/instructor/classes/{$classroom->id}/attendance?mode=session")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('mode', 'session')
+                ->where('report.mode', 'session')
+                ->has('sessions', 0)
+            );
+    }
+
     public function test_the_register_can_be_printed_per_session(): void
     {
         Http::fake(['*' => Http::response(null, 404)]);

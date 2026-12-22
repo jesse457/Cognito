@@ -117,8 +117,8 @@ export const routes = {
         assistantChat: '/instructor/assistant/chat',
         attendanceExport: (classroomId: number, format: 'xlsx' | 'pdf', date: string) =>
             `/instructor/classes/${classroomId}/attendance/export/${format}?date=${encodeURIComponent(date)}`,
-        classroomAttendanceSession: (id: number, sessionId: number) =>
-            `/instructor/classes/${id}/attendance?mode=session&session_id=${sessionId}`,
+        classroomAttendanceSession: (id: number, sessionId?: number) =>
+            `/instructor/classes/${id}/attendance?mode=session${sessionId === undefined ? '' : `&session_id=${sessionId}`}`,
         classroomAttendanceAggregate: (id: number) =>
             `/instructor/classes/${id}/attendance?mode=aggregate`,
         attendanceSessionExport: (classroomId: number, format: 'xlsx' | 'pdf', sessionId: number) =>
