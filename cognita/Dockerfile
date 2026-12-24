@@ -24,6 +24,7 @@ FROM dunglas/frankenphp:1.13.4-php8.4.27-alpine AS runner
 RUN apk add --no-cache supervisor curl && \
     install-php-extensions \
     pdo_pgsql \
+    pdo_mysql \
     pcntl \
     bcmath \
     gd \
