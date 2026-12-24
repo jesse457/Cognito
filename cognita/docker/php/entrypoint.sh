@@ -14,6 +14,11 @@ if [ ! -e public/storage ]; then
     php artisan storage:link --no-interaction || true
 fi
 
+# Cache configuration, routes, events, and views for production.
+if [ "${APP_ENV:-production}" = "production" ]; then
+    php artisan optimize --no-interaction
+fi
+
 # Explicit command wins; otherwise run the supervised processes.
 if [ "$#" -gt 0 ]; then
     exec "$@"
