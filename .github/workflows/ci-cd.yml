@@ -77,6 +77,10 @@ jobs:
       - name: Run PHPUnit
         run: php artisan test --compact
 
+      - name: Show Laravel log on failure
+        if: failure()
+        run: tail -n 200 storage/logs/laravel.log 2>/dev/null || true
+
   build:
     name: Build and push image
     needs: tests
