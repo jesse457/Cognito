@@ -172,7 +172,6 @@ jobs:
           envs: IMAGE
           timeout: 60s
           command_timeout: 5m
-          script_stop: true
           script: |
             set -euo pipefail
             cd /home/jesse/Cognito-prod
