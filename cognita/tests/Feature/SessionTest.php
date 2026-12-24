@@ -187,6 +187,60 @@ class SessionTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_a_session_whose_window_has_passed_cannot_be_started(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
+
+        $session = $classroom->callSessions()->create([
+            'course_id' => $classroom->course_id,
+            'title' => 'Missed lesson',
+            'starts_at' => now()->subHours(2),
+            'ends_at' => now()->subHour(),
+            'status' => LiveSessionStatus::Scheduled,
+            'token' => 'missed-session-token',
+            'opened_by' => $instructor->id,
+            'last_seen_at' => now()->subHours(2),
+        ]);
+
+        $this->actingAs($instructor)
+            ->postJson("/classes/{$classroom->id}/call/session/start", ['session_id' => $session->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('session');
+
+        $this->assertSame(LiveSessionStatus::Scheduled, $session->fresh()->status);
+        $this->assertDatabaseCount('call_sessions', 1);
+    }
+
+    public function test_an_ended_session_cannot_be_started_again(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
+
+        $this->actingAs($instructor)
+            ->postJson("/classes/{$classroom->id}/call/session/start")
+            ->assertOk();
+
+        $session = $classroom->callSessions()->firstOrFail();
+
+        $this->actingAs($instructor)
+            ->postJson("/classes/{$classroom->id}/call/session/end")
+            ->assertOk();
+
+        $this->actingAs($instructor)
+            ->postJson("/classes/{$classroom->id}/call/session/start", ['session_id' => $session->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('session');
+
+        $this->actingAs($instructor)
+            ->postJson("/classes/{$classroom->id}/call/session/start")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('session');
+
+        $this->assertSame(LiveSessionStatus::Completed, $session->fresh()->status);
+        $this->assertDatabaseCount('call_sessions', 1);
+    }
+
     public function test_a_class_without_any_session_has_nothing_to_join(): void
     {
         $instructor = User::factory()->instructor()->create();

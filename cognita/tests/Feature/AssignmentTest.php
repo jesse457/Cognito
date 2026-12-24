@@ -62,8 +62,8 @@ class AssignmentTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Instructor/Assignments')
-                ->has('assignments', 1)
-                ->where('assignments.0.title', 'Momentum worksheet')
+                ->has('assignments.data', 1)
+                ->where('assignments.data.0.title', 'Momentum worksheet')
             );
     }
 
@@ -410,9 +410,9 @@ class AssignmentTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Instructor/Assignments')
-                ->has('assignments', 1)
-                ->where('assignments.0.title', 'Course reflection')
-                ->where('assignments.0.audience', $course->title)
+                ->has('assignments.data', 1)
+                ->where('assignments.data.0.title', 'Course reflection')
+                ->where('assignments.data.0.audience', $course->title)
             );
 
         $this->actingAs($student)
@@ -420,9 +420,9 @@ class AssignmentTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Assignments')
-                ->has('assignments', 1)
-                ->where('assignments.0.title', 'Course reflection')
-                ->where('assignments.0.audience', $course->title)
+                ->has('assignments.data', 1)
+                ->where('assignments.data.0.title', 'Course reflection')
+                ->where('assignments.data.0.audience', $course->title)
             );
 
         $this->actingAs($student)
@@ -476,7 +476,7 @@ class AssignmentTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Assignments')
-                ->has('assignments', 0)
+                ->has('assignments.data', 0)
             );
 
         $this->actingAs($outsider)
@@ -495,6 +495,26 @@ class AssignmentTest extends TestCase
         ]);
     }
 
+    public function test_the_class_page_only_lists_assignments_for_that_class(): void
+    {
+        $classroom = Classroom::factory()->create();
+        $other = Classroom::factory()->create();
+        $student = User::factory()->student()->create();
+        $this->membershipFor($student, $classroom);
+        $this->membershipFor($student, $other);
+        $mine = $this->assignmentFor($classroom);
+        $this->assignmentFor($other);
+
+        $this->actingAs($student)
+            ->get(route('student.classes.show', ['classroom' => $classroom->getKey()]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Student/Classroom')
+                ->has('assignments', 1)
+                ->where('assignments.0.id', $mine->getKey())
+            );
+    }
+
     public function test_a_student_in_the_class_sees_and_submits_an_assignment(): void
     {
         $classroom = Classroom::factory()->create();
@@ -507,8 +527,8 @@ class AssignmentTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Assignments')
-                ->has('assignments', 1)
-                ->where('assignments.0.title', 'Momentum worksheet')
+                ->has('assignments.data', 1)
+                ->where('assignments.data.0.title', 'Momentum worksheet')
                 ->where('stats.total', 1)
                 ->where('stats.submitted', 0)
             );
@@ -684,8 +704,8 @@ class AssignmentTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Instructor/Assignments')
-                ->has('assignments', 1)
-                ->where('assignments.0.id', $overdue->getKey())
+                ->has('assignments.data', 1)
+                ->where('assignments.data.0.id', $overdue->getKey())
                 ->where('filters.due', 'overdue'),
             );
     }

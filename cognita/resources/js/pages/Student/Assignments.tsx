@@ -1,11 +1,12 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { ArrowRight, CheckCircle, ClipboardText, Clock } from '@phosphor-icons/react';
-import { useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import EmptyState from '@/components/ui/EmptyState';
 import ListToolbar from '@/components/ui/ListToolbar';
 import PageHeader from '@/components/ui/PageHeader';
+import Pagination from '@/components/ui/Pagination';
 import { cn, formatMoment, pluralize } from '@/lib/utils';
-import type { StudentAssignmentView } from '@/types';
+import type { Paginated, StudentAssignmentView } from '@/types';
 import { routes } from '@/lib/routes';
 
 /**
@@ -15,7 +16,8 @@ import { routes } from '@/lib/routes';
  * @property stats - Totals for assignments, submissions, and graded assignments.
  */
 interface AssignmentsProps {
-    assignments: StudentAssignmentView[];
+    filters: { q: string };
+    assignments: Paginated<StudentAssignmentView>;
     stats: { total: number; submitted: number; graded: number };
 }
 
@@ -29,23 +31,29 @@ interface AssignmentsProps {
  * @param props.stats - Totals for assignments, submissions, and graded assignments.
  * @returns The assignments list page.
  */
-export default function StudentAssignments({ assignments, stats }: AssignmentsProps) {
-    const [query, setQuery] = useState('');
+export default function StudentAssignments({ filters, assignments, stats }: AssignmentsProps) {
+    const [query, setQuery] = useState(filters.q);
+    const firstSearch = useRef(true);
+    const filtering = filters.q !== '';
 
-    const visible = useMemo(() => {
-        const needle = query.trim().toLowerCase();
-
-        if (needle === '') {
-            return assignments;
+    useEffect(() => {
+        if (firstSearch.current) {
+            firstSearch.current = false;
+            return;
         }
 
-        return assignments.filter((assignment) => {
-            const audience = assignment.audience ?? assignment.classroom ?? assignment.course ?? 'Course';
-            const haystack = `${assignment.title} ${assignment.description ?? ''} ${audience}`.toLowerCase();
+        const timer = setTimeout(() => {
+            const term = query.trim();
 
-            return haystack.includes(needle);
-        });
-    }, [assignments, query]);
+            router.get(routes.student.assignments, term === '' ? {} : { q: term }, {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+            });
+        }, 350);
+
+        return () => clearTimeout(timer);
+    }, [query]);
 
     return (
         <>
@@ -61,14 +69,14 @@ export default function StudentAssignments({ assignments, stats }: AssignmentsPr
                 <span className="chip chip-neutral">{stats.total} total</span>
                 <span className="chip chip-brand">{stats.submitted} submitted</span>
                 <span className="chip chip-live">{stats.graded} graded</span>
-                {query.trim() !== '' ? (
+                {filtering ? (
                     <p className="meta ml-auto" role="status" aria-live="polite">
-                        Showing {visible.length} of {pluralize(assignments.length, 'assignment')}
+                        Showing {assignments.total} of {pluralize(stats.total, 'assignment')}
                     </p>
                 ) : null}
             </div>
 
-            {assignments.length > 0 ? (
+            {stats.total > 0 || filtering ? (
                 <ListToolbar
                     value={query}
                     onChange={setQuery}
@@ -77,14 +85,14 @@ export default function StudentAssignments({ assignments, stats }: AssignmentsPr
                 />
             ) : null}
 
-            {assignments.length === 0 ? (
+            {stats.total === 0 ? (
                 <div className="card">
                     <EmptyState
                         title="No assignments yet"
                         body="When an instructor sets work for one of your classes or courses, it will show up here."
                     />
                 </div>
-            ) : visible.length === 0 ? (
+            ) : assignments.total === 0 ? (
                 <div className="card">
                     <EmptyState
                         title="No assignments match"
@@ -98,7 +106,7 @@ export default function StudentAssignments({ assignments, stats }: AssignmentsPr
                 </div>
             ) : (
                 <ul className="flex flex-col gap-3">
-                    {visible.map((assignment) => {
+                    {assignments.data.map((assignment) => {
                         const submission = assignment.submission;
                         const audience = assignment.audience ?? assignment.classroom ?? assignment.course ?? 'Course';
 
@@ -163,6 +171,8 @@ export default function StudentAssignments({ assignments, stats }: AssignmentsPr
                     })}
                 </ul>
             )}
+
+            <Pagination paginator={assignments} />
         </>
     );
 }

@@ -6,12 +6,13 @@ import FilterBar from '@/components/ui/FilterBar';
 import FilterIndicators from '@/components/ui/FilterIndicators';
 import ListToolbar from '@/components/ui/ListToolbar';
 import PageHeader from '@/components/ui/PageHeader';
+import Pagination from '@/components/ui/Pagination';
 import Select from '@/components/ui/Select';
 import CreateAssignmentModal from '@/components/instructor/CreateAssignmentModal';
 import { useEffect, useRef, useState } from 'react';
 import { cn, formatMoment, pluralize } from '@/lib/utils';
 import { routes } from '@/lib/routes';
-import type { InstructorAssignmentView } from '@/types';
+import type { InstructorAssignmentView, Paginated } from '@/types';
 
 /**
  * Props for the instructor assignments page.
@@ -22,7 +23,7 @@ import type { InstructorAssignmentView } from '@/types';
  * @property filters - The current search text, class, course, and due date filters.
  */
 interface AssignmentsProps {
-    assignments: InstructorAssignmentView[];
+    assignments: Paginated<InstructorAssignmentView>;
     classrooms: Array<{ id: number; name: string; course_id: number | null; course: string | null }>;
     courses: Array<{ id: number; title: string }>;
     filters: { q: string; classroom_id: number | null; course_id: number | null; due: string };
@@ -167,7 +168,7 @@ export default function InstructorAssignments({ assignments, classrooms, courses
                     <div className="flex flex-wrap items-center gap-2.5">
                         <h2 className="section-title">Your assignments</h2>
                         <p className="meta" role="status" aria-live="polite">
-                            {pluralize(assignments.length, 'assignment')}
+                            {pluralize(assignments.total, 'assignment')}
                         </p>
                     </div>
 
@@ -229,7 +230,7 @@ export default function InstructorAssignments({ assignments, classrooms, courses
 
                     <FilterIndicators indicators={activeIndicators} onClearAll={resetFilters} />
 
-                    {assignments.length === 0 ? (
+                    {assignments.total === 0 ? (
                         <div className="card">
                             {filtering ? (
                                 <EmptyState
@@ -247,7 +248,7 @@ export default function InstructorAssignments({ assignments, classrooms, courses
                         </div>
                     ) : (
                         <ul className="flex flex-col gap-2">
-                            {assignments.map((assignment) => {
+                            {assignments.data.map((assignment) => {
                                 const audience = assignment.audience ?? assignment.classroom ?? assignment.course ?? 'Course';
 
                                 return (
@@ -280,6 +281,8 @@ export default function InstructorAssignments({ assignments, classrooms, courses
                             })}
                         </ul>
                     )}
+
+                    <Pagination paginator={assignments} />
                 </section>
 
             </div>

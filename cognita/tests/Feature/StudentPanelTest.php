@@ -71,15 +71,15 @@ class StudentPanelTest extends TestCase
                 ->where('stats.classes', 1)
                 ->where('stats.courses', 1)
                 ->where('stats.materials', 1)
-                ->has('classrooms', 1)
-                ->where('classrooms.0.name', 'Physics Cohort A')
-                ->where('classrooms.0.course', 'Physics')
-                ->where('classrooms.0.sessions', 1)
-                ->where('classrooms.0.time_in_class', '12 min')
-                ->where('classrooms.0.days', 1)
-                ->where('classrooms.0.materials', 1)
-                ->where('classrooms.0.last_attended', 'You were in a call today.')
-                ->where('classrooms.0.live', false)
+                ->has('classrooms.data', 1)
+                ->where('classrooms.data.0.name', 'Physics Cohort A')
+                ->where('classrooms.data.0.course', 'Physics')
+                ->where('classrooms.data.0.sessions', 1)
+                ->where('classrooms.data.0.time_in_class', '12 min')
+                ->where('classrooms.data.0.days', 1)
+                ->where('classrooms.data.0.materials', 1)
+                ->where('classrooms.data.0.last_attended', 'You were in a call today.')
+                ->where('classrooms.data.0.live', false)
             );
 
         $this->actingAs($student)
@@ -87,7 +87,7 @@ class StudentPanelTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Classrooms')
-                ->has('classrooms', 0)
+                ->has('classrooms.data', 0)
             );
     }
 
@@ -155,7 +155,7 @@ class StudentPanelTest extends TestCase
                 ->where('summary.days', 3)
                 ->where('summary.streak', 3)
                 ->where('summary.time_in_class', '1 h')
-                ->has('sessions', 3)
+                ->has('sessions.data', 3)
                 ->has('classrooms', 2)
             );
 
@@ -166,8 +166,8 @@ class StudentPanelTest extends TestCase
                 ->where('filters.classroom', $classroomB->id)
                 ->where('summary.sessions', 1)
                 ->where('summary.days', 1)
-                ->has('sessions', 1)
-                ->where('sessions.0.classroom', 'Physics B')
+                ->has('sessions.data', 1)
+                ->where('sessions.data.0.classroom', 'Physics B')
             );
     }
 
@@ -191,7 +191,7 @@ class StudentPanelTest extends TestCase
                 ->where('stats.documents', 2)
                 ->where('stats.classes', 1)
                 ->where('stats.pages', 14)
-                ->has('documents', 2)
+                ->has('documents.data', 2)
             );
 
         $this->actingAs($student)
@@ -199,8 +199,55 @@ class StudentPanelTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('stats.documents', 1)
-                ->has('documents', 1)
-                ->where('documents.0.name', 'Experiment guide.pdf')
+                ->has('documents.data', 1)
+                ->where('documents.data.0.name', 'Experiment guide.pdf')
+            );
+    }
+
+    public function test_the_class_list_is_paginated_and_preserves_search(): void
+    {
+        $student = User::factory()->student()->create();
+
+        for ($i = 1; $i <= 26; $i++) {
+            $classroom = Classroom::factory()->create(['name' => sprintf('Physics %02d', $i)]);
+            $this->enroll($student, $classroom);
+        }
+
+        $this->actingAs($student)
+            ->get('/student/classes?page=2&q=physics')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('classrooms.data', 1)
+                ->where('classrooms.total', 26)
+                ->where('classrooms.current_page', 2)
+                ->where('filters.q', 'physics')
+                ->where('classrooms.links', fn ($links): bool => collect($links)->contains(
+                    fn ($link): bool => str_contains((string) ($link['url'] ?? ''), 'q=physics'),
+                ))
+            );
+    }
+
+    public function test_attendance_history_is_paginated_and_preserves_the_class_filter(): void
+    {
+        $classroom = Classroom::factory()->create(['name' => 'Physics A']);
+        $student = User::factory()->student()->create();
+        $this->enroll($student, $classroom);
+
+        for ($i = 1; $i <= 27; $i++) {
+            $this->attend($student, $classroom, now()->subDays($i % 20)->toDateString(), 10);
+        }
+
+        $this->actingAs($student)
+            ->get('/student/attendance?page=2&classroom='.$classroom->id)
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.classroom', $classroom->id)
+                ->has('sessions.data', 2)
+                ->where('sessions.total', 27)
+                ->where('sessions.current_page', 2)
+                ->where('sessions.links', fn ($links): bool => collect($links)->contains(
+                    fn ($link): bool => str_contains((string) ($link['url'] ?? ''), 'classroom='.$classroom->id),
+                ))
             );
     }
 }

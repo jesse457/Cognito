@@ -8,10 +8,12 @@ import EmptyState from '@/components/ui/EmptyState';
 import FilterBar from '@/components/ui/FilterBar';
 import FilterIndicators from '@/components/ui/FilterIndicators';
 import PageHeader from '@/components/ui/PageHeader';
+import Pagination from '@/components/ui/Pagination';
 import Select from '@/components/ui/Select';
 import LiveChip from '@/components/ui/LiveChip';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
+import type { Paginated } from '@/types';
 
 /**
  * One call the student joined.
@@ -76,7 +78,7 @@ interface AttendancePageProps {
         streak: number;
     };
     classrooms: ClassSummary[];
-    sessions: AttendanceSession[];
+    sessions: Paginated<AttendanceSession>;
 }
 
 /**
@@ -153,11 +155,11 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
                             <p className="meta mt-0.5">Newest first. The last {filters.days} days are kept here.</p>
                         </div>
                         <span className="chip chip-neutral" role="status" aria-live="polite">
-                            {pluralize(sessions.length, 'row')}
+                            {pluralize(sessions.total, 'row')}
                         </span>
                     </div>
 
-                    {sessions.length === 0 ? (
+                    {sessions.total === 0 ? (
                         <EmptyState
                             title="No sessions yet"
                             body={
@@ -172,6 +174,7 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
                             }
                         />
                     ) : (
+                        <>
                         <div className="table-wrap">
                             <table className="table">
                                 <thead>
@@ -186,7 +189,7 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {sessions.map((session) => (
+                                    {sessions.data.map((session) => (
                                         <tr key={session.id} className="row-hover">
                                             <td className="td whitespace-nowrap text-ink tabular">{session.when}</td>
                                             <td className="td">
@@ -206,7 +209,7 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
                                                 <Link
                                                     href={routes.call(session.classroom_id)}
                                                     className="btn btn-quiet btn-sm"
-                                                    aria-label={`Open the call for ${session.classroom}`}
+                                                    aria-label={`Start live class for ${session.classroom}`}
                                                 >
                                                     Rejoin
                                                     <ArrowRight size={13} weight="bold" aria-hidden="true" />
@@ -217,6 +220,8 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
                                 </tbody>
                             </table>
                         </div>
+                        <Pagination paginator={sessions} />
+                        </>
                     )}
                 </section>
 

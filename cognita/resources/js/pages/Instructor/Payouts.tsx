@@ -9,9 +9,10 @@ import type { FormEvent } from 'react';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import PageHeader from '@/components/ui/PageHeader';
+import Pagination from '@/components/ui/Pagination';
 import { routes } from '@/lib/routes';
 import { pluralize } from '@/lib/utils';
-import type { PaymentTransactionRow, PayoutRow } from '@/types';
+import type { Paginated, PaymentTransactionRow, PayoutRow } from '@/types';
 
 /**
  * Props for the instructor payouts page.
@@ -35,8 +36,8 @@ interface PayoutsProps {
         available_cents: number;
         currency: string;
     };
-    transactions: PaymentTransactionRow[];
-    payouts: PayoutRow[];
+    transactions: Paginated<PaymentTransactionRow>;
+    payouts: Paginated<PayoutRow>;
 }
 
 /**
@@ -248,14 +249,14 @@ export default function InstructorPayouts({ stripe, totals, transactions, payout
                         </div>
                     </div>
 
-                    {transactions.length === 0 ? (
+                    {transactions.total === 0 ? (
                         <EmptyState
                             title="No card payments yet"
                             body="When a student pays for one of your paid courses with a card, the sale appears here."
                         />
                     ) : (
                         <ul className="divide-y divide-line">
-                            {transactions.map((transaction) => (
+                            {transactions.data.map((transaction) => (
                                 <li key={transaction.id} className="flex items-start gap-3 px-4 py-3">
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate text-[13.5px] font-medium text-ink">
@@ -277,6 +278,8 @@ export default function InstructorPayouts({ stripe, totals, transactions, payout
                             ))}
                         </ul>
                     )}
+
+                    <Pagination paginator={transactions} />
                 </section>
 
                 <section className="card">
@@ -287,14 +290,14 @@ export default function InstructorPayouts({ stripe, totals, transactions, payout
                         </div>
                     </div>
 
-                    {payouts.length === 0 ? (
+                    {payouts.total === 0 ? (
                         <EmptyState
                             title="No withdrawals yet"
                             body="Once your balance is positive, withdraw it here and the transfer will appear in this list."
                         />
                     ) : (
                         <ul className="divide-y divide-line">
-                            {payouts.map((payout) => (
+                            {payouts.data.map((payout) => (
                                 <li key={payout.id} className="flex items-start gap-3 px-4 py-3">
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate text-[13.5px] font-medium text-ink">
@@ -312,6 +315,8 @@ export default function InstructorPayouts({ stripe, totals, transactions, payout
                             ))}
                         </ul>
                     )}
+
+                    <Pagination paginator={payouts} />
                 </section>
             </div>
         </>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Student;
 
+use App\Enums\AssignmentSubmissionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Assignment;
 use App\Models\AssignmentDocument;
@@ -34,8 +35,8 @@ class AssignmentController extends Controller
      * Lists assignments visible to the signed-in student with any submission
      * they already made. No database records are written.
      *
-     * @param  Request  $request  Current request.
-     * @return Response Inertia response rendering `Student/Assignments` with payload keys `assignments` and `stats`. `stats` contains total, submitted, and graded counts.
+     * @param  Request  $request  Request with an optional `q` search value.
+     * @return Response Inertia response rendering `Student/Assignments` with payload keys `filters`, `assignments`, and `stats`. `assignments` is a paginator. `stats` contains total, submitted, and graded counts across all assignments.
      */
     public function index(Request $request): Response
     {
@@ -44,8 +45,34 @@ class AssignmentController extends Controller
 
         $this->authorize('viewAny', Assignment::class);
 
-        $assignments = Assignment::query()
-            ->visibleToStudent($student)
+        $search = trim((string) $request->query('q', ''));
+        $base = Assignment::query()->visibleToStudent($student);
+
+        $stats = [
+            'total' => (clone $base)->count(),
+            'submitted' => (clone $base)
+                ->whereHas('submissions', fn ($query) => $query->where('student_id', $student->getKey()))
+                ->count(),
+            'graded' => (clone $base)
+                ->whereHas('submissions', fn ($query) => $query
+                    ->where('student_id', $student->getKey())
+                    ->where('status', AssignmentSubmissionStatus::Graded))
+                ->count(),
+        ];
+
+        $assignments = $base
+            ->when($search !== '', function ($query) use ($search): void {
+                $like = '%'.mb_strtolower($search).'%';
+
+                $query->where(function ($inner) use ($like): void {
+                    $inner->whereRaw('LOWER(title) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(description) LIKE ?', [$like])
+                        ->orWhereHas('classroom', fn ($classroom) => $classroom
+                            ->whereRaw('LOWER(name) LIKE ?', [$like]))
+                        ->orWhereHas('course', fn ($course) => $course
+                            ->whereRaw('LOWER(title) LIKE ?', [$like]));
+                });
+            })
             ->with([
                 'classroom:id,name',
                 'course:id,title',
@@ -54,21 +81,14 @@ class AssignmentController extends Controller
             ->orderByRaw('due_at is null')
             ->orderBy('due_at')
             ->orderByDesc('id')
-            ->get();
-
-        $submitted = $assignments->filter(fn (Assignment $assignment): bool => $assignment->submissionFor !== null)->count();
-        $graded = $assignments->filter(fn (Assignment $assignment): bool => ($assignment->submissionFor?->status?->isGraded() ?? false))->count();
+            ->paginate(25)
+            ->withQueryString()
+            ->through(fn (Assignment $assignment): array => $this->row($assignment));
 
         return Inertia::render('Student/Assignments', [
-            'assignments' => $assignments
-                ->map(fn (Assignment $assignment): array => $this->row($assignment))
-                ->values()
-                ->all(),
-            'stats' => [
-                'total' => $assignments->count(),
-                'submitted' => $submitted,
-                'graded' => $graded,
-            ],
+            'filters' => ['q' => $search],
+            'assignments' => $assignments,
+            'stats' => $stats,
         ]);
     }
 

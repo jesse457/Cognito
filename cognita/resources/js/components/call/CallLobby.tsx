@@ -1,9 +1,9 @@
 import { ArrowLeft, ArrowRight, HandPalm, LockSimple, ShieldCheck, Sparkle, Spinner, Users } from '@phosphor-icons/react';
-import { Link, router, useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
-import DoctorReportView from '@/components/call/DoctorReportView';
+import BackLink from '@/components/ui/BackLink';
 import WaitingRoom from '@/components/call/WaitingRoom';
-import { JOIN_PHASE_LABEL, type CallRole, type DoctorReport, type JoinPhase } from '@/realtime';
+import { JOIN_PHASE_LABEL, type CallRole, type JoinPhase } from '@/realtime';
 import type { PaymentState, SessionState } from '@/types';
 import { routes } from '@/lib/routes';
 import { cn, formatMoment } from '@/lib/utils';
@@ -19,8 +19,6 @@ interface CallLobbyProps {
     phase: JoinPhase | null;
     error: string | null;
     notice: string | null;
-    doctor: DoctorReport | null;
-    doctorBusy: boolean;
     sessionState: SessionState;
     sessionTitle: string | null;
     sessionDescription: string | null;
@@ -30,7 +28,6 @@ interface CallLobbyProps {
     schoolIdRequired: boolean;
     schoolIdLabel: string;
     onJoin: () => void;
-    onRunDoctor: () => void;
     touchUrl: string;
     backUrl: string;
 }
@@ -55,15 +52,12 @@ interface CallLobbyProps {
  * @param props.phase - The current join phase, or null when not joining.
  * @param props.error - The join error message to show, or null.
  * @param props.notice - The notice message to show when there is no error, or null.
- * @param props.doctor - The result of the last connection check, or null.
- * @param props.doctorBusy - Whether a connection check is running.
  * @param props.sessionState - The state of the session for this class.
  * @param props.sessionTitle - The title of the session, or null to use the class name.
  * @param props.sessionDescription - The description of the session written by the instructor, or null.
  * @param props.sessionStartsAt - The scheduled start time of the session, or null.
  * @param props.payment - The student's payment state for this class.
  * @param props.onJoin - Called when the participant joins or starts the session.
- * @param props.onRunDoctor - Called to run a connection check after a join error.
  * @param props.touchUrl - The endpoint that the waiting room polls for the session state.
  * @param props.backUrl - The URL that the back button links to.
  * @returns The lobby screen for the current session and payment state.
@@ -79,8 +73,6 @@ export default function CallLobby({
     phase,
     error,
     notice,
-    doctor,
-    doctorBusy,
     sessionState,
     sessionTitle,
     sessionDescription,
@@ -90,7 +82,6 @@ export default function CallLobby({
     schoolIdRequired,
     schoolIdLabel,
     onJoin,
-    onRunDoctor,
     touchUrl,
     backUrl,
 }: CallLobbyProps) {
@@ -150,10 +141,10 @@ export default function CallLobby({
                         </button>
                     </form>
 
-                    <Link href={backUrl} className="mt-3 flex items-center justify-center gap-1.5 text-[12px] text-stage-ink/50 transition hover:text-stage-ink">
+                    <BackLink fallback={backUrl} className="mt-3 flex items-center justify-center gap-1.5 text-[12px] text-stage-ink/50 transition hover:text-stage-ink">
                         <ArrowLeft size={13} aria-hidden="true" />
                         Back to my classes
-                    </Link>
+                    </BackLink>
                 </div>
             </div>
         );
@@ -239,10 +230,10 @@ export default function CallLobby({
                             </button>
                         ) : null}
 
-                        <Link href={backUrl} className="btn btn-quiet w-full">
+                        <BackLink fallback={backUrl} className="btn btn-quiet w-full">
                             <ArrowLeft size={16} aria-hidden="true" />
                             Back to my classes
-                        </Link>
+                        </BackLink>
                     </div>
                 </div>
             </div>
@@ -280,10 +271,10 @@ export default function CallLobby({
                             ? 'The lesson you were waiting for is over. Sessions are kept on the class page, but a finished one cannot be entered again.'
                             : `${classroom.instructor ?? 'Your instructor'} has not announced a session for this class yet. As soon as one is scheduled, you can wait in the room and join the moment it opens.`}
                     </p>
-                    <Link href={backUrl} className="join-button mt-5 w-full">
+                    <BackLink fallback={backUrl} className="join-button mt-5 w-full">
                         <ArrowLeft size={16} aria-hidden="true" />
                         Back to my classes
-                    </Link>
+                    </BackLink>
                 </div>
             </div>
         );
@@ -341,20 +332,9 @@ export default function CallLobby({
                 ) : null}
 
                 {error !== null ? (
-                    <div className="mt-4 space-y-2">
-                        <p className="rounded-lg border border-stage-danger/40 bg-stage-danger/10 px-3 py-2 text-[12px] leading-relaxed text-stage-danger" role="alert">
-                            {error}
-                        </p>
-                        <button
-                            type="button"
-                            onClick={onRunDoctor}
-                            disabled={doctorBusy}
-                            className="text-[11px] font-semibold text-stage-ink/60 underline underline-offset-2 transition hover:text-stage-ink"
-                        >
-                            {doctorBusy ? 'Checking the connection…' : 'Run a connection check'}
-                        </button>
-                        {doctor !== null ? <DoctorReportView report={doctor} /> : null}
-                    </div>
+                    <p className="mt-4 rounded-lg border border-stage-danger/40 bg-stage-danger/10 px-3 py-2 text-[12px] leading-relaxed text-stage-danger" role="alert">
+                        {error}
+                    </p>
                 ) : null}
 
                 {error === null && notice !== null ? (
@@ -372,9 +352,9 @@ export default function CallLobby({
                     {joining ? <Spinner size={16} className="animate-spin" aria-hidden="true" /> : null}
                     {joining
                         ? (phase === null ? 'Joining…' : JOIN_PHASE_LABEL[phase])
-                        : role === 'host' && sessionState === 'waiting'
-                          ? 'Start the session'
-                          : 'Join the call'}
+                        : role === 'host' && sessionState !== 'live'
+                          ? 'Start live class'
+                          : 'Join live class'}
                     {joining ? null : <ArrowRight size={16} weight="bold" aria-hidden="true" />}
                 </button>
 

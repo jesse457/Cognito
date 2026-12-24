@@ -293,7 +293,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                                                 ) : (
                                                     <Play size={12} weight="fill" aria-hidden="true" />
                                                 )}
-                                                {locked ? 'Pay' : classroom.live ? 'Join' : 'Open'}
+                                                {locked ? 'Pay' : classroom.live ? 'Join' : 'Start live class'}
                                             </Link>
                                         </li>
                                     );

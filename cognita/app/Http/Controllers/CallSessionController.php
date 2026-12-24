@@ -18,6 +18,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -114,7 +115,24 @@ class CallSessionController extends Controller
 
         $this->authorize('start', [CallSession::class, $classroom]);
 
-        $session = $this->sessions->start($classroom, $user);
+        /** @var array{session_id?: int|null} $data */
+        $data = $request->validate([
+            'session_id' => ['nullable', 'integer'],
+        ]);
+
+        $target = null;
+
+        if (($data['session_id'] ?? null) !== null) {
+            $target = $classroom->callSessions()->whereKey($data['session_id'])->first();
+
+            if ($target === null) {
+                throw ValidationException::withMessages([
+                    'session_id' => 'That session does not belong to this class.',
+                ]);
+            }
+        }
+
+        $session = $this->sessions->start($classroom, $user, $target);
 
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
             return response()->json([

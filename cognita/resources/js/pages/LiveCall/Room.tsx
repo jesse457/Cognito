@@ -1255,10 +1255,7 @@ export default function LiveCallRoom({
                                 phase={call.phase}
                                 error={call.error}
                                 notice={call.notice}
-                                doctor={call.doctor}
-                                doctorBusy={call.doctorBusy}
                                 onJoin={() => void call.join()}
-                                onRunDoctor={() => void call.runDoctor()}
                                 />
                             </div>
                         )}

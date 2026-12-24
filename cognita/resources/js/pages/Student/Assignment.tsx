@@ -1,9 +1,10 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight, CheckCircle, Clock, FileArrowUp } from '@phosphor-icons/react';
 import AttachmentGallery from '@/components/assignments/AttachmentGallery';
 import AttachmentPreview from '@/components/assignments/AttachmentPreview';
 import FilePicker from '@/components/ui/FilePicker';
 import { Field, TextArea } from '@/components/ui/Field';
+import BackLink from '@/components/ui/BackLink';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { routes } from '@/lib/routes';
 import { cn, formatMoment } from '@/lib/utils';
@@ -275,10 +276,10 @@ export default function StudentAssignment({ assignment, submission }: Assignment
                             </div>
                         ) : null}
                     </dl>
-                    <Link href={routes.student.assignments} className="btn btn-quiet mt-4 w-full justify-start">
+                    <BackLink fallback={routes.student.assignments} className="btn btn-quiet mt-4 w-full justify-start">
                         <ArrowLeft size={15} aria-hidden="true" />
                         All assignments
-                    </Link>
+                    </BackLink>
                 </aside>
             </div>
         </>

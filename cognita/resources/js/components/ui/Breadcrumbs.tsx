@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { ArrowLeft } from '@phosphor-icons/react';
+import { CaretRight } from '@phosphor-icons/react';
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
@@ -15,8 +15,8 @@ interface BreadcrumbsProps {
 }
 
 /**
- * Shows the shared sub-page breadcrumb: a back arrow on the first parent
- * link, followed by slash-separated parent links and the current page.
+ * Shows the shared sub-page breadcrumb: chevron-separated parent links and
+ * the current page.
  *
  * @param props.items - Ordered breadcrumb items from parent to current page.
  * @param props.className - Optional extra classes for the navigation element.
@@ -29,15 +29,12 @@ export default function Breadcrumbs({ items, className }: BreadcrumbsProps) {
             className={cn('no-print flex flex-wrap items-center gap-2 text-sm text-ink-muted', className)}
         >
             {items.map((item, index) => {
-                const first = index === 0;
                 const last = index === items.length - 1;
 
                 return (
                     <Fragment key={index}>
                         {index > 0 ? (
-                            <span className="text-ink-soft" aria-hidden="true">
-                                /
-                            </span>
+                            <CaretRight size={14} className="text-ink-soft" aria-hidden="true" />
                         ) : null}
                         {item.href === undefined ? (
                             <span
@@ -51,7 +48,6 @@ export default function Breadcrumbs({ items, className }: BreadcrumbsProps) {
                                 href={item.href}
                                 className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-muted transition-colors hover:text-ink"
                             >
-                                {first ? <ArrowLeft size={14} aria-hidden="true" /> : null}
                                 {item.label}
                             </Link>
                         )}

@@ -1,7 +1,8 @@
-import { Link, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import { ArrowLeft } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { AccountMenu, BrandLink, SkipLink } from '@/layouts/chrome';
+import BackLink from '@/components/ui/BackLink';
 import { routes } from '@/lib/routes';
 import Flash from '@/components/ui/Flash';
 import ErrorBanner from '@/components/ui/ErrorBanner';
@@ -29,13 +30,13 @@ export default function EditorShell({ children }: { children: ReactNode }): Reac
             <SkipLink />
 
             <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-line bg-canvas/95 px-4 backdrop-blur-md sm:px-6">
-                <Link
-                    href={routes.instructor.courses}
+                <BackLink
+                    fallback={routes.instructor.courses}
                     className="flex items-center gap-1.5 text-[13px] font-medium text-ink-muted transition hover:text-ink"
                 >
                     <ArrowLeft size={15} aria-hidden="true" />
                     <span className="hidden sm:inline">Courses</span>
-                </Link>
+                </BackLink>
 
                 <BrandLink appName={appName} showName={false} compact />
 

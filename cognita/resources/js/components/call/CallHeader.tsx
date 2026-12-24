@@ -8,7 +8,7 @@ import {
     SpeakerSlash,
     Users,
 } from '@phosphor-icons/react';
-import { Link } from '@inertiajs/react';
+import BackLink from '@/components/ui/BackLink';
 import { formatClock } from '@/lib/recording';
 import { cn } from '@/lib/utils';
 
@@ -80,13 +80,13 @@ export default function CallHeader({
 }: CallHeaderProps) {
     return (
         <header className="safe-top flex min-h-14 shrink-0 items-center gap-1.5 border-b border-stage-line px-2 pb-1 sm:gap-3 sm:px-4 sm:pb-0">
-            <Link
-                href={backUrl}
+            <BackLink
+                fallback={backUrl}
                 className="call-control h-11 min-w-11 shrink-0 px-2 sm:h-9 sm:min-w-9"
-                aria-label="Back to the class list"
+                aria-label="Back"
             >
                 <ArrowLeft size={18} aria-hidden="true" />
-            </Link>
+            </BackLink>
 
             <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-semibold text-stage-ink">{name}</p>

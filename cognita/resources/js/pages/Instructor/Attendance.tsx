@@ -10,6 +10,7 @@ import {
     Users,
 } from '@phosphor-icons/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import BackLink from '@/components/ui/BackLink';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import EmptyState from '@/components/ui/EmptyState';
 import DateTimePicker from '@/components/ui/DateTimePicker';
@@ -208,7 +209,7 @@ export default function InstructorAttendance({
                     ) : null}
                     <Link href={routes.call(classroom.id)} className="btn btn-primary btn-sm">
                         <Microphone size={14} weight="duotone" aria-hidden="true" />
-                        Open the call
+                        Start live class
                     </Link>
                 </div>
             </header>
@@ -310,9 +311,9 @@ export default function InstructorAttendance({
                         title="Nobody is enrolled yet"
                         body="Students appear here as soon as they join the class with its key."
                         action={
-                            <Link href={routes.instructor.classroom(classroom.id)} className="btn btn-outline">
+                            <BackLink fallback={routes.instructor.classroom(classroom.id)} className="btn btn-outline">
                                 Back to the class
-                            </Link>
+                            </BackLink>
                         }
                     />
                 ) : isSession && sessions.length === 0 ? (

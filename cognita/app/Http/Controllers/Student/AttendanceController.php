@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Student;
 
+use App\Http\Controllers\Concerns\PaginatesCollections;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
 use App\Models\Classroom;
@@ -24,6 +25,8 @@ use Inertia\Response;
  */
 class AttendanceController extends Controller
 {
+    use PaginatesCollections;
+
     /** How far back the default history reaches. */
     private const HISTORY_DAYS = 90;
 
@@ -38,7 +41,7 @@ class AttendanceController extends Controller
      * No database records are written.
      *
      * @param  Request  $request  Request with an optional `classroom` filter value.
-     * @return Response Inertia response rendering `Student/Attendance` with payload keys `filters`, `summary`, `classrooms`, and `sessions`. `summary` contains sessions, days, seconds, last_on, time_in_class, and streak.
+     * @return Response Inertia response rendering `Student/Attendance` with payload keys `filters`, `summary`, `classrooms`, and `sessions`. `summary` contains sessions, days, seconds, last_on, time_in_class, and streak; `sessions` is a paginator.
      */
     public function index(Request $request): Response
     {
@@ -100,9 +103,8 @@ class AttendanceController extends Controller
                 })
                 ->values()
                 ->all(),
-            'sessions' => $filtered
-                ->take(100)
-                ->map(static fn (AttendanceRecord $record): array => [
+            'sessions' => $this->paginateCollection($filtered, $request)
+                ->through(static fn (AttendanceRecord $record): array => [
                     'id' => (int) $record->getKey(),
                     'classroom' => (string) $record->classroom?->name,
                     'classroom_id' => (int) $record->classroom_id,
@@ -111,10 +113,7 @@ class AttendanceController extends Controller
                     'live' => $record->left_at === null
                         && $record->last_seen_at !== null
                         && $record->last_seen_at->getTimestamp() >= now()->subSeconds(AttendanceTracker::PRESENT_WINDOW_SECONDS)->getTimestamp(),
-                    'classroom_id' => (int) $record->classroom_id,
-                ])
-                ->values()
-                ->all(),
+                ]),
         ]);
     }
 

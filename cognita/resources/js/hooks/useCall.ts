@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { endClass as endClassRequest, leaveRoom, requestDoctor, restartRoom, touchRoom, type DoctorReport } from '@/lib/api';
+import { endClass as endClassRequest, leaveRoom, restartRoom, touchRoom } from '@/lib/api';
 import { ApiError } from '@/lib/http';
 import { downloadRecording, recordingSupported, type RecordingResult } from '@/lib/recording';
 import { playCue } from '@/lib/sound';
@@ -90,8 +90,6 @@ export interface CallSenders {
  * @property identity - The local participant identity, or null before joining.
  * @property name - The local participant display name.
  * @property session - The current live session identifier, or null.
- * @property doctor - The latest call server check report, or null.
- * @property doctorBusy - Whether a call server check is in progress.
  * @property driver - The name of the transport currently in use.
  * @property previewOnly - Whether the transport in use differs from the
  *   configured driver.
@@ -103,7 +101,6 @@ export interface CallSenders {
  * @property reportScreenShareSize - Reports the display size of a remote
  *   screen share to the transport.
  * @property enableAudio - Enables audio playback after a user gesture.
- * @property runDoctor - Requests a call server check report.
  * @property startFreshRoom - Starts a new room without ending the call.
  * @property endClass - Ends the class session for all participants. For the
  *   instructor only.
@@ -130,8 +127,6 @@ export interface CallApi {
     identity: string | null;
     name: string;
     session: string | null;
-    doctor: DoctorReport | null;
-    doctorBusy: boolean;
     driver: string;
     previewOnly: boolean;
     send: CallSenders;
@@ -141,7 +136,6 @@ export interface CallApi {
     toggleScreenShare: () => Promise<void>;
     reportScreenShareSize: (width: number, height: number) => void;
     enableAudio: () => Promise<void>;
-    runDoctor: () => Promise<void>;
     startFreshRoom: () => Promise<void>;
     endClass: () => Promise<void>;
 }
@@ -176,8 +170,6 @@ export function useCall(options: UseCallOptions): CallApi {
     const [identity, setIdentity] = useState<string | null>(null);
     const [name, setName] = useState(options.fallbackName);
     const [session, setSession] = useState<string | null>(options.initialSession);
-    const [doctor, setDoctor] = useState<DoctorReport | null>(null);
-    const [doctorBusy, setDoctorBusy] = useState(false);
     const [recording, setRecording] = useState(false);
     const [recordingSeconds, setRecordingSeconds] = useState(0);
     const [lastRecording, setLastRecording] = useState<RecordingResult | null>(null);
@@ -209,12 +201,6 @@ export function useCall(options: UseCallOptions): CallApi {
             heartbeat.current = null;
         }
     }, []);
-
-    const runDoctor = useCallback(async (): Promise<void> => {
-        setDoctorBusy(true);
-        setDoctor(await requestDoctor(options.realtime.classroomId));
-        setDoctorBusy(false);
-    }, [options.realtime.classroomId]);
 
     /**
      * Sends a room heartbeat and applies the returned room state.
@@ -436,11 +422,10 @@ export function useCall(options: UseCallOptions): CallApi {
             setError(joinError(caught, options.realtime.signalUrl));
             await transport.leave();
             playCue('error');
-            void runDoctor();
         } finally {
             joining.current = false;
         }
-    }, [attendance, inCall, options.realtime.signalUrl, runDoctor, startHeartbeat, status, stopHeartbeat, touchRoomNow, transport]);
+    }, [attendance, inCall, options.realtime.signalUrl, startHeartbeat, status, stopHeartbeat, touchRoomNow, transport]);
 
     const leave = useCallback(async (): Promise<void> => {
         stopHeartbeat();
@@ -590,8 +575,6 @@ export function useCall(options: UseCallOptions): CallApi {
         identity,
         name,
         session,
-        doctor,
-        doctorBusy,
         driver: transport.driver,
         previewOnly,
         send,
@@ -601,7 +584,6 @@ export function useCall(options: UseCallOptions): CallApi {
         toggleScreenShare,
         reportScreenShareSize,
         enableAudio,
-        runDoctor,
         startFreshRoom,
         endClass,
     };

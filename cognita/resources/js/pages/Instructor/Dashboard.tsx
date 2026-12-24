@@ -355,7 +355,7 @@ export default function InstructorDashboard({ learning, stats, courses, classroo
                         <ol className="mt-2 flex list-decimal flex-col gap-1.5 pl-4 text-[12px] leading-relaxed text-ink-muted">
                             <li>Create a class and read out its key.</li>
                             <li>Students type the key once and see the room here.</li>
-                            <li>Open the room when the lesson starts. Attendance follows the call.</li>
+                            <li>Start the live class when the lesson starts. Attendance follows the call.</li>
                         </ol>
                     </div>
                 </aside>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Student;
 
+use App\Http\Controllers\Concerns\PaginatesCollections;
 use App\Http\Controllers\Controller;
 use App\Models\Assignment;
 use App\Models\AttendanceRecord;
@@ -28,6 +29,8 @@ use Inertia\Response;
  */
 class ClassroomController extends Controller
 {
+    use PaginatesCollections;
+
     public function __construct(
         private readonly ClassroomAccess $access,
         private readonly BoardSessions $rooms,
@@ -41,7 +44,7 @@ class ClassroomController extends Controller
      * No database records are written.
      *
      * @param  Request  $request  Request with optional `q`, `course`, and `live` query values.
-     * @return Response Inertia response rendering `Student/Classrooms` with payload keys `filters`, `stats`, `courses`, and `classrooms`. `stats` contains classes, courses, live, and materials.
+     * @return Response Inertia response rendering `Student/Classrooms` with payload keys `filters`, `stats`, `courses`, and `classrooms`. `stats` contains classes, courses, live, and materials; `classrooms` is a paginator.
      */
     public function index(Request $request): Response
     {
@@ -111,8 +114,8 @@ class ClassroomController extends Controller
                 'materials' => array_sum($documents),
             ],
             'courses' => $courses,
-            'classrooms' => $filtered
-                ->map(function (Classroom $classroom) use ($liveIds, $summaries, $documents, $student): array {
+            'classrooms' => $this->paginateCollection($filtered, $request)
+                ->through(function (Classroom $classroom) use ($liveIds, $summaries, $documents, $student): array {
                     $id = (int) $classroom->getKey();
                     $summary = $summaries[$id] ?? $this->emptySummary();
 
@@ -132,9 +135,7 @@ class ClassroomController extends Controller
                         'materials' => (int) ($documents[$id] ?? 0),
                         'payment' => $this->payments->stateForClassroom($classroom, $student),
                     ];
-                })
-                ->values()
-                ->all(),
+                }),
         ]);
     }
 
@@ -193,7 +194,16 @@ class ClassroomController extends Controller
         );
 
         $assignments = Assignment::query()
-            ->whereHas('classroom.memberships', fn ($query) => $query->where('student_id', $student->getKey()))
+            ->visibleToStudent($student)
+            ->where(function ($query) use ($classroom): void {
+                $query->where('classroom_id', $classroom->getKey());
+
+                if ($classroom->course_id !== null) {
+                    $query->orWhere(fn ($inner) => $inner
+                        ->whereNull('classroom_id')
+                        ->where('course_id', $classroom->course_id));
+                }
+            })
             ->with([
                 'classroom:id,name',
                 'course:id,title',

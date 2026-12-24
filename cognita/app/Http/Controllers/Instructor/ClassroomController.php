@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Instructor;
 
 use App\Enums\AssignmentSubmissionStatus;
 use App\Enums\PaymentStatus;
+use App\Http\Controllers\Concerns\PaginatesCollections;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreClassroomRequest;
 use App\Http\Requests\UpdateClassroomRequest;
@@ -34,6 +35,8 @@ use Inertia\Response;
  */
 class ClassroomController extends Controller
 {
+    use PaginatesCollections;
+
     public function __construct(
         private readonly ClassroomAccess $access,
         private readonly AttendanceTracker $attendance,
@@ -48,7 +51,7 @@ class ClassroomController extends Controller
      * No database records are written.
      *
      * @param  Request  $request  Request with optional `q`, `course`, and `status` query values.
-     * @return Response Inertia response rendering `Instructor/Classrooms` with payload keys `filters`, `stats`, `courses`, and `classrooms`. `stats` contains classes, students, live, and unassigned.
+     * @return Response Inertia response rendering `Instructor/Classrooms` with payload keys `filters`, `stats`, `courses`, and `classrooms`. `stats` contains classes, students, live, and unassigned; `classrooms` is a paginator.
      */
     public function index(Request $request): Response
     {
@@ -122,8 +125,8 @@ class ClassroomController extends Controller
                 'unassigned' => $classrooms->whereNull('course_id')->count(),
             ],
             'courses' => $courses,
-            'classrooms' => $filtered
-                ->map(function (Classroom $classroom) use ($liveIds, $inCall, $history): array {
+            'classrooms' => $this->paginateCollection($filtered, $request)
+                ->through(function (Classroom $classroom) use ($liveIds, $inCall, $history): array {
                     $id = (int) $classroom->getKey();
 
                     return [
@@ -137,9 +140,7 @@ class ClassroomController extends Controller
                         'in_call' => (int) ($inCall[$id] ?? 0),
                         'last_session' => $this->lastSessionLabel($classroom, $liveIds, $history),
                     ];
-                })
-                ->values()
-                ->all(),
+                }),
         ]);
     }
 

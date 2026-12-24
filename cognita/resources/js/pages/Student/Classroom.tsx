@@ -539,7 +539,7 @@ export default function StudentClassroom({
                                     Your attendance is recorded automatically when you join this class call.
                                 </p>
                                 <Link href={routes.call(classroom.id)} className="btn btn-primary btn-sm mt-3">
-                                    Open the call
+                                    Start live class
                                 </Link>
                             </div>
                         ) : (

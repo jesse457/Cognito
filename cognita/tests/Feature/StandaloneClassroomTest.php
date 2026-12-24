@@ -71,8 +71,8 @@ class StandaloneClassroomTest extends TestCase
             ->get(route('student.classes.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('classrooms.0.name', $classroom->name)
-                ->where('classrooms.0.course', null),
+                ->where('classrooms.data.0.name', $classroom->name)
+                ->where('classrooms.data.0.course', null),
             );
 
         $this->actingAs($instructor)

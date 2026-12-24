@@ -51,34 +51,6 @@ export interface RoomState {
 }
 
 /**
- * The result of one call server check.
- *
- * @property key - The check identifier.
- * @property label - The display label for the check.
- * @property ok - Whether the check passed.
- * @property detail - A short description of the result.
- */
-export interface DoctorCheck {
-    key: string;
-    label: string;
-    ok: boolean;
-    detail: string;
-}
-
-/**
- * The results of all call server checks.
- *
- * @property url - The call server URL that was checked.
- * @property secure_url - The secure call server URL, or null when none is configured.
- * @property checks - The result of each check.
- */
-export interface DoctorReport {
-    url: string;
-    secure_url: string | null;
-    checks: DoctorCheck[];
-}
-
-/**
  * Requests a call grant from the server.
  *
  * @param classroomId - The classroom to join.
@@ -145,20 +117,6 @@ export function endClass(classroomId: number): Promise<{ live: false; ended_at: 
         method: 'POST',
         json: {},
     });
-}
-
-/**
- * Requests a call server check report.
- *
- * @param classroomId - The classroom for the check report.
- * @returns The check report, or null when the request fails.
- */
-export async function requestDoctor(classroomId: number): Promise<DoctorReport | null> {
-    try {
-        return await requestData<DoctorReport>(routes.callDoctor(classroomId));
-    } catch {
-        return null;
-    }
 }
 
 /**

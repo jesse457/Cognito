@@ -25,6 +25,7 @@ import Modal from '@/components/ui/Modal';
 import ModalFooter from '@/components/ui/ModalFooter';
 import Select from '@/components/ui/Select';
 import Stat from '@/components/ui/Stat';
+import BackLink from '@/components/ui/BackLink';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { embedUrl } from '@/lib/embed';
 import { routes } from '@/lib/routes';
@@ -155,10 +156,10 @@ export default function InstructorCurriculum({
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Link href={routes.instructor.courses} className="btn btn-quiet">
+                    <BackLink fallback={routes.instructor.courses} className="btn btn-quiet">
                         <ArrowLeft size={15} aria-hidden="true" />
                         All courses
-                    </Link>
+                    </BackLink>
                     <Button variant="primary" onClick={() => setSectionModal('new')}>
                         <Plus size={15} weight="bold" aria-hidden="true" />
                         Add section

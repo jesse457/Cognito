@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { ArrowLeft, CheckCircle, Trash } from '@phosphor-icons/react';
 import AttachmentGallery from '@/components/assignments/AttachmentGallery';
 import AttachmentPreview from '@/components/assignments/AttachmentPreview';
@@ -7,6 +7,7 @@ import DateTimePicker from '@/components/ui/DateTimePicker';
 import type { ConfirmRequest } from '@/components/ui/ConfirmDialog';
 import FilePicker from '@/components/ui/FilePicker';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
+import BackLink from '@/components/ui/BackLink';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { cn, formatMoment } from '@/lib/utils';
 import { routes } from '@/lib/routes';
@@ -284,10 +285,10 @@ export default function InstructorAssignment({ assignment, submissions }: Assign
                             Save changes
                         </button>
                     </form>
-                    <Link href={routes.instructor.assignments} className="btn btn-quiet mt-4 w-full justify-start">
+                    <BackLink fallback={routes.instructor.assignments} className="btn btn-quiet mt-4 w-full justify-start">
                         <ArrowLeft size={15} aria-hidden="true" />
                         All assignments
-                    </Link>
+                    </BackLink>
                 </aside>
             </div>
 

@@ -84,19 +84,6 @@ Route::middleware('auth')->group(function (): void {
     Route::get('avatars/{user}', [ProfileController::class, 'avatar'])
         ->whereNumber('user')
         ->name('avatars.show');
-    Route::patch('profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::put('profile/password', [ProfileController::class, 'updatePassword'])
-        ->middleware('throttle:6,1')
-        ->name('profile.password');
-    Route::post('profile/avatar', [ProfileController::class, 'updateAvatar'])
-        ->middleware('throttle:10,1')
-        ->name('profile.avatar');
-    Route::delete('profile/avatar', [ProfileController::class, 'destroyAvatar'])
-        ->middleware('throttle:10,1')
-        ->name('profile.avatar.destroy');
-    Route::get('avatars/{user}', [ProfileController::class, 'avatar'])
-        ->whereNumber('user')
-        ->name('avatars.show');
 
     // These routes feed the dashboard notification bell. The panel lists the
     // stored copies of the alerts that are also broadcast over Reverb.
@@ -127,13 +114,6 @@ Route::middleware('auth')->group(function (): void {
         ->whereNumber('classroom')
         ->middleware('throttle:20,1')
         ->name('call.school-id');
-
-    // This route returns a connection health report for the requesting
-    // user's address. It is shown when joining a call fails.
-    Route::get('classes/{classroom}/call/doctor', [LiveCallController::class, 'doctor'])
-        ->whereNumber('classroom')
-        ->middleware('throttle:20,1')
-        ->name('call.doctor');
 
     // These routes keep a call session active while the call is open,
     // record when a participant leaves, and let the host restart the

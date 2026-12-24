@@ -11,6 +11,7 @@ import {
     XCircle,
 } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
+import BackLink from '@/components/ui/BackLink';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
@@ -384,10 +385,10 @@ export default function StudentAssessment({ lesson, course, assessment }: Assess
                                 Large lessons can take longer because the check may include an essay question.
                                 This page updates automatically, so you can stay here or return to the lesson.
                             </p>
-                            <Link href={routes.student.lesson(lesson.id)} className="btn btn-outline mt-4">
+                            <BackLink fallback={routes.student.lesson(lesson.id)} className="btn btn-outline mt-4">
                                 <ArrowLeft size={15} aria-hidden="true" />
                                 Back to the lesson
-                            </Link>
+                            </BackLink>
                         </div>
                     </div>
                 </section>
@@ -507,10 +508,10 @@ export default function StudentAssessment({ lesson, course, assessment }: Assess
                             <span className="meta">
                                 {answered} of {total} answered
                             </span>
-                            <Link href={routes.student.lesson(lesson.id)} className="btn btn-quiet">
+                            <BackLink fallback={routes.student.lesson(lesson.id)} className="btn btn-quiet">
                                 <ArrowLeft size={15} aria-hidden="true" />
                                 Back to lesson
-                            </Link>
+                            </BackLink>
                         </div>
                     </section>
 

@@ -97,7 +97,7 @@ class CourseCatalogueTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('lesson.content', 'Read this first.'));
     }
 
-    public function test_a_student_sees_their_enrolled_courses_flagged_in_the_catalogue(): void
+    public function test_a_student_sees_their_enrolled_courses_separately_from_explore(): void
     {
         $student = User::factory()->student()->create();
         $enrolled = Course::factory()->create();
@@ -112,11 +112,12 @@ class CourseCatalogueTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Courses')
-                ->where('courses', fn ($courses): bool => count($courses) === 2
-                    && collect($courses)->firstWhere('id', $enrolled->getKey())['enrolled'] === true
-                    && collect($courses)->firstWhere('id', $enrolled->getKey())['can_access'] === true
-                    && collect($courses)->where('enrolled', true)->count() === 1
-                )
+                ->has('mine.data', 1)
+                ->where('mine.data.0.id', $enrolled->getKey())
+                ->where('mine.data.0.enrolled', true)
+                ->where('mine.data.0.can_access', true)
+                ->has('explore.data', 1)
+                ->where('explore.data.0.enrolled', false)
             );
     }
 
@@ -130,7 +131,7 @@ class CourseCatalogueTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Instructor/Courses')
-                ->has('courses', 1)
+                ->has('courses.data', 1)
             );
     }
 
@@ -158,10 +159,10 @@ class CourseCatalogueTest extends TestCase
             ->get(route('student.courses.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('mine', fn ($rows): bool => count($rows) === 1
-                    && $rows[0]['id'] === $enrolled->getKey())
-                ->where('explore', fn ($rows): bool => count($rows) === 1
-                    && $rows[0]['id'] === $discover->getKey())
+                ->has('mine.data', 1)
+                ->where('mine.data.0.id', $enrolled->getKey())
+                ->has('explore.data', 1)
+                ->where('explore.data.0.id', $discover->getKey())
             );
     }
 
@@ -185,8 +186,8 @@ class CourseCatalogueTest extends TestCase
             ->get(route('student.courses.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('explore', [])
-                ->where('mine', [])
+                ->has('explore.data', 0)
+                ->has('mine.data', 0)
             );
 
         $this->actingAs($student)
@@ -206,10 +207,9 @@ class CourseCatalogueTest extends TestCase
             ->get(route('student.courses.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('mine', fn ($rows): bool => count($rows) === 1
-                    && $rows[0]['id'] === $course->getKey()
-                )
-                ->where('explore', [])
+                ->has('mine.data', 1)
+                ->where('mine.data.0.id', $course->getKey())
+                ->has('explore.data', 0)
             );
     }
 
@@ -235,7 +235,7 @@ class CourseCatalogueTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Instructor/Courses')
-                ->where('courses.0.is_private', true)
+                ->where('courses.data.0.is_private', true)
             );
 
         $this->actingAs($instructor)
@@ -268,10 +268,9 @@ class CourseCatalogueTest extends TestCase
             ->get(route('student.courses.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('mine', fn ($rows): bool => count($rows) === 1
-                    && $rows[0]['id'] === $course->getKey()
-                )
-                ->where('explore', [])
+                ->has('mine.data', 1)
+                ->where('mine.data.0.id', $course->getKey())
+                ->has('explore.data', 0)
             );
     }
 
@@ -287,5 +286,35 @@ class CourseCatalogueTest extends TestCase
         $paid = Course::query()->where('is_paid', true)->firstOrFail();
         $this->assertGreaterThan(0, $paid->price_cents);
         $this->assertGreaterThan(0, $paid->sections()->count());
+    }
+
+    public function test_the_student_course_catalogue_is_paginated_and_searchable(): void
+    {
+        $student = User::factory()->student()->create();
+
+        $enrolled = Course::factory()->create(['title' => 'Course 00']);
+        Enrollment::factory()->create([
+            'course_id' => $enrolled->getKey(),
+            'student_id' => $student->getKey(),
+        ]);
+        for ($i = 1; $i <= 26; $i++) {
+            Course::factory()->create(['title' => sprintf('Course %02d', $i)]);
+        }
+
+        $this->actingAs($student)
+            ->get('/student/courses?page=2&q=course')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Student/Courses')
+                ->where('filters.q', 'course')
+                ->has('mine.data', 1)
+                ->where('mine.total', 1)
+                ->has('explore.data', 1)
+                ->where('explore.total', 26)
+                ->where('explore.current_page', 2)
+                ->where('explore.links', fn ($links): bool => collect($links)->contains(
+                    fn ($link): bool => str_contains((string) ($link['url'] ?? ''), 'q=course'),
+                ))
+            );
     }
 }

@@ -36,7 +36,7 @@ class StudentController extends Controller
      * No database records are written.
      *
      * @param  Request  $request  Request with optional `q` search and `classroom` filter values.
-     * @return Response Inertia response rendering `Instructor/Students` with payload keys `filters`, `stats`, `classrooms`, and `students`. `stats` contains students, seats, in_call, and active_week.
+     * @return Response Inertia response rendering `Instructor/Students` with payload keys `filters`, `stats`, `classrooms`, and `students`. `stats` contains students, seats, in_call, and active_week; `students` is a paginator.
      */
     public function index(Request $request): Response
     {
@@ -69,9 +69,10 @@ class StudentController extends Controller
                     ->orWhereLike('email', '%'.$term.'%', caseSensitive: false),
             ))
             ->orderBy('name')
-            ->get();
+            ->paginate(25)
+            ->withQueryString();
 
-        $studentIds = $students->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+        $studentIds = $students->getCollection()->pluck('id')->map(static fn ($id): int => (int) $id)->all();
 
         $windowStart = now()->subDays(self::HISTORY_DAYS - 1)->startOfDay();
 
@@ -117,8 +118,7 @@ class StudentController extends Controller
                 ])
                 ->values()
                 ->all(),
-            'students' => $students
-                ->map(function (User $student) use ($attendance, $presentNow): array {
+            'students' => $students->through(function (User $student) use ($attendance, $presentNow): array {
                     /** @var Collection<int, AttendanceRecord> $own */
                     $own = $attendance->get((int) $student->getKey(), collect());
                     $seconds = (int) $own->sum(static fn (AttendanceRecord $record): int => $record->seconds());
@@ -145,9 +145,7 @@ class StudentController extends Controller
                             static fn (AttendanceRecord $record): bool => $record->attended_on?->isToday() === true,
                         ),
                     ];
-                })
-                ->values()
-                ->all(),
+                }),
         ]);
     }
 }

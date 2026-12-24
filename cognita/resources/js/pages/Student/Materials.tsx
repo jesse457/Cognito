@@ -8,8 +8,10 @@ import EmptyState from '@/components/ui/EmptyState';
 import ListToolbar from '@/components/ui/ListToolbar';
 import MediaPicker from '@/components/ui/MediaPicker';
 import PageHeader from '@/components/ui/PageHeader';
+import Pagination from '@/components/ui/Pagination';
 import { routes } from '@/lib/routes';
 import { pluralize } from '@/lib/utils';
+import type { Paginated } from '@/types';
 
 /**
  * A PDF file shown in the student materials library.
@@ -44,7 +46,7 @@ interface Material {
 interface MaterialsPageProps {
     filters: { q: string };
     stats: { documents: number; classes: number; pages: number; size: string };
-    documents: Material[];
+    documents: Paginated<Material>;
 }
 
 /**
@@ -61,7 +63,7 @@ interface MaterialsPageProps {
 export default function StudentMaterials({ filters, stats, documents }: MaterialsPageProps) {
     const [q, setQ] = useState(filters.q);
 
-    const grouped = documents.reduce<Record<number, { name: string; course: string | null; classroom_id: number; items: Material[] }>>(
+    const grouped = documents.data.reduce<Record<number, { name: string; course: string | null; classroom_id: number; items: Material[] }>>(
         (groups, document) => {
             groups[document.classroom_id] ??= {
                 name: document.classroom,
@@ -119,11 +121,11 @@ export default function StudentMaterials({ filters, stats, documents }: Material
                         {filters.q === '' ? 'Your library' : `Results for “${filters.q}”`}
                     </h2>
                     <p className="meta" role="status" aria-live="polite">
-                        {pluralize(documents.length, 'file')} across {pluralize(Object.keys(grouped).length, 'class')}.
+                        {pluralize(stats.documents, 'file')} across {pluralize(stats.classes, 'class')}.
                     </p>
                 </div>
 
-                {documents.length === 0 ? (
+                {documents.total === 0 ? (
                     <div className="card">
                         <EmptyState
                             title={filters.q === '' ? 'No materials yet' : 'No files match that search'}
@@ -191,6 +193,8 @@ export default function StudentMaterials({ filters, stats, documents }: Material
                         ))}
                     </div>
                 )}
+
+                <Pagination paginator={documents} />
             </section>
         </>
     );

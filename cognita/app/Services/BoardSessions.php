@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Manages the live session and board state for a classroom.
@@ -245,7 +246,11 @@ class BoardSessions
         return DB::transaction(fn (): CallSession => $this->startUnlocked($classroom, $host, $session));
     }
 
-    /** Starts a session without opening a transaction. Must be called inside a transaction. Takes a classroom row lock and updates the session status in the database, or opens a new live session if no suitable session exists. */
+    /**
+     * Starts a session without opening a transaction. Must be called inside a transaction. Takes a classroom row lock and updates the session status in the database, or opens a new live session when the class has never had a session.
+     *
+     * @throws ValidationException when the requested session has already ended, or when the class only has ended or missed sessions
+     */
     private function startUnlocked(Classroom $classroom, ?User $host, ?CallSession $session): CallSession
     {
         $this->lock($classroom);
@@ -256,14 +261,34 @@ class BoardSessions
             return $this->touch($live) ?? $live;
         }
 
+        if ($session !== null && $session->hasPassed()) {
+            throw ValidationException::withMessages([
+                'session' => 'This session has already ended and cannot be started.',
+            ]);
+        }
+
         $session ??= $this->nextScheduled($classroom);
 
         if ($session === null) {
+            if ($this->hasEndedOrMissed($classroom)) {
+                throw ValidationException::withMessages([
+                    'session' => 'This session has already ended and cannot be started.',
+                ]);
+            }
+
             return $this->openUnlocked($classroom, $host);
         }
 
+        if ($session->hasPassed()) {
+            throw ValidationException::withMessages([
+                'session' => 'This session has already ended and cannot be started.',
+            ]);
+        }
+
         if (! $session->status->canTransitionTo(LiveSessionStatus::Live)) {
-            return $this->openUnlocked($classroom, $host);
+            throw ValidationException::withMessages([
+                'session' => 'This session cannot be started.',
+            ]);
         }
 
         $session->forceFill([

@@ -11,10 +11,12 @@ import FilterBar from '@/components/ui/FilterBar';
 import FilterIndicators from '@/components/ui/FilterIndicators';
 import ListToolbar from '@/components/ui/ListToolbar';
 import PageHeader from '@/components/ui/PageHeader';
+import Pagination from '@/components/ui/Pagination';
 import Select from '@/components/ui/Select';
 import Stat from '@/components/ui/Stat';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
+import type { Paginated } from '@/types';
 
 /**
  * One student shown in the instructor students table.
@@ -57,7 +59,7 @@ interface StudentsPageProps {
     filters: { q: string; classroom: number | null };
     stats: { students: number; seats: number; in_call: number; active_week: number };
     classrooms: Array<{ id: number; name: string; members: number }>;
-    students: StudentRow[];
+    students: Paginated<StudentRow>;
 }
 
 /**
@@ -214,7 +216,7 @@ export default function InstructorStudents({ filters, stats, classrooms, student
                             {selected === null ? 'All students' : selected.name}
                         </h2>
                         <p className="meta mt-0.5" role="status" aria-live="polite">
-                            {pluralize(students.length, 'student')}
+                            {pluralize(students.total, 'student')}
                             {selected === null ? ' across your classes' : ` in ${selected.name}`}.
                         </p>
                     </div>
@@ -224,7 +226,7 @@ export default function InstructorStudents({ filters, stats, classrooms, student
                     </span>
                 </div>
 
-                {students.length === 0 ? (
+                {students.total === 0 ? (
                     <EmptyState
                         title={filtering ? 'No students match' : 'No students yet'}
                         body={
@@ -259,7 +261,7 @@ export default function InstructorStudents({ filters, stats, classrooms, student
                                 </tr>
                             </thead>
                             <tbody>
-                                {students.map((student) => (
+                                {students.data.map((student) => (
                                     <tr key={student.id} className="row-hover">
                                         <td className="td">
                                             <div className="flex items-center gap-2.5">
@@ -301,7 +303,7 @@ export default function InstructorStudents({ filters, stats, classrooms, student
 
                     {/* Phone layout: cards instead of a horizontally scrolling table. */}
                     <ul className="divide-y divide-line sm:hidden">
-                        {students.map((student) => (
+                        {students.data.map((student) => (
                             <li key={student.id} className="px-4 py-3.5">
                                 <div className="flex items-start gap-2.5">
                                     <Avatar name={student.name} size="sm" tone="neutral" />
@@ -345,6 +347,8 @@ export default function InstructorStudents({ filters, stats, classrooms, student
                     </ul>
                     </>
                 )}
+
+                <Pagination paginator={students} />
             </section>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">

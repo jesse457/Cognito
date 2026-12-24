@@ -252,31 +252,6 @@ class LiveCallController extends Controller
     }
 
     /**
-     * Returns a connection diagnostic report for the caller address, which the
-     * browser shows when joining the call fails.
-     *
-     * No database records are written.
-     *
-     * @param  Request  $request  Current request.
-     * @param  Classroom  $classroom  Classroom that owns the call.
-     * @return JsonResponse JSON body contains a `data` key with the diagnostic report from the realtime provider.
-     */
-    public function doctor(Request $request, Classroom $classroom): JsonResponse
-    {
-        /** @var User $user */
-        $user = $request->user();
-
-        $this->authorize('joinCall', $classroom);
-
-        return response()->json([
-            'data' => $this->realtime->diagnose(
-                $request,
-                route('call.show', ['classroom' => $classroom->getKey()], false),
-            ),
-        ]);
-    }
-
-    /**
      * Returns `host` when the user owns the classroom and `participant`
      * otherwise.
      *

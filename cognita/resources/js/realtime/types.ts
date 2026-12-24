@@ -2,9 +2,6 @@ import type { RecordingResult } from '@/lib/recording';
 import type { BoardState } from '@/types';
 import type { BoardMessage, CallMessage, CallRole, FrameSender, PresenceFrame } from './protocol';
 
-/** Call server check types returned by every provider. */
-export type { DoctorCheck, DoctorReport } from '@/lib/api';
-
 /**
  * Interfaces between the call page and a realtime transport.
  *

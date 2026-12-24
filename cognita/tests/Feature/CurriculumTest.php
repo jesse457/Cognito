@@ -228,8 +228,9 @@ class CurriculumTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Courses')
-                ->where('courses', fn ($courses): bool => count($courses) === 1
-                    && $courses[0]['id'] === $publishedCourse->getKey())
+                ->has('mine.data', 1)
+                ->has('explore.data', 0)
+                ->where('mine.data.0.id', $publishedCourse->getKey())
             );
     }
 

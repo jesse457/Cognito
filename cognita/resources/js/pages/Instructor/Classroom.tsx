@@ -185,8 +185,8 @@ export default function InstructorClassroom({
         schedule.setData('document_ids', picked.includes(id) ? picked.filter((item) => item !== id) : [...picked, id]);
     }
 
-    function startSession(): void {
-        router.post(routes.callSessionStart(classroom.id), {}, { preserveScroll: true });
+    function startSession(sessionId: number): void {
+        router.post(routes.callSessionStart(classroom.id), { session_id: sessionId }, { preserveScroll: true });
     }
 
     function changeAttendanceDate(date: string): void {
@@ -250,7 +250,7 @@ export default function InstructorClassroom({
                     </Button>
                     <Link href={routes.call(classroom.id)} className="btn btn-primary">
                         <Microphone size={16} aria-hidden="true" />
-                        {sessions.some((session) => session.state === 'waiting') ? 'Start the session' : 'Open the room'}
+                        Start live class
                     </Link>
                 </div>
             </header>
@@ -415,9 +415,9 @@ export default function InstructorClassroom({
                                         )}
 
                                         {session.state === 'waiting' ? (
-                                            <Button variant="primary" size="sm" onClick={startSession}>
+                                            <Button variant="primary" size="sm" onClick={() => startSession(session.id)}>
                                                 <Microphone size={15} aria-hidden="true" />
-                                                Start now
+                                                Start live class
                                             </Button>
                                         ) : null}
                                     </li>

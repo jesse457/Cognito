@@ -26,8 +26,8 @@ class CourseController extends Controller
      *
      * No database records are written.
      *
-     * @param  Request  $request  Current request.
-     * @return Response Inertia response rendering `Instructor/Courses` with payload key `courses`. Each course contains id, title, description, classrooms_count, created_at, status, status_label, and is_private.
+     * @param  Request  $request  Request with an optional `q` search value.
+     * @return Response Inertia response rendering `Instructor/Courses` with payload keys `courses` and `filters`. `courses` is a paginator of id, title, description, classrooms_count, created_at, status, status_label, and is_private values. `filters` contains `q`.
      */
     public function index(Request $request): Response
     {
@@ -36,12 +36,22 @@ class CourseController extends Controller
 
         $this->authorize('viewAny', Course::class);
 
+        $search = trim((string) $request->query('q', ''));
+
         return Inertia::render('Instructor/Courses', [
             'courses' => $instructor->courses()
                 ->withCount('classrooms')
+                ->when($search !== '', function ($query) use ($search): void {
+                    $like = '%'.mb_strtolower($search).'%';
+
+                    $query->where(fn ($inner) => $inner
+                        ->whereRaw('LOWER(title) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(description) LIKE ?', [$like]));
+                })
                 ->orderByDesc('id')
-                ->get()
-                ->map(static fn (Course $course): array => [
+                ->paginate(25)
+                ->withQueryString()
+                ->through(static fn (Course $course): array => [
                     'id' => (int) $course->getKey(),
                     'title' => $course->title,
                     'description' => $course->description,
@@ -50,9 +60,9 @@ class CourseController extends Controller
                     'status' => $course->status?->value,
                     'status_label' => $course->status?->label(),
                     'is_private' => (bool) $course->is_private,
-                ])
-                ->values()
-                ->all(),
+                ]),
+            'filters' => ['q' => $search],
+            'created_course_id' => $request->session()->get('created_course_id'),
         ]);
     }
 
@@ -75,7 +85,7 @@ class CourseController extends Controller
         /** @var array{title: string, description?: string|null, status?: string|null, is_private?: bool|null} $data */
         $data = $request->validated();
 
-        Course::query()->create([
+        $course = Course::query()->create([
             'instructor_id' => $instructor->getKey(),
             'title' => $data['title'],
             'description' => $data['description'] ?? null,
@@ -83,7 +93,9 @@ class CourseController extends Controller
             'is_private' => (bool) ($data['is_private'] ?? false),
         ]);
 
-        return back()->with('success', 'The course was created. Open it to add sections and lessons.');
+        return back()
+            ->with('success', 'The course was created. Open it to add sections and lessons.')
+            ->with('created_course_id', $course->getKey());
     }
 
     /**

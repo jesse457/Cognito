@@ -13,6 +13,7 @@ import {
 } from '@phosphor-icons/react';
 import CourseCover from '@/components/learning/CourseCover';
 import EmptyState from '@/components/ui/EmptyState';
+import BackLink from '@/components/ui/BackLink';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { csrfToken } from '@/lib/http';
 import { routes } from '@/lib/routes';
@@ -231,10 +232,10 @@ export default function StudentCourse({
                                 title="No lessons yet"
                                 body="Your instructor has not published the course outline yet."
                                 action={
-                                    <Link href={routes.student.home} className="btn btn-outline">
+                                    <BackLink fallback={routes.student.home} className="btn btn-outline">
                                         <ArrowLeft size={15} aria-hidden="true" />
                                         Back to my dashboard
-                                    </Link>
+                                    </BackLink>
                                 }
                             />
                         </div>

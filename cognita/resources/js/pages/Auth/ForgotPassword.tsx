@@ -1,8 +1,9 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight, EnvelopeSimple } from '@phosphor-icons/react';
 import type { FormEvent } from 'react';
 import Button from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
+import BackLink from '@/components/ui/BackLink';
 import { routes } from '@/lib/routes';
 
 /**
@@ -93,13 +94,13 @@ export default function ForgotPassword({ status }: { status?: string | null }) {
                 </form>
 
                 <div className="border-t border-line bg-surface-sunken/40 px-6 py-4 text-center text-[13px] text-ink-muted">
-                    <Link
-                        href={routes.login}
+                    <BackLink
+                        fallback={routes.login}
                         className="inline-flex items-center gap-1.5 font-medium text-brand transition-colors hover:text-brand-strong hover:underline"
                     >
                         <ArrowLeft size={14} aria-hidden="true" />
                         Back to sign in
-                    </Link>
+                    </BackLink>
                 </div>
             </div>
         </>

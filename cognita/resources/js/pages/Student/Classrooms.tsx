@@ -19,12 +19,13 @@ import FilterBar from "@/components/ui/FilterBar";
 import FilterIndicators from "@/components/ui/FilterIndicators";
 import ListToolbar from "@/components/ui/ListToolbar";
 import PageHeader from "@/components/ui/PageHeader";
+import Pagination from "@/components/ui/Pagination";
 import Select from "@/components/ui/Select";
 import Stat from "@/components/ui/Stat";
 import LiveChip from "@/components/ui/LiveChip";
 import { routes } from "@/lib/routes";
 import { cn, pluralize } from "@/lib/utils";
-import type { PaymentState } from "@/types";
+import type { Paginated, PaymentState } from "@/types";
 import Modal from "@/components/ui/Modal";
 import { Field } from "@/components/ui/Field";
 import { useForm } from "@inertiajs/react";
@@ -81,7 +82,7 @@ interface ClassroomsPageProps {
         materials: number;
     };
     courses: Array<{ id: number; title: string; classes: number }>;
-    classrooms: ClassroomCard[];
+    classrooms: Paginated<ClassroomCard>;
 }
 
 /**
@@ -267,12 +268,12 @@ export default function StudentClassrooms({
                     <div>
                         <h2 id="class-list-heading" className="section-title">
                             {filtering
-                                ? `${pluralize(classrooms.length, "match")}`
+                                ? `${pluralize(classrooms.total, "match")}`
                                 : "All your classes"}
                         </h2>
                         <p className="meta mt-0.5" role="status" aria-live="polite">
                             {filtering
-                                ? `Showing ${classrooms.length} of ${pluralize(stats.classes, "class")}.`
+                                ? `Showing ${classrooms.total} of ${pluralize(stats.classes, "class")}.`
                                 : "Each class is one group call and one board."}
                         </p>
                     </div>
@@ -281,12 +282,12 @@ export default function StudentClassrooms({
                             <span className="chip chip-live">{pluralize(stats.live, "live")}</span>
                         ) : null}
                         <span className="chip chip-neutral" role="status" aria-live="polite">
-                            {pluralize(classrooms.length, "class")}
+                            {pluralize(classrooms.total, "class")}
                         </span>
                     </div>
                 </div>
 
-                {classrooms.length === 0 ? (
+                {classrooms.total === 0 ? (
                     <EmptyState
                         title={
                             filtering
@@ -314,6 +315,7 @@ export default function StudentClassrooms({
                         }
                     />
                 ) : (
+                    <>
                     <div className="table-wrap">
                         <table className="table">
                             <thead>
@@ -331,7 +333,7 @@ export default function StudentClassrooms({
                                 </tr>
                             </thead>
                             <tbody>
-                                {classrooms.map((classroom) => (
+                                {classrooms.data.map((classroom) => (
                                     <tr
                                         key={classroom.id}
                                         className={cn(
@@ -412,8 +414,8 @@ export default function StudentClassrooms({
                                                     !classroom.payment.can_access
                                                         ? "Pay to join"
                                                         : classroom.live
-                                                          ? "Join call"
-                                                          : "Open call"}
+                                                          ? "Join live class"
+                                                          : "Start live class"}
                                                 </Link>
                                             </div>
                                         </td>
@@ -422,6 +424,8 @@ export default function StudentClassrooms({
                             </tbody>
                         </table>
                     </div>
+                    <Pagination paginator={classrooms} />
+                    </>
                 )}
             </section>
 

@@ -3,9 +3,11 @@ import { CaretLeft, CaretRight, Microphone } from '@phosphor-icons/react';
 import EmptyState from '@/components/ui/EmptyState';
 import DateTimePicker from '@/components/ui/DateTimePicker';
 import PageHeader from '@/components/ui/PageHeader';
+import Pagination from '@/components/ui/Pagination';
 import { Field } from '@/components/ui/Field';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
+import type { Paginated } from '@/types';
 
 type RateLevel = 'live' | 'warn' | 'danger' | 'neutral';
 
@@ -64,7 +66,7 @@ interface Props {
         date: string;
         date_label: string;
         today: string;
-        rows: AttendanceRow[];
+        rows: Paginated<AttendanceRow>;
         trend: TrendDay[];
     };
 }
@@ -154,7 +156,7 @@ function ClassRow({ row }: { row: AttendanceRow }) {
                     <Link
                         href={routes.call(row.id)}
                         className="btn btn-quiet btn-sm"
-                        aria-label={`Open the call for ${row.name}`}
+                        aria-label={`Start live class for ${row.name}`}
                     >
                         <Microphone size={14} weight="duotone" aria-hidden="true" />
                     </Link>
@@ -244,7 +246,7 @@ export default function InstructorAttendanceOverview({ filters, stats, report }:
                     </span>
                 </div>
 
-                {report.rows.length === 0 ? (
+                {report.rows.total === 0 ? (
                     <EmptyState
                         title="No classes yet"
                         body="Create a class and share its key. Attendance appears here after students join a call."
@@ -255,6 +257,7 @@ export default function InstructorAttendanceOverview({ filters, stats, report }:
                         }
                     />
                 ) : (
+                    <>
                     <div className="table-wrap">
                         <table className="table">
                             <thead>
@@ -271,12 +274,14 @@ export default function InstructorAttendanceOverview({ filters, stats, report }:
                                 </tr>
                             </thead>
                             <tbody>
-                                {report.rows.map((row) => (
+                                {report.rows.data.map((row) => (
                                     <ClassRow key={row.id} row={row} />
                                 ))}
                             </tbody>
                         </table>
                     </div>
+                    <Pagination paginator={report.rows} />
+                    </>
                 )}
             </section>
 

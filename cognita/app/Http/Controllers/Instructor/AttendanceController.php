@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Instructor;
 
+use App\Http\Controllers\Concerns\PaginatesCollections;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
 use App\Models\CallSession;
@@ -24,6 +25,8 @@ use Inertia\Response;
  */
 class AttendanceController extends Controller
 {
+    use PaginatesCollections;
+
     public function __construct(
         private readonly ClassroomAccess $access,
         private readonly AttendanceTracker $attendance,
@@ -37,7 +40,7 @@ class AttendanceController extends Controller
      *
      * @param  Request  $request  Request with an optional `date` query value.
      * @param  BoardSessions  $rooms  Service that reports which classrooms are live.
-     * @return Response Inertia response rendering `Instructor/AttendanceOverview` with payload keys `filters`, `stats`, and `report`. `stats` contains classes, students, present, absent, and rate. `report` contains date, date_label, today, rows, and trend.
+     * @return Response Inertia response rendering `Instructor/AttendanceOverview` with payload keys `filters`, `stats`, and `report`. `stats` contains classes, students, present, absent, and rate. `report` contains date, date_label, today, rows, and trend; `rows` is a paginator.
      */
     public function index(Request $request, BoardSessions $rooms): Response
     {
@@ -77,12 +80,11 @@ class AttendanceController extends Controller
                 ];
             })
             ->sortByDesc('present')
-            ->values()
-            ->all();
+            ->values();
 
         $students = (int) $classrooms->sum('memberships_count');
-        $present = (int) array_sum(array_column($rows, 'present'));
-        $absent = (int) array_sum(array_column($rows, 'absent'));
+        $present = (int) $rows->sum('present');
+        $absent = (int) $rows->sum('absent');
 
         return Inertia::render('Instructor/AttendanceOverview', [
             'filters' => ['date' => $date],
@@ -97,7 +99,7 @@ class AttendanceController extends Controller
                 'date' => $date,
                 'date_label' => Carbon::createFromFormat('Y-m-d', $date)->format('D, j M Y'),
                 'today' => now()->toDateString(),
-                'rows' => $rows,
+                'rows' => $this->paginateCollection($rows, $request),
                 'trend' => $this->trend($ids, $date, $students),
             ],
         ]);

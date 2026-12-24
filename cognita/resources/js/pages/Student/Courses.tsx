@@ -1,17 +1,18 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowRight, Chalkboard, LockKey, PlayCircle, Plus } from '@phosphor-icons/react';
 import CourseCover from '@/components/learning/CourseCover';
-import { useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import FilterBar from '@/components/ui/FilterBar';
 import FilterIndicators from '@/components/ui/FilterIndicators';
 import ListToolbar from '@/components/ui/ListToolbar';
 import PageHeader from '@/components/ui/PageHeader';
+import Pagination from '@/components/ui/Pagination';
 import Select from '@/components/ui/Select';
 import { routes } from '@/lib/routes';
 import { pluralize } from '@/lib/utils';
-import type { SharedProps, StudentCourseView } from '@/types';
+import type { Paginated, SharedProps, StudentCourseView } from '@/types';
 
 /** Access filter values for the course list. */
 type AccessFilter = 'all' | 'free' | 'paid';
@@ -63,66 +64,68 @@ function CourseBadge({ course }: { course: StudentCourseView }) {
  * It also lists published courses the student has not joined. The student
  * can search, filter by access, and sort the course list.
  *
- * @param props.explore - Published courses the student has not joined.
- * @param props.mine - Courses the student is enrolled in or teaches.
+ * @param props.filters - The current search, access, and sort values.
+ * @param props.explore - Paginated published courses the student has not joined.
+ * @param props.mine - Paginated courses the student is enrolled in.
  * @returns The courses page.
  */
 export default function StudentCourses({
+    filters,
     explore,
     mine,
 }: {
-    explore: StudentCourseView[];
-    mine: StudentCourseView[];
+    filters: { q: string; access: AccessFilter; sort: CourseSort };
+    explore: Paginated<StudentCourseView>;
+    mine: Paginated<StudentCourseView>;
 }) {
     const user = usePage<SharedProps>().props.auth.user;
-    const [query, setQuery] = useState('');
-    const [access, setAccess] = useState<AccessFilter>('all');
-    const [sort, setSort] = useState<CourseSort>('title');
+    const [query, setQuery] = useState(filters.q);
+    const [access, setAccess] = useState<AccessFilter>(filters.access);
+    const [sort, setSort] = useState<CourseSort>(filters.sort);
+    const firstSearch = useRef(true);
+    const filtering = filters.q !== '' || filters.access !== 'all';
 
-    const visible = useMemo(() => {
-        const needle = query.trim().toLowerCase();
+    function navigate(overrides: { q?: string; access?: AccessFilter; sort?: CourseSort } = {}): void {
+        const nextQuery = (overrides.q ?? query).trim();
+        const nextAccess = overrides.access ?? access;
+        const nextSort = overrides.sort ?? sort;
 
-        const matching = explore.filter((course) => {
-            if (access === 'free' && course.is_paid) {
-                return false;
-            }
+        router.get(
+            routes.student.courses,
+            {
+                q: nextQuery === '' ? undefined : nextQuery,
+                access: nextAccess === 'all' ? undefined : nextAccess,
+                sort: nextSort === 'title' ? undefined : nextSort,
+            },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    }
 
-            if (access === 'paid' && ! course.is_paid) {
-                return false;
-            }
+    useEffect(() => {
+        if (firstSearch.current) {
+            firstSearch.current = false;
+            return;
+        }
 
-            if (needle === '') {
-                return true;
-            }
+        const timer = setTimeout(() => navigate({ q: query }), 350);
 
-            const haystack = `${course.title} ${course.description ?? ''} ${course.instructor ?? ''}`.toLowerCase();
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [query]);
 
-            return haystack.includes(needle);
-        });
-
-        return [...matching].sort((left, right) => {
-            if (sort === 'sections') {
-                return right.sections_count - left.sections_count || left.title.localeCompare(right.title);
-            }
-
-            if (sort === 'lessons') {
-                return right.lessons_count - left.lessons_count || left.title.localeCompare(right.title);
-            }
-
-            return left.title.localeCompare(right.title);
-        });
-    }, [access, explore, query, sort]);
-
-    const activeCount = access === 'all' ? 0 : 1;
+    const activeCount = filters.access === 'all' ? 0 : 1;
     const activeIndicators =
-        access === 'all'
+        filters.access === 'all'
             ? []
             : [
                   {
                       id: 'access',
                       label: 'Access',
-                      value: access === 'free' ? 'Free' : 'Paid',
-                      onRemove: () => setAccess('all'),
+                      value: filters.access === 'free' ? 'Free' : 'Paid',
+                      onRemove: () => {
+                          setAccess('all');
+                          navigate({ access: 'all' });
+                      },
                   },
               ];
 
@@ -130,6 +133,7 @@ export default function StudentCourses({
         setQuery('');
         setAccess('all');
         setSort('title');
+        router.get(routes.student.courses, {}, { preserveState: true, preserveScroll: true, replace: true });
     }
 
     return (
@@ -147,9 +151,9 @@ export default function StudentCourses({
                     <div>
                         <h2 id="my-courses-heading" className="section-title">Your courses</h2>
                         <p className="meta mt-0.5">
-                            {mine.length === 0
+                            {mine.total === 0
                                 ? 'Courses you teach or study will appear here.'
-                                : `${pluralize(mine.length, 'course')} you are studying`}
+                                : `${pluralize(mine.total, 'course')} you are studying`}
                         </p>
                     </div>
                     {user?.role === 'instructor' ? (
@@ -160,7 +164,7 @@ export default function StudentCourses({
                     ) : null}
                 </div>
 
-                {mine.length === 0 ? (
+                {mine.total === 0 ? (
                     <div className="card">
                         <EmptyState
                             title="No courses of your own yet"
@@ -178,7 +182,7 @@ export default function StudentCourses({
                         className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pt-1 pb-3"
                         aria-label="Your courses, scroll horizontally"
                     >
-                        {mine.map((course) => (
+                        {mine.data.map((course) => (
                             <article
                                 key={course.id}
                                 className="card group flex w-[268px] shrink-0 snap-start flex-col overflow-hidden transition hover:border-line-strong"
@@ -261,6 +265,8 @@ export default function StudentCourses({
                         ))}
                     </div>
                 )}
+
+                <Pagination paginator={mine} />
             </section>
 
             <section aria-labelledby="explore-heading" className="flex flex-col gap-4">
@@ -270,7 +276,7 @@ export default function StudentCourses({
                         <p className="meta mt-0.5">New courses are listed here. Courses you have joined are not listed here.</p>
                     </div>
                     <p className="meta" role="status" aria-live="polite">
-                        {visible.length} of {pluralize(explore.length, 'course')}
+                        {pluralize(explore.total, 'course')}
                     </p>
                 </div>
 
@@ -285,7 +291,11 @@ export default function StudentCourses({
                                 <span className="label">Access</span>
                                 <Select
                                     value={access}
-                                    onChange={(value) => setAccess(value as AccessFilter)}
+                                    onChange={(value) => {
+                                        const next = value as AccessFilter;
+                                        setAccess(next);
+                                        navigate({ access: next });
+                                    }}
                                     options={[
                                         { value: 'all', label: 'All courses' },
                                         { value: 'free', label: 'Free' },
@@ -298,7 +308,11 @@ export default function StudentCourses({
                                 <span className="label">Sort by</span>
                                 <Select
                                     value={sort}
-                                    onChange={(value) => setSort(value as CourseSort)}
+                                    onChange={(value) => {
+                                        const next = value as CourseSort;
+                                        setSort(next);
+                                        navigate({ sort: next });
+                                    }}
                                     options={[
                                         { value: 'title', label: 'Title' },
                                         { value: 'sections', label: 'Most sections' },
@@ -312,15 +326,15 @@ export default function StudentCourses({
 
                 <FilterIndicators indicators={activeIndicators} onClearAll={reset} />
 
-                {visible.length === 0 ? (
+                {explore.total === 0 ? (
                     <div className="card">
                         <EmptyState
-                            title={explore.length === 0 ? 'No more courses yet' : 'No courses match'}
-                            body={explore.length === 0
-                                ? 'There are no more published courses to show. New courses will appear here.'
-                                : 'Try another word, or clear the filter to see the whole catalogue.'}
+                            title={filtering ? 'No courses match' : 'No more courses yet'}
+                            body={filtering
+                                ? 'Try another word, or clear the filter to see the whole catalogue.'
+                                : 'There are no more published courses to show. New courses will appear here.'}
                             action={
-                                explore.length > 0 ? (
+                                filtering ? (
                                     <Button variant="outline" onClick={reset}>
                                         Clear filters
                                     </Button>
@@ -330,7 +344,7 @@ export default function StudentCourses({
                     </div>
                 ) : (
                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                        {visible.map((course) => (
+                        {explore.data.map((course) => (
                             <Link
                                 key={course.id}
                                 href={routes.student.course(course.id)}
@@ -372,6 +386,8 @@ export default function StudentCourses({
                         ))}
                     </div>
                 )}
+
+                <Pagination paginator={explore} />
             </section>
         </>
     );

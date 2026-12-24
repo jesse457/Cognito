@@ -124,7 +124,7 @@ export default function WaitingRoom({
                 {state === 'live' ? (
                     <>
                         <p className="mt-5 text-[13px] leading-relaxed text-stage-ink/70">
-                            {host ?? 'Your instructor'} has opened the room. Join now to take part.
+                            {host ?? 'Your instructor'} has started the live class. Join now to take part.
                         </p>
                         <button type="button" onClick={onJoin} className="join-button mt-5 w-full">
                             Join the session
@@ -139,7 +139,7 @@ export default function WaitingRoom({
                         </p>
                         <p className="mt-4 flex items-center justify-center gap-2 text-[11.5px] text-stage-ink/40">
                             <span className="live-dot" aria-hidden="true" />
-                            Waiting for the instructor to open the room.
+                            Waiting for the instructor to start the live class.
                         </p>
                     </>
                 )}

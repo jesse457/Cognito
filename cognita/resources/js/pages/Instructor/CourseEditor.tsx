@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import {
     ArrowLeft,
     ArrowsIn,
@@ -31,6 +31,7 @@ import type { ConfirmRequest } from '@/components/ui/ConfirmDialog';
 import EmptyState from '@/components/ui/EmptyState';
 import Select from '@/components/ui/Select';
 import { postForm } from '@/lib/http';
+import BackLink from '@/components/ui/BackLink';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
 
@@ -688,13 +689,13 @@ export default function CourseEditor(props: CourseEditorProps) {
 
             <header className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center gap-3">
-                    <Link
-                        href={routes.instructor.courses}
+                    <BackLink
+                        fallback={routes.instructor.courses}
                         className="flex items-center gap-1.5 text-[13px] font-medium text-ink-muted transition hover:text-ink"
                     >
                         <ArrowLeft size={15} aria-hidden="true" />
                         All courses
-                    </Link>
+                    </BackLink>
                     <span className="chip chip-neutral">{course.status_label}</span>
 
                     <div className="ml-auto flex flex-wrap items-center gap-2">

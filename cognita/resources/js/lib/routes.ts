@@ -161,7 +161,6 @@ export const routes = {
     courseMaterial: (id: number) => `/course-materials/${id}`,
     courseMaterialDownload: (id: number) => `/course-materials/${id}?download=1`,
     call: (classroomId: number) => `/classes/${classroomId}/call`,
-    callDoctor: (classroomId: number) => `/classes/${classroomId}/call/doctor`,
     callSessionSchedule: (classroomId: number) => `/classes/${classroomId}/call/session/schedule`,
     callSessionStart: (classroomId: number) => `/classes/${classroomId}/call/session/start`,
     callSessionTouch: (classroomId: number) => `/classes/${classroomId}/call/session/touch`,

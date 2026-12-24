@@ -58,7 +58,7 @@ class InstructorPanelTest extends TestCase
                 ->where('stats.students', 1)
                 ->where('stats.live', 1)
                 ->where('stats.unassigned', 1)
-                ->has('classrooms', 2)
+                ->has('classrooms.data', 2)
                 ->has('courses', 1)
             );
 
@@ -66,26 +66,26 @@ class InstructorPanelTest extends TestCase
             ->get('/instructor/classes?status=live')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->has('classrooms', 1)
-                ->where('classrooms.0.name', 'Physics A')
-                ->where('classrooms.0.live', true)
-                ->where('classrooms.0.last_session', 'The room is currently open.')
+                ->has('classrooms.data', 1)
+                ->where('classrooms.data.0.name', 'Physics A')
+                ->where('classrooms.data.0.live', true)
+                ->where('classrooms.data.0.last_session', 'The room is currently open.')
             );
 
         $this->actingAs($instructor)
             ->get('/instructor/classes?course='.$course->id)
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->has('classrooms', 1)
-                ->where('classrooms.0.name', 'Physics A')
+                ->has('classrooms.data', 1)
+                ->where('classrooms.data.0.name', 'Physics A')
             );
 
         $this->actingAs($instructor)
             ->get('/instructor/classes?q=physics+b')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->has('classrooms', 1)
-                ->where('classrooms.0.name', 'Physics B')
+                ->has('classrooms.data', 1)
+                ->where('classrooms.data.0.name', 'Physics B')
             );
     }
 
@@ -118,31 +118,31 @@ class InstructorPanelTest extends TestCase
                 ->where('stats.in_call', 1)
                 ->where('stats.active_week', 2)
                 ->has('classrooms', 2)
-                ->has('students', 2)
-                ->where('students.0.name', 'Alice Anderson')
-                ->where('students.0.sessions', 2)
-                ->where('students.0.days', 1)
-                ->where('students.0.time_in_class', '30 min')
-                ->has('students.0.classes', 2)
-                ->where('students.1.name', 'Bob Brown')
-                ->where('students.1.present', true)
-                ->where('students.1.attended_today', true)
+                ->has('students.data', 2)
+                ->where('students.data.0.name', 'Alice Anderson')
+                ->where('students.data.0.sessions', 2)
+                ->where('students.data.0.days', 1)
+                ->where('students.data.0.time_in_class', '30 min')
+                ->has('students.data.0.classes', 2)
+                ->where('students.data.1.name', 'Bob Brown')
+                ->where('students.data.1.present', true)
+                ->where('students.data.1.attended_today', true)
             );
 
         $this->actingAs($instructor)
             ->get('/instructor/students?q=alice')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->has('students', 1)
-                ->where('students.0.name', 'Alice Anderson')
+                ->has('students.data', 1)
+                ->where('students.data.0.name', 'Alice Anderson')
             );
 
         $this->actingAs($instructor)
             ->get('/instructor/students?classroom='.$classB->id)
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->has('students', 1)
-                ->where('students.0.name', 'Alice Anderson')
+                ->has('students.data', 1)
+                ->where('students.data.0.name', 'Alice Anderson')
                 ->where('filters.classroom', $classB->id)
             );
     }
@@ -184,14 +184,14 @@ class InstructorPanelTest extends TestCase
                 ->where('stats.present', 2)
                 ->where('stats.absent', 1)
                 ->where('stats.rate', 67)
-                ->has('report.rows', 2)
-                ->where('report.rows.0.name', 'Class A')
-                ->where('report.rows.0.present', 2)
-                ->where('report.rows.0.absent', 0)
-                ->where('report.rows.0.rate', 100)
-                ->where('report.rows.1.name', 'Class B')
-                ->where('report.rows.1.present', 0)
-                ->where('report.rows.1.absent', 1)
+                ->has('report.rows.data', 2)
+                ->where('report.rows.data.0.name', 'Class A')
+                ->where('report.rows.data.0.present', 2)
+                ->where('report.rows.data.0.absent', 0)
+                ->where('report.rows.data.0.rate', 100)
+                ->where('report.rows.data.1.name', 'Class B')
+                ->where('report.rows.data.1.present', 0)
+                ->where('report.rows.data.1.absent', 1)
                 ->has('report.trend', 7)
                 ->where('report.trend.5.present', 1)
                 ->where('report.trend.6.present', 2)
@@ -206,6 +206,87 @@ class InstructorPanelTest extends TestCase
                 ->where('stats.absent', 2)
                 ->where('stats.rate', 33)
                 ->where('report.trend.6.present', 1)
+            );
+    }
+
+    public function test_the_class_list_is_paginated_and_preserves_filters(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+
+        for ($i = 1; $i <= 26; $i++) {
+            Classroom::factory()->create([
+                'instructor_id' => $instructor->getKey(),
+                'course_id' => null,
+                'name' => sprintf('Physics %02d', $i),
+            ]);
+        }
+
+        $this->actingAs($instructor)
+            ->get('/instructor/classes?page=2&q=physics&status=idle')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('classrooms.data', 1)
+                ->where('classrooms.total', 26)
+                ->where('classrooms.current_page', 2)
+                ->where('filters.q', 'physics')
+                ->where('filters.status', 'idle')
+                ->where('classrooms.links', fn ($links): bool => collect($links)->contains(
+                    fn ($link): bool => str_contains((string) ($link['url'] ?? ''), 'q=physics'),
+                ))
+            );
+    }
+
+    public function test_the_student_roster_is_paginated_and_searchable(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+        $classroom = Classroom::factory()->create([
+            'instructor_id' => $instructor->getKey(),
+            'course_id' => null,
+        ]);
+
+        for ($i = 1; $i <= 26; $i++) {
+            $student = User::factory()->student()->create(['name' => sprintf('Student %02d', $i)]);
+            $this->enroll($student, $classroom);
+        }
+
+        $this->actingAs($instructor)
+            ->get('/instructor/students?page=2&q=student')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('students.data', 1)
+                ->where('students.total', 26)
+                ->where('students.current_page', 2)
+                ->where('filters.q', 'student')
+                ->where('students.links', fn ($links): bool => collect($links)->contains(
+                    fn ($link): bool => str_contains((string) ($link['url'] ?? ''), 'q=student'),
+                ))
+            );
+    }
+
+    public function test_the_attendance_overview_rows_are_paginated(): void
+    {
+        $instructor = User::factory()->instructor()->create();
+
+        for ($i = 1; $i <= 26; $i++) {
+            Classroom::factory()->create([
+                'instructor_id' => $instructor->getKey(),
+                'name' => sprintf('Class %02d', $i),
+            ]);
+        }
+
+        $date = now()->subDay()->toDateString();
+
+        $this->actingAs($instructor)
+            ->get("/instructor/attendance?page=2&date={$date}")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.date', $date)
+                ->has('report.rows.data', 1)
+                ->where('report.rows.total', 26)
+                ->where('report.rows.current_page', 2)
+                ->where('report.rows.links', fn ($links): bool => collect($links)->contains(
+                    fn ($link): bool => str_contains((string) ($link['url'] ?? ''), "date={$date}"),
+                ))
             );
     }
 }

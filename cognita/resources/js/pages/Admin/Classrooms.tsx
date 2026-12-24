@@ -1,6 +1,8 @@
 import { Head } from '@inertiajs/react';
 import InventoryTable from '@/components/admin/InventoryTable';
 import { pluralize } from '@/lib/utils';
+import { routes } from '@/lib/routes';
+import type { Paginated } from '@/types';
 
 /**
  * Props for the admin classes page.
@@ -8,7 +10,7 @@ import { pluralize } from '@/lib/utils';
  * @property classrooms - All classes on the platform.
  */
 interface AdminClassroomsProps {
-    classrooms: Array<{
+    classrooms: Paginated<{
         id: number;
         name: string;
         course: string | null;
@@ -16,6 +18,7 @@ interface AdminClassroomsProps {
         members: number;
         created_at: string | null;
     }>;
+    filters: { q: string };
 }
 
 /**
@@ -27,7 +30,7 @@ interface AdminClassroomsProps {
  * @param props.classrooms - All classes on the platform.
  * @returns The classes table.
  */
-export default function AdminClassrooms({ classrooms }: AdminClassroomsProps) {
+export default function AdminClassrooms({ classrooms, filters }: AdminClassroomsProps) {
     return (
         <>
             <Head title="Classes" />
@@ -35,13 +38,12 @@ export default function AdminClassrooms({ classrooms }: AdminClassroomsProps) {
             <InventoryTable
                 title="Classes"
                 subtitle="Read-only inventory of live classes. Each one is a group call plus a shared board, opened by its instructor."
-                count={pluralize(classrooms.length, 'class')}
-                rows={classrooms}
+                count={pluralize(classrooms.total, 'class')}
+                paginator={classrooms}
+                initialQuery={filters.q}
+                searchUrl={routes.admin.classrooms}
                 emptyTitle="No classes yet"
                 emptyBody="Instructors create classes from their own console."
-                searchText={(classroom) =>
-                    `${classroom.name} ${classroom.course ?? ''} ${classroom.instructor ?? ''}`
-                }
                 columns={[
                     {
                         header: 'Class',

@@ -1,6 +1,8 @@
 import { Head } from '@inertiajs/react';
 import InventoryTable from '@/components/admin/InventoryTable';
 import { pluralize } from '@/lib/utils';
+import { routes } from '@/lib/routes';
+import type { Paginated } from '@/types';
 
 /**
  * Props for the admin courses page.
@@ -8,7 +10,7 @@ import { pluralize } from '@/lib/utils';
  * @property courses - All courses on the platform.
  */
 interface AdminCoursesProps {
-    courses: Array<{
+    courses: Paginated<{
         id: number;
         title: string;
         description: string | null;
@@ -18,6 +20,7 @@ interface AdminCoursesProps {
         classrooms_count: number;
         created_at: string | null;
     }>;
+    filters: { q: string };
 }
 
 /**
@@ -29,7 +32,7 @@ interface AdminCoursesProps {
  * @param props.courses - All courses on the platform.
  * @returns The courses table.
  */
-export default function AdminCourses({ courses }: AdminCoursesProps) {
+export default function AdminCourses({ courses, filters }: AdminCoursesProps) {
     return (
         <>
             <Head title="Courses" />
@@ -37,11 +40,12 @@ export default function AdminCourses({ courses }: AdminCoursesProps) {
             <InventoryTable
                 title="Courses"
                 subtitle="Read-only inventory. Courses are created by the instructor who teaches them."
-                count={pluralize(courses.length, 'course')}
-                rows={courses}
+                count={pluralize(courses.total, 'course')}
+                paginator={courses}
+                initialQuery={filters.q}
+                searchUrl={routes.admin.courses}
                 emptyTitle="No courses yet"
                 emptyBody="Instructors create courses from their own console."
-                searchText={(course) => `${course.title} ${course.description ?? ''} ${course.instructor ?? ''}`}
                 columns={[
                     {
                         header: 'Course',

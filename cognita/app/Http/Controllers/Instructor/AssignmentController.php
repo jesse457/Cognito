@@ -41,7 +41,7 @@ class AssignmentController extends Controller
      * No database records are written.
      *
      * @param  Request  $request  Request with optional `q`, `classroom_id`, `course_id`, and `due` query values.
-     * @return Response Inertia response rendering `Instructor/Assignments` with payload keys `assignments`, `classrooms`, `courses`, and `filters`.
+     * @return Response Inertia response rendering `Instructor/Assignments` with payload keys `assignments`, `classrooms`, `courses`, and `filters`. `assignments` is a paginator.
      */
     public function index(Request $request): Response
     {
@@ -57,7 +57,7 @@ class AssignmentController extends Controller
             $due = '';
         }
 
-        $rows = Assignment::query()
+        $assignments = Assignment::query()
             ->when($search !== '', function ($query) use ($search): void {
                 $like = '%'.mb_strtolower($search).'%';
                 $query->where(fn ($inner) => $inner
@@ -80,10 +80,9 @@ class AssignmentController extends Controller
                 'submissions as graded_count' => fn ($query) => $query->where('status', AssignmentSubmissionStatus::Graded),
             ])
             ->orderByDesc('id')
-            ->get()
-            ->map(fn (Assignment $assignment): array => $this->summary($assignment))
-            ->values()
-            ->all();
+            ->paginate(25)
+            ->withQueryString()
+            ->through(fn (Assignment $assignment): array => $this->summary($assignment));
 
         $classrooms = Classroom::query()
             ->where('instructor_id', $instructor->getKey())
@@ -111,7 +110,7 @@ class AssignmentController extends Controller
             ->all();
 
         return Inertia::render('Instructor/Assignments', [
-            'assignments' => $rows,
+            'assignments' => $assignments,
             'classrooms' => $classrooms,
             'courses' => $courses,
             'filters' => [

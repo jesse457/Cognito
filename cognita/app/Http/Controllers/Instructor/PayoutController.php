@@ -36,7 +36,7 @@ class PayoutController extends Controller
      *
      * @param  Request  $request  Current request, with an optional `stripe` return flag.
      * @param  StripePayments  $stripe  Stripe service used to sync the connected account.
-     * @return Response Inertia response rendering `Instructor/Payouts` with payload keys `stripe`, `totals`, `transactions`, and `payouts`.
+     * @return Response Inertia response rendering `Instructor/Payouts` with payload keys `stripe`, `totals`, `transactions`, and `payouts`. `transactions` and `payouts` are paginators using independent page query names.
      */
     public function index(Request $request, StripePayments $stripe): Response
     {
@@ -57,19 +57,28 @@ class PayoutController extends Controller
             ->where('instructor_id', $instructor->getKey())
             ->with(['student:id,name', 'course:id,title'])
             ->latest()
-            ->limit(25)
-            ->get();
+            ->paginate(25, ['*'], 'transactions_page')
+            ->withQueryString()
+            ->through(static fn (PaymentTransaction $transaction): array => (new PaymentTransactionResource($transaction))->resolve());
 
-        $succeeded = PaymentTransaction::query()
+        $totals = PaymentTransaction::query()
             ->where('instructor_id', $instructor->getKey())
-            ->where('status', TransactionStatus::Succeeded->value);
+            ->where('status', TransactionStatus::Succeeded->value)
+            ->selectRaw('COALESCE(SUM(amount_cents), 0) as gross_cents, COALESCE(SUM(fee_cents), 0) as fees_cents, COALESCE(SUM(net_cents), 0) as net_cents')
+            ->first();
 
         $payouts = Payout::query()
             ->where('instructor_id', $instructor->getKey())
             ->latest()
-            ->get();
+            ->paginate(25, ['*'], 'payouts_page')
+            ->withQueryString()
+            ->through(static fn (Payout $payout): array => (new PayoutResource($payout))->resolve());
 
-        $earnings = (int) (clone $succeeded)->sum('net_cents');
+        $currency = (string) (PaymentTransaction::query()
+            ->where('instructor_id', $instructor->getKey())
+            ->latest()
+            ->value('currency') ?? 'USD');
+
         $available = (int) $instructor->balanceInt;
 
         return Inertia::render('Instructor/Payouts', [
@@ -80,14 +89,14 @@ class PayoutController extends Controller
                 'payouts_enabled' => (bool) $instructor->stripe_payouts_enabled,
             ],
             'totals' => [
-                'gross_cents' => (int) (clone $succeeded)->sum('amount_cents'),
-                'fees_cents' => (int) (clone $succeeded)->sum('fee_cents'),
-                'net_cents' => $earnings,
+                'gross_cents' => (int) ($totals?->gross_cents ?? 0),
+                'fees_cents' => (int) ($totals?->fees_cents ?? 0),
+                'net_cents' => (int) ($totals?->net_cents ?? 0),
                 'available_cents' => max(0, $available),
-                'currency' => $transactions->first()?->currency ?? 'USD',
+                'currency' => $currency,
             ],
-            'transactions' => PaymentTransactionResource::collection($transactions)->resolve(),
-            'payouts' => PayoutResource::collection($payouts->take(25)->values())->resolve(),
+            'transactions' => $transactions,
+            'payouts' => $payouts,
         ]);
     }
 

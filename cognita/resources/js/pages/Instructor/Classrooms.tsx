@@ -14,10 +14,12 @@ import FilterBar from '@/components/ui/FilterBar';
 import FilterIndicators from '@/components/ui/FilterIndicators';
 import ListToolbar from '@/components/ui/ListToolbar';
 import PageHeader from '@/components/ui/PageHeader';
+import Pagination from '@/components/ui/Pagination';
 import Select from '@/components/ui/Select';
 import LiveChip from '@/components/ui/LiveChip';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
+import type { Paginated } from '@/types';
 
 /**
  * A class shown in the instructor classes table.
@@ -62,7 +64,7 @@ interface ClassroomsPageProps {
     filters: { q: string; course: number | null; status: 'all' | 'live' | 'idle' };
     stats: { classes: number; students: number; live: number; unassigned: number };
     courses: Array<{ id: number; title: string; classes: number }>;
-    classrooms: TeachingClassCard[];
+    classrooms: Paginated<TeachingClassCard>;
 }
 
 /**
@@ -220,10 +222,10 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                 <div className="card-head">
                     <div>
                         <h2 id="class-list-heading" className="section-title">
-                            {filtering ? pluralize(classrooms.length, 'match') : 'All classes'}
+                            {filtering ? pluralize(classrooms.total, 'match') : 'All classes'}
                         </h2>
                         <p className="meta mt-0.5" role="status" aria-live="polite">
-                            {filtering ? `${pluralize(classrooms.length, 'match')} · ` : ''}
+                            {filtering ? `${pluralize(classrooms.total, 'match')} · ` : ''}
                             {pluralize(stats.students, 'student')} · {pluralize(stats.classes, 'class')}
                         </p>
                     </div>
@@ -232,7 +234,7 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                     </span>
                 </div>
 
-                {classrooms.length === 0 ? (
+                {classrooms.total === 0 ? (
                     <EmptyState
                         title={filtering ? 'No classes match those filters' : 'No classes yet'}
                         body={
@@ -254,6 +256,7 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                         }
                     />
                 ) : (
+                    <>
                     <div className="table-wrap">
                         <table className="table">
                             <thead>
@@ -270,7 +273,7 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                                 </tr>
                             </thead>
                             <tbody>
-                                {classrooms.map((classroom) => (
+                                {classrooms.data.map((classroom) => (
                                     <tr key={classroom.id} className={cn('row-hover', classroom.live && 'bg-live/5')}>
                                         <td className="td">
                                             <span className="flex items-center gap-2">
@@ -299,7 +302,7 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                                             <div className="flex items-center justify-end whitespace-nowrap">
                                                 <Link href={routes.call(classroom.id)} className="btn btn-primary btn-sm">
                                                     <Microphone size={15} weight="duotone" aria-hidden="true" />
-                                                    {classroom.live ? 'Join call' : 'Start call'}
+                                                    {classroom.live ? 'Join live class' : 'Start live class'}
                                                 </Link>
                                             </div>
                                         </td>
@@ -308,6 +311,8 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                             </tbody>
                         </table>
                     </div>
+                    <Pagination paginator={classrooms} />
+                    </>
                 )}
             </section>
 

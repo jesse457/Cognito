@@ -52,15 +52,27 @@ class CourseController extends Controller
      *
      * No database records are written.
      *
-     * @param  Request  $request  Current request.
-     * @return Response Inertia response rendering `Student/Courses` with payload keys `courses`, `explore`, and `mine`.
+     * @param  Request  $request  Request with optional `q`, `access`, `sort`, and page query values.
+     * @return Response Inertia response rendering `Student/Courses` with payload keys `filters`, `explore`, and `mine`. `explore` and `mine` are paginators with independent page query names.
      */
     public function index(Request $request): Response
     {
         /** @var User $student */
         $student = $request->user();
 
-        $courses = Course::query()
+        $search = trim((string) $request->query('q', ''));
+        $access = (string) $request->query('access', 'all');
+        $sort = (string) $request->query('sort', 'title');
+
+        if (! in_array($access, ['all', 'free', 'paid'], true)) {
+            $access = 'all';
+        }
+
+        if (! in_array($sort, ['title', 'sections', 'lessons'], true)) {
+            $sort = 'title';
+        }
+
+        $base = fn () => Course::query()
             ->where('status', CourseStatus::Published)
             ->where(function ($query) use ($student): void {
                 $query->where('is_private', false)
@@ -71,66 +83,58 @@ class CourseController extends Controller
                 'sections.lessons' => fn ($query) => $query->where('status', LessonStatus::Published),
                 'enrollments' => fn ($query) => $query->where('student_id', $student->getKey()),
             ])
-            ->withCount(['sections', 'lessons'])
+            ->withCount(['sections', 'lessons']);
+
+        $mine = $base()
+            ->whereHas('enrollments', fn ($query) => $query->where('student_id', $student->getKey()))
             ->orderBy('title')
-            ->get();
+            ->paginate(25, ['*'], 'mine_page')
+            ->withQueryString();
+
+        $explore = $base()
+            ->whereDoesntHave('enrollments', fn ($query) => $query->where('student_id', $student->getKey()))
+            ->when($search !== '', function ($query) use ($search): void {
+                $like = '%'.mb_strtolower($search).'%';
+
+                $query->where(function ($inner) use ($like): void {
+                    $inner->whereRaw('LOWER(title) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(description) LIKE ?', [$like])
+                        ->orWhereHas('instructor', fn ($instructor) => $instructor
+                            ->whereRaw('LOWER(name) LIKE ?', [$like]));
+                });
+            })
+            ->when($access === 'free', fn ($query) => $query->where('is_paid', false))
+            ->when($access === 'paid', fn ($query) => $query->where('is_paid', true))
+            ->when($sort === 'sections', fn ($query) => $query->orderByDesc('sections_count')->orderBy('title'))
+            ->when($sort === 'lessons', fn ($query) => $query->orderByDesc('lessons_count')->orderBy('title'))
+            ->when($sort === 'title', fn ($query) => $query->orderBy('title'))
+            ->paginate(25)
+            ->withQueryString();
+
+        $lessonIds = $mine->getCollection()
+            ->merge($explore->getCollection())
+            ->flatMap(fn (Course $course) => $course->sections->flatMap->lessons->pluck('id'))
+            ->unique()
+            ->values();
 
         $progressRows = LessonProgress::query()
             ->where('user_id', $student->getKey())
+            ->when($lessonIds->isNotEmpty(), fn ($query) => $query->whereIn('lesson_id', $lessonIds))
+            ->when($lessonIds->isEmpty(), fn ($query) => $query->whereRaw('1 = 0'))
             ->get(['lesson_id', 'status'])
             ->keyBy('lesson_id');
 
-        $rows = $courses
-            ->map(function (Course $course) use ($progressRows): array {
-                $enrollment = $course->enrollments->first();
-                $canAccess = $enrollment?->grantsAccess() ?? false;
-                $lessons = $course->sections->flatMap->lessons;
-                $completed = $lessons->filter(
-                    fn (Lesson $lesson): bool => $progressRows->get($lesson->getKey())?->isCompleted() === true,
-                )->count();
-                $next = $canAccess
-                    ? $lessons->first(fn (Lesson $lesson): bool => $progressRows->get($lesson->getKey())?->isCompleted() !== true)
-                    : null;
-
-                return [
-                    'id' => (int) $course->getKey(),
-                    'title' => $course->title,
-                    'description' => $course->description,
-                    'instructor' => $course->instructor?->name,
-                    'sections_count' => (int) $course->sections_count,
-                    'lessons_count' => (int) $course->lessons_count,
-                    'is_private' => $course->is_private,
-                    'is_paid' => $course->requiresPayment(),
-                    'price_label' => $course->requiresPayment() ? $course->priceLabel() : null,
-                    'enrolled' => $enrollment !== null,
-                    'can_access' => $canAccess,
-                    'payment_status' => $enrollment?->payment_status->value,
-                    'payment_label' => $enrollment?->payment_status->label(),
-                    'progress' => [
-                        'completed' => $canAccess ? $completed : 0,
-                        'total' => $lessons->count(),
-                        'percent' => $canAccess && $lessons->count() > 0
-                            ? (int) round($completed / $lessons->count() * 100)
-                            : 0,
-                    ],
-                    'can_enroll' => $enrollment === null,
-                    'needs_payment' => $enrollment !== null && $course->requiresPayment() && ! $enrollment->isPaid(),
-                    'next_lesson_id' => $next === null ? null : (int) $next->getKey(),
-                ];
-            })
-            ->values()
-            ->all();
+        $mine->through(fn (Course $course): array => $this->courseRow($course, $progressRows));
+        $explore->through(fn (Course $course): array => $this->courseRow($course, $progressRows));
 
         return Inertia::render('Student/Courses', [
-            'courses' => $rows,
-            'explore' => array_values(array_filter(
-                $rows,
-                static fn (array $row): bool => ! $row['enrolled'],
-            )),
-            'mine' => array_values(array_filter(
-                $rows,
-                static fn (array $row): bool => $row['enrolled'],
-            )),
+            'filters' => [
+                'q' => $search,
+                'access' => $access,
+                'sort' => $sort,
+            ],
+            'mine' => $mine,
+            'explore' => $explore,
         ]);
     }
 
@@ -562,6 +566,53 @@ class CourseController extends Controller
                 'answer_key_visible' => $answerKeyVisible,
                 'completed_at' => $attempt->completed_at?->toIso8601String(),
             ],
+        ];
+    }
+
+    /**
+     * Formats one course for the student catalogue with progress for its
+     * published lessons.
+     *
+     * @param  Course  $course  Course with instructor, sections, lessons, and enrollment loaded.
+     * @param  Collection<int, LessonProgress>  $progressRows  Student lesson progress keyed by lesson ID.
+     * @return array<string, mixed>
+     */
+    private function courseRow(Course $course, Collection $progressRows): array
+    {
+        $enrollment = $course->enrollments->first();
+        $canAccess = $enrollment?->grantsAccess() ?? false;
+        $lessons = $course->sections->flatMap->lessons;
+        $completed = $lessons->filter(
+            fn (Lesson $lesson): bool => $progressRows->get($lesson->getKey())?->isCompleted() === true,
+        )->count();
+        $next = $canAccess
+            ? $lessons->first(fn (Lesson $lesson): bool => $progressRows->get($lesson->getKey())?->isCompleted() !== true)
+            : null;
+
+        return [
+            'id' => (int) $course->getKey(),
+            'title' => $course->title,
+            'description' => $course->description,
+            'instructor' => $course->instructor?->name,
+            'sections_count' => (int) $course->sections_count,
+            'lessons_count' => (int) $course->lessons_count,
+            'is_private' => $course->is_private,
+            'is_paid' => $course->requiresPayment(),
+            'price_label' => $course->requiresPayment() ? $course->priceLabel() : null,
+            'enrolled' => $enrollment !== null,
+            'can_access' => $canAccess,
+            'payment_status' => $enrollment?->payment_status->value,
+            'payment_label' => $enrollment?->payment_status->label(),
+            'progress' => [
+                'completed' => $canAccess ? $completed : 0,
+                'total' => $lessons->count(),
+                'percent' => $canAccess && $lessons->count() > 0
+                    ? (int) round($completed / $lessons->count() * 100)
+                    : 0,
+            ],
+            'can_enroll' => $enrollment === null,
+            'needs_payment' => $enrollment !== null && $course->requiresPayment() && ! $enrollment->isPaid(),
+            'next_lesson_id' => $next === null ? null : (int) $next->getKey(),
         ];
     }
 

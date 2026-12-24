@@ -2,7 +2,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import type { InertiaForm } from '@inertiajs/react';
 import { ArrowRight, Books, EyeSlash, LinkSimple, PencilSimple, Plus, Trash } from '@phosphor-icons/react';
 import CourseCover from '@/components/learning/CourseCover';
-import { useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import Button from '@/components/ui/Button';
 import ModalFooter from '@/components/ui/ModalFooter';
@@ -11,11 +11,12 @@ import { Field, TextArea, TextInput } from '@/components/ui/Field';
 import Modal from '@/components/ui/Modal';
 import ListToolbar from '@/components/ui/ListToolbar';
 import PageHeader from '@/components/ui/PageHeader';
+import Pagination from '@/components/ui/Pagination';
 import Select from '@/components/ui/Select';
 import { notify } from '@/lib/alerts';
 import { routes } from '@/lib/routes';
 import { pluralize } from '@/lib/utils';
-import type { CourseSummary } from '@/types';
+import type { CourseSummary, Paginated } from '@/types';
 
 /**
  * Props for the instructor courses page.
@@ -23,7 +24,9 @@ import type { CourseSummary } from '@/types';
  * @property courses - Courses created by the instructor.
  */
 interface CoursesProps {
-    courses: CourseSummary[];
+    courses: Paginated<CourseSummary>;
+    filters: { q: string };
+    created_course_id: number | null;
 }
 
 /**
@@ -88,12 +91,13 @@ function coursePayload(data: CourseFormData): Record<string, unknown> {
  * @param props.courses - Courses created by the instructor.
  * @returns The courses list page.
  */
-export default function InstructorCourses({ courses }: CoursesProps) {
+export default function InstructorCourses({ courses, filters, created_course_id }: CoursesProps) {
     const form = useForm<CourseFormData>(courseData());
     const destroy = useForm({});
     const [editing, setEditing] = useState<CourseSummary | null>(null);
     const [confirming, setConfirming] = useState<number | null>(null);
-    const [query, setQuery] = useState('');
+    const [query, setQuery] = useState(filters.q);
+    const firstSearch = useRef(true);
 
     /**
      * Copies the direct link for a private course to the clipboard.
@@ -137,18 +141,27 @@ export default function InstructorCourses({ courses }: CoursesProps) {
         );
     }
 
-    // The list is filtered in the browser. One instructor usually has only a few courses.
-    const visible = useMemo(() => {
-        const needle = query.trim().toLowerCase();
-
-        if (needle === '') {
-            return courses;
+    useEffect(() => {
+        if (firstSearch.current) {
+            firstSearch.current = false;
+            return;
         }
 
-        return courses.filter((course) =>
-            `${course.title} ${course.description ?? ''}`.toLowerCase().includes(needle),
-        );
-    }, [courses, query]);
+        const timer = setTimeout(() => {
+            const term = query.trim();
+
+            router.get(routes.instructor.courses, term === '' ? {} : { q: term }, {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+            });
+        }, 350);
+
+        return () => clearTimeout(timer);
+    }, [query]);
+
+    const filtering = filters.q !== '';
+    const rows = courses.data;
 
     function create(event: FormEvent): void {
         event.preventDefault();
@@ -156,8 +169,8 @@ export default function InstructorCourses({ courses }: CoursesProps) {
         form.post(routes.instructor.courses, {
             preserveScroll: true,
             onSuccess: (page) => {
-                const list = (page.props.courses ?? []) as CourseSummary[];
-                const created = list.reduce((max, course) => Math.max(max, course.id), 0);
+                const props = page.props as { created_course_id?: number | null };
+                const created = Number(props.created_course_id ?? created_course_id ?? 0);
 
                 if (created > 0) {
                     router.visit(routes.instructor.courseEdit(created));
@@ -184,7 +197,7 @@ export default function InstructorCourses({ courses }: CoursesProps) {
                 }
             />
 
-            {courses.length > 0 ? (
+            {courses.total > 0 || filtering ? (
                 <ListToolbar
                     value={query}
                     onChange={setQuery}
@@ -196,16 +209,16 @@ export default function InstructorCourses({ courses }: CoursesProps) {
             <section className="flex flex-col gap-4" aria-labelledby="course-list-heading">
                 <div className="flex flex-wrap items-center gap-3">
                     <h2 id="course-list-heading" className="section-title">
-                        {query.trim() === '' ? 'All courses' : `${visible.length} ${visible.length === 1 ? 'match' : 'matches'}`}
+                        {filtering ? pluralize(courses.total, 'match') : 'All courses'}
                     </h2>
                     <p className="meta" role="status" aria-live="polite">
-                        {query.trim() === ''
-                            ? pluralize(courses.length, 'course')
-                            : `Showing ${visible.length} of ${pluralize(courses.length, 'course')}`}
+                        {filtering
+                            ? `Showing ${courses.total} ${courses.total === 1 ? 'match' : 'matches'}`
+                            : pluralize(courses.total, 'course')}
                     </p>
                 </div>
 
-                {courses.length === 0 ? (
+                {courses.total === 0 && !filtering ? (
                     <div className="card">
                         <EmptyState
                             title="No courses yet"
@@ -218,7 +231,7 @@ export default function InstructorCourses({ courses }: CoursesProps) {
                             }
                         />
                     </div>
-                ) : visible.length === 0 ? (
+                ) : courses.total === 0 ? (
                     <div className="card">
                         <EmptyState
                             title="No courses match"
@@ -232,7 +245,7 @@ export default function InstructorCourses({ courses }: CoursesProps) {
                     </div>
                 ) : (
                     <ul className="grid gap-4 md:grid-cols-2">
-                        {visible.map((course) => (
+                        {rows.map((course) => (
                             <li key={course.id} className="card flex flex-col gap-3 p-4">
                                 <div className="flex items-start gap-3">
                                     <span className="hidden h-14 w-20 shrink-0 overflow-hidden rounded-lg border border-line bg-surface-sunken sm:block">
@@ -340,6 +353,8 @@ export default function InstructorCourses({ courses }: CoursesProps) {
                         ))}
                     </ul>
                 )}
+
+                <Pagination paginator={courses} />
             </section>
 
             <Modal open={creating} title="New course" description="Name the course, then write it in the course editor." onClose={() => setCreating(false)}>

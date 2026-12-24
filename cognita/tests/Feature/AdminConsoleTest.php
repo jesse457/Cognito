@@ -80,4 +80,44 @@ class AdminConsoleTest extends TestCase
         $this->actingAs($admin)->get('/admin/classrooms')->assertOk();
         $this->actingAs($admin)->get('/admin/users')->assertOk();
     }
+
+    public function test_the_inventory_lists_paginate_and_filter_on_the_server(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        for ($i = 1; $i <= 26; $i++) {
+            Course::factory()->create(['title' => sprintf('Physics %02d', $i)]);
+            Classroom::factory()->create(['name' => sprintf('Room %02d', $i)]);
+        }
+        Course::factory()->create(['title' => 'Chemistry']);
+        Classroom::factory()->create(['name' => 'Other Hall']);
+
+        $this->actingAs($admin)
+            ->get('/admin/courses?page=2&q=physics')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Admin/Courses')
+                ->has('courses.data', 1)
+                ->where('courses.total', 26)
+                ->where('courses.current_page', 2)
+                ->where('filters.q', 'physics')
+                ->where('courses.links', fn ($links): bool => collect($links)->contains(
+                    fn ($link): bool => str_contains((string) ($link['url'] ?? ''), 'q=physics'),
+                ))
+            );
+
+        $this->actingAs($admin)
+            ->get('/admin/classrooms?page=2&q=room')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Admin/Classrooms')
+                ->has('classrooms.data', 1)
+                ->where('classrooms.total', 26)
+                ->where('classrooms.current_page', 2)
+                ->where('filters.q', 'room')
+                ->where('classrooms.links', fn ($links): bool => collect($links)->contains(
+                    fn ($link): bool => str_contains((string) ($link['url'] ?? ''), 'q=room'),
+                ))
+            );
+    }
 }
