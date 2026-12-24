@@ -30,7 +30,7 @@ RUN apk add --no-cache supervisor curl && \
     intl \
     zip \
     opcache \
-    redis \
+    redis-6.3.0 \
     exif
 
 RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
