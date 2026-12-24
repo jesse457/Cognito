@@ -1,5 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
+    ArrowLeft,
     ArrowRight,
     CalendarCheck,
     CheckCircle,
@@ -176,56 +177,57 @@ export default function StudentClassroom({
         <>
             <Head title={classroom.name} />
 
-            <Breadcrumbs
-                items={[
-                    { label: 'My classes', href: routes.student.classrooms },
-                    { label: classroom.name },
-                ]}
-            />
+            <div className="flex flex-col gap-6 pb-28 md:pb-0">
+                <Breadcrumbs
+                    items={[
+                        { label: 'My classes', href: routes.student.classrooms },
+                        { label: classroom.name },
+                    ]}
+                />
 
-            <header className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0">
-                    <p className="eyebrow">{classroom.course ?? 'Class'}</p>
-                    <h1 className="page-title mt-1.5 truncate">{classroom.name}</h1>
+                <header className="flex flex-col gap-4 md:flex-row md:flex-wrap md:items-start md:justify-between">
+                    <div className="min-w-0">
+                        <p className="eyebrow">{classroom.course ?? 'Class'}</p>
+                        <h1 className="page-title mt-1.5 break-words">{classroom.name}</h1>
 
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                        {classroom.instructor ? (
+                        <div className="mobile-chip-scroll no-scrollbar mt-3">
+                            {classroom.instructor ? (
+                                <span className="chip chip-neutral">
+                                    <Users size={13} aria-hidden="true" />
+                                    {classroom.instructor}
+                                </span>
+                            ) : null}
                             <span className="chip chip-neutral">
                                 <Users size={13} aria-hidden="true" />
-                                {classroom.instructor}
+                                {pluralize(classroom.members, 'classmate')}
                             </span>
-                        ) : null}
-                        <span className="chip chip-neutral">
-                            <Users size={13} aria-hidden="true" />
-                            {pluralize(classroom.members, 'classmate')}
-                        </span>
-                        {classroom.live ? <LiveChip label="Live now" /> : null}
-                        {payment.required ? (
-                            payment.can_access ? (
-                                <span className="chip chip-live">Paid · room unlocked</span>
-                            ) : (
-                                <span className="chip chip-brand">
-                                    <LockSimple size={13} aria-hidden="true" />
-                                    {payment.price_label ?? 'Payment'} due
-                                </span>
-                            )
-                        ) : null}
+                            {classroom.live ? <LiveChip label="Live now" /> : null}
+                            {payment.required ? (
+                                payment.can_access ? (
+                                    <span className="chip chip-live">Paid · room unlocked</span>
+                                ) : (
+                                    <span className="chip chip-brand">
+                                        <LockSimple size={13} aria-hidden="true" />
+                                        {payment.price_label ?? 'Payment'} due
+                                    </span>
+                                )
+                            ) : null}
+                        </div>
                     </div>
-                </div>
 
-                <div className="flex flex-wrap gap-2">
-                    <Link href={routes.student.classrooms} className="btn btn-outline">
-                        All classes
-                    </Link>
-                    <Link
-                        href={locked && payment.course_id !== null ? routes.student.coursePayment(payment.course_id) : routes.call(classroom.id)}
-                        className={cn('btn', canJoin ? 'btn-primary' : 'btn-outline')}
-                    >
-                        <Microphone size={16} aria-hidden="true" />
-                        {joinLabel}
-                    </Link>
-                </div>
-            </header>
+                    <div className="hidden flex-wrap gap-2 md:flex">
+                        <Link href={routes.student.classrooms} className="btn btn-outline">
+                            All classes
+                        </Link>
+                        <Link
+                            href={locked && payment.course_id !== null ? routes.student.coursePayment(payment.course_id) : routes.call(classroom.id)}
+                            className={cn('btn', canJoin ? 'btn-primary' : 'btn-outline')}
+                        >
+                            <Microphone size={16} aria-hidden="true" />
+                            {joinLabel}
+                        </Link>
+                    </div>
+                </header>
 
             {locked ? (
                 <section className="card border-brand/30 bg-brand-soft/25 p-4" aria-labelledby="payment-heading">
@@ -253,10 +255,11 @@ export default function StudentClassroom({
                                 </p>
                             ) : null}
 
-                            <div className="mt-3 flex flex-wrap gap-2">
+                            <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                                 {payment.can_checkout && payment.course_id !== null ? (
                                     <Button
                                         size="sm"
+                                        className="w-full min-h-11 sm:min-h-0 sm:w-auto"
                                         onClick={() => router.post(routes.student.courseCheckout(payment.course_id!), {}, { preserveScroll: true })}
                                     >
                                         Pay {payment.price_label} by card
@@ -268,7 +271,7 @@ export default function StudentClassroom({
                                         href={payment.payment_url}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="btn btn-outline btn-sm"
+                                        className="btn btn-outline w-full min-h-11 sm:min-h-0 sm:w-auto"
                                     >
                                         Pay via payment link
                                         <ArrowRight size={14} weight="bold" aria-hidden="true" />
@@ -278,6 +281,7 @@ export default function StudentClassroom({
                                     <Button
                                         variant="outline"
                                         size="sm"
+                                        className="w-full min-h-11 sm:min-h-0 sm:w-auto"
                                         onClick={() => router.post(routes.student.coursePaymentSubmit(payment.course_id!), {}, { preserveScroll: true })}
                                     >
                                         I have paid
@@ -317,7 +321,10 @@ export default function StudentClassroom({
                         ) : (
                             <ul className="divide-y divide-line">
                                 {sessions.map((session) => (
-                                    <li key={session.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                                    <li
+                                        key={session.id}
+                                        className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap sm:items-center"
+                                    >
                                         <span
                                             className={cn(
                                                 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
@@ -330,7 +337,7 @@ export default function StudentClassroom({
                                         </span>
 
                                         <div className="min-w-0 flex-1">
-                                            <p className="truncate text-[13.5px] font-medium text-ink">
+                                            <p className="line-clamp-2 text-[13.5px] font-medium text-ink sm:truncate">
                                                 {session.title ?? 'Class session'}
                                             </p>
                                             <p className="meta mt-0.5">{sessionLabel(session)}</p>
@@ -342,14 +349,14 @@ export default function StudentClassroom({
                                             {session.materials.length > 0 ? (
                                                 <ul className="mt-1.5 flex flex-wrap gap-2">
                                                     {session.materials.map((material) => (
-                                                        <li key={material.id}>
+                                                        <li key={material.id} className="min-w-0 max-w-full">
                                                             <a
                                                                 href={routes.boardDocumentShow(material.classroom_id, material.id)}
-                                                                className="chip chip-neutral transition hover:border-brand hover:text-brand"
+                                                                className="chip chip-neutral max-w-full transition hover:border-brand hover:text-brand"
                                                                 title={`Download ${material.name} (${formatBytes(material.size)})`}
                                                             >
-                                                                <FilePdf size={13} aria-hidden="true" />
-                                                                {material.name}
+                                                                <FilePdf size={13} className="shrink-0" aria-hidden="true" />
+                                                                <span className="truncate">{material.name}</span>
                                                             </a>
                                                         </li>
                                                     ))}
@@ -357,19 +364,21 @@ export default function StudentClassroom({
                                             ) : null}
                                         </div>
 
-                                        {session.state === 'live' ? (
-                                            <LiveChip label="Live" />
-                                        ) : session.state === 'waiting' ? (
-                                            <span className="chip chip-brand">Scheduled</span>
-                                        ) : (
-                                            <span className="chip chip-neutral">Ended</span>
-                                        )}
+                                        <div className="flex w-full items-center justify-end gap-2 pl-12 sm:w-auto sm:shrink-0 sm:pl-0">
+                                            {session.state === 'live' ? (
+                                                <LiveChip label="Live" />
+                                            ) : session.state === 'waiting' ? (
+                                                <span className="chip chip-brand">Scheduled</span>
+                                            ) : (
+                                                <span className="chip chip-neutral">Ended</span>
+                                            )}
 
-                                        {session.state === 'live' || session.state === 'waiting' ? (
-                                            <Link href={routes.call(classroom.id)} className="btn btn-primary btn-sm">
-                                                {session.state === 'live' ? 'Join' : 'Enter'}
-                                            </Link>
-                                        ) : null}
+                                            {session.state === 'live' || session.state === 'waiting' ? (
+                                                <Link href={routes.call(classroom.id)} className="btn btn-primary btn-sm shrink-0 min-h-10 sm:min-h-0">
+                                                    {session.state === 'live' ? 'Join' : 'Enter'}
+                                                </Link>
+                                            ) : null}
+                                        </div>
                                     </li>
                                 ))}
                             </ul>
@@ -401,7 +410,10 @@ export default function StudentClassroom({
                                     const status = assignmentStatus(assignment);
 
                                     return (
-                                        <li key={assignment.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                                        <li
+                                            key={assignment.id}
+                                            className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap sm:items-center"
+                                        >
                                             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-ink-muted">
                                                 {assignment.status === 'graded' ? (
                                                     <CheckCircle size={16} weight="fill" aria-hidden="true" />
@@ -413,7 +425,7 @@ export default function StudentClassroom({
                                             <div className="min-w-0 flex-1">
                                                 <Link
                                                     href={routes.student.assignment(assignment.id)}
-                                                    className="truncate text-[13.5px] font-medium text-ink hover:text-brand"
+                                                    className="block line-clamp-2 text-[13.5px] font-medium text-ink hover:text-brand sm:truncate"
                                                 >
                                                     {assignment.title}
                                                 </Link>
@@ -423,14 +435,16 @@ export default function StudentClassroom({
                                                         : 'No due date'}
                                                 </p>
                                                 {assignment.file_name ? (
-                                                    <span className="chip chip-neutral mt-1.5">
-                                                        <FilePdf size={13} aria-hidden="true" />
-                                                        {assignment.file_name}
+                                                    <span className="chip chip-neutral mt-1.5 max-w-full">
+                                                        <FilePdf size={13} className="shrink-0" aria-hidden="true" />
+                                                        <span className="truncate">{assignment.file_name}</span>
                                                     </span>
                                                 ) : null}
                                             </div>
 
-                                            <span className={cn('chip', status.chip)}>{status.label}</span>
+                                            <div className="flex w-full items-center justify-end pl-12 sm:w-auto sm:shrink-0 sm:pl-0">
+                                                <span className={cn('chip', status.chip)}>{status.label}</span>
+                                            </div>
                                         </li>
                                     );
                                 })}
@@ -457,7 +471,7 @@ export default function StudentClassroom({
                         ) : (
                             <ul className="divide-y divide-line">
                                 {materials.map((material) => (
-                                    <li key={material.id} className="flex items-center gap-3 px-4 py-2.5">
+                                    <li key={material.id} className="flex items-center gap-3 px-4 py-3">
                                         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger">
                                             <FilePdf size={16} weight="duotone" aria-hidden="true" />
                                         </span>
@@ -479,7 +493,7 @@ export default function StudentClassroom({
                                             href={routes.boardDocumentShow(classroom.id, material.id)}
                                             target="_blank"
                                             rel="noreferrer"
-                                            className="btn btn-quiet btn-sm shrink-0"
+                                            className="btn btn-quiet btn-sm min-h-10 shrink-0 sm:min-h-0"
                                         >
                                             Open
                                             <ArrowRight size={13} weight="bold" aria-hidden="true" />
@@ -497,7 +511,7 @@ export default function StudentClassroom({
                         <dl className="mt-3 flex flex-col gap-2.5 text-sm">
                             <div className="flex items-start justify-between gap-3">
                                 <dt className="text-ink-muted">Instructor</dt>
-                                <dd className="text-right font-medium text-ink">{classroom.instructor ?? '—'}</dd>
+                                <dd className="min-w-0 text-right font-medium break-words text-ink">{classroom.instructor ?? '—'}</dd>
                             </div>
                             <div className="flex items-start justify-between gap-3">
                                 <dt className="text-ink-muted">Course</dt>
@@ -538,7 +552,7 @@ export default function StudentClassroom({
                                 <p className="text-[12.5px] leading-relaxed text-ink-muted">
                                     Your attendance is recorded automatically when you join this class call.
                                 </p>
-                                <Link href={routes.call(classroom.id)} className="btn btn-primary btn-sm mt-3">
+                                <Link href={routes.call(classroom.id)} className="btn btn-primary mt-3 min-h-11 w-full sm:min-h-0 sm:w-auto">
                                     Start live class
                                 </Link>
                             </div>
@@ -564,6 +578,21 @@ export default function StudentClassroom({
                     </section>
                 </aside>
             </div>
+            </div>
+
+            <nav className="mobile-dock" aria-label="Class actions">
+                <Link href={routes.student.classrooms} className="mobile-dock-action">
+                    <ArrowLeft size={19} aria-hidden="true" />
+                    <span>Classes</span>
+                </Link>
+                <Link
+                    href={locked && payment.course_id !== null ? routes.student.coursePayment(payment.course_id) : routes.call(classroom.id)}
+                    className="mobile-dock-primary"
+                >
+                    <Microphone size={17} aria-hidden="true" />
+                    {joinLabel}
+                </Link>
+            </nav>
         </>
     );
 }

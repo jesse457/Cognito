@@ -135,7 +135,6 @@ export default function InstructorClassroom({
         title: '',
         description: '',
         starts_at: '',
-        ends_at: '',
         document_ids: [] as number[],
     });
     const upload = useForm({ document: null as File | null });
@@ -150,7 +149,7 @@ export default function InstructorClassroom({
 
         schedule.post(routes.callSessionSchedule(classroom.id), {
             preserveScroll: true,
-            onSuccess: () => schedule.reset('title', 'description', 'starts_at', 'ends_at', 'document_ids'),
+            onSuccess: () => schedule.reset('title', 'description', 'starts_at', 'document_ids'),
         });
     }
 
@@ -203,57 +202,58 @@ export default function InstructorClassroom({
         <>
             <Head title={classroom.name} />
 
-            <Breadcrumbs
-                items={[
-                    { label: 'Classes', href: routes.instructor.classrooms },
-                    { label: classroom.name },
-                ]}
-            />
+            <div className="flex flex-col gap-6 pb-28 md:pb-0">
+                <Breadcrumbs
+                    items={[
+                        { label: 'Classes', href: routes.instructor.classrooms },
+                        { label: classroom.name },
+                    ]}
+                />
 
-            <header className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0">
-                    <p className="eyebrow">{classroom.course ?? 'Standalone class'}</p>
-                    <h1 className="page-title mt-1.5 truncate">{classroom.name}</h1>
-                    <div className="mt-3 flex flex-wrap items-center gap-3">
-                        <span className="flex items-center gap-1.5 text-xs text-ink-muted">
-                            Class key
-                            <KeyChip code={classroom.join_code} compact />
-                        </span>
-                        <span className="chip chip-neutral">
-                            <Users size={13} aria-hidden="true" />
-                            {pluralize(students.length, 'student')}
-                        </span>
-                        {classroom.requires_payment ? (
-                            <span className="chip chip-brand">Paid course · {classroom.price_label}</span>
-                        ) : null}
+                <header className="flex flex-col gap-4 md:flex-row md:flex-wrap md:items-start md:justify-between">
+                    <div className="min-w-0">
+                        <p className="eyebrow">{classroom.course ?? 'Standalone class'}</p>
+                        <h1 className="page-title mt-1.5 break-words">{classroom.name}</h1>
+                        <div className="mobile-chip-scroll no-scrollbar mt-3">
+                            <span className="flex items-center gap-1.5 text-xs text-ink-muted">
+                                Class key
+                                <KeyChip code={classroom.join_code} compact />
+                            </span>
+                            <span className="chip chip-neutral">
+                                <Users size={13} aria-hidden="true" />
+                                {pluralize(students.length, 'student')}
+                            </span>
+                            {classroom.requires_payment ? (
+                                <span className="chip chip-brand">Paid course · {classroom.price_label}</span>
+                            ) : null}
+                        </div>
                     </div>
-                </div>
 
-                <div className="flex flex-wrap gap-2">
-                    <Link
-                        href={routes.instructor.classroomAttendance(classroom.id, attendanceDate)}
-                        className="btn btn-outline"
-                        title="Open the attendance register for one day, with Excel and PDF downloads."
-                    >
-                        <CalendarBlank size={16} aria-hidden="true" />
-                        Attendance
-                    </Link>
-                    <Button
-                        variant="outline"
-                        onClick={() =>
-                            router.post(routes.instructor.classroomKey(classroom.id), {}, { preserveScroll: true })
-                        }
-                        title="Replace the class key. Students already inside keep access."
-                    >
-                        <ArrowsClockwise size={16} aria-hidden="true" />
-                        New key
-                    </Button>
-                    <Link href={routes.call(classroom.id)} className="btn btn-primary">
-                        <Microphone size={16} aria-hidden="true" />
-                        Start live class
-                    </Link>
-                </div>
-            </header>
+                    <div className="hidden flex-wrap gap-2 md:flex">
+                        <Link
+                            href={routes.instructor.classroomAttendance(classroom.id, attendanceDate)}
+                            className="btn btn-outline"
+                            title="Open the attendance register for one day, with Excel and PDF downloads."
+                        >
+                            <CalendarBlank size={16} aria-hidden="true" />
+                            Attendance
+                        </Link>
+                        <Button
+                            variant="outline"
+                            onClick={() =>
+                                router.post(routes.instructor.classroomKey(classroom.id), {}, { preserveScroll: true })
+                            }
+                            title="Replace the class key. Students already inside keep access."
+                        >
+                            <ArrowsClockwise size={16} aria-hidden="true" />
+                            New key
+                        </Button>
+                        <Link href={routes.call(classroom.id)} className="btn btn-primary">
+                            <Microphone size={16} aria-hidden="true" />
+                            Start live class
+                        </Link>
+                    </div>
+                </header>
 
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
                 <div className="flex flex-col gap-6">
@@ -271,7 +271,7 @@ export default function InstructorClassroom({
                         </div>
 
                         <form onSubmit={scheduleSession} className="flex flex-col gap-3 border-b border-line px-4 py-4">
-                            <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_210px_210px]">
+                            <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_210px]">
                                 <Field label="Session title" error={schedule.errors.title}>
                                     {(id) => (
                                         <TextInput
@@ -293,19 +293,6 @@ export default function InstructorClassroom({
                                             onChange={(value) => schedule.setData('starts_at', value)}
                                             invalid={Boolean(schedule.errors.starts_at)}
                                             ariaLabel="Session start"
-                                        />
-                                    )}
-                                </Field>
-
-                                <Field label="Ends" error={schedule.errors.ends_at}>
-                                    {(id) => (
-                                        <DateTimePicker
-                                            id={id}
-                                            mode="datetime"
-                                            value={schedule.data.ends_at}
-                                            onChange={(value) => schedule.setData('ends_at', value)}
-                                            invalid={Boolean(schedule.errors.ends_at)}
-                                            ariaLabel="Session end"
                                         />
                                     )}
                                 </Field>
@@ -362,15 +349,20 @@ export default function InstructorClassroom({
                                 )}
                             </fieldset>
 
-                            <div>
-                                <Button type="submit" variant="primary" disabled={schedule.processing}>
+                            <div className="flex flex-col gap-2">
+                                <Button
+                                    type="submit"
+                                    variant="primary"
+                                    className="min-h-11 w-full sm:min-h-0 sm:w-auto"
+                                    disabled={schedule.processing}
+                                >
                                     <CalendarBlank size={16} aria-hidden="true" />
                                     {schedule.processing ? 'Scheduling' : 'Schedule session'}
                                 </Button>
-                                <p className="hint mt-2">
+                                <p className="hint mt-0">
                                     A session works with or without a course: give it its own title, details and time.
-                                    Leaving the end empty gives it one hour. Students see it on their class page and may
-                                    wait in the room from the start time.
+                                    Sessions last one hour by default. Students see it on their class page and may wait
+                                    in the room from the start time.
                                 </p>
                             </div>
                         </form>
@@ -383,9 +375,12 @@ export default function InstructorClassroom({
                         ) : (
                             <ul className="divide-y divide-line">
                                 {sessions.map((session) => (
-                                    <li key={session.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                                    <li
+                                        key={session.id}
+                                        className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap sm:items-center"
+                                    >
                                         <div className="min-w-0 flex-1">
-                                            <p className="truncate text-[13.5px] font-medium text-ink">
+                                            <p className="line-clamp-2 text-[13.5px] font-medium text-ink sm:truncate">
                                                 {session.title ?? 'Class session'}
                                             </p>
                                             <p className="meta mt-0.5">
@@ -406,20 +401,27 @@ export default function InstructorClassroom({
                                             ) : null}
                                         </div>
 
-                                        {session.state === 'live' ? (
-                                            <LiveChip label="Live" />
-                                        ) : session.state === 'waiting' ? (
-                                            <span className="chip chip-brand">Scheduled</span>
-                                        ) : (
-                                            <span className="chip chip-neutral">Ended</span>
-                                        )}
+                                        <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:shrink-0 sm:justify-end">
+                                            {session.state === 'live' ? (
+                                                <LiveChip label="Live" />
+                                            ) : session.state === 'waiting' ? (
+                                                <span className="chip chip-brand">Scheduled</span>
+                                            ) : (
+                                                <span className="chip chip-neutral">Ended</span>
+                                            )}
 
-                                        {session.state === 'waiting' ? (
-                                            <Button variant="primary" size="sm" onClick={() => startSession(session.id)}>
-                                                <Microphone size={15} aria-hidden="true" />
-                                                Start live class
-                                            </Button>
-                                        ) : null}
+                                            {session.state === 'waiting' ? (
+                                                <Button
+                                                    variant="primary"
+                                                    size="sm"
+                                                    className="min-h-10 shrink-0 sm:min-h-0"
+                                                    onClick={() => startSession(session.id)}
+                                                >
+                                                    <Microphone size={15} aria-hidden="true" />
+                                                    Start live class
+                                                </Button>
+                                            ) : null}
+                                        </div>
                                     </li>
                                 ))}
                             </ul>
@@ -436,7 +438,7 @@ export default function InstructorClassroom({
                                 Set work for this class, attach a brief, and review what students hand in.
                             </p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <span className="chip chip-neutral">{pluralize(assignments.length, 'assignment')}</span>
                             <button
                                 type="button"
@@ -460,11 +462,14 @@ export default function InstructorClassroom({
                     ) : (
                         <ul className="divide-y divide-line">
                             {assignments.map((item) => (
-                                <li key={item.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                                <li
+                                    key={item.id}
+                                    className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap sm:items-center"
+                                >
                                     <div className="min-w-0 flex-1">
                                         <Link
                                             href={routes.instructor.assignment(item.id)}
-                                            className="block truncate text-[13.5px] font-medium text-ink hover:text-brand"
+                                            className="block line-clamp-2 text-[13.5px] font-medium text-ink hover:text-brand sm:truncate"
                                         >
                                             {item.title}
                                         </Link>
@@ -476,20 +481,25 @@ export default function InstructorClassroom({
                                             ].join(' · ')}
                                         </p>
                                     </div>
-                                    {item.has_file ? (
-                                        <a
-                                            href={`${routes.instructor.assignmentBrief(item.id)}?download=1`}
-                                            className="btn btn-quiet btn-sm"
-                                            title={`Download ${item.file_name ?? 'the brief'}`}
+                                    <div className="flex w-full items-center justify-end gap-2 sm:w-auto sm:shrink-0">
+                                        {item.has_file ? (
+                                            <a
+                                                href={`${routes.instructor.assignmentBrief(item.id)}?download=1`}
+                                                className="btn btn-quiet btn-sm min-h-10 sm:min-h-0"
+                                                title={`Download ${item.file_name ?? 'the brief'}`}
+                                            >
+                                                <DownloadSimple size={14} aria-hidden="true" />
+                                                Brief
+                                            </a>
+                                        ) : null}
+                                        <Link
+                                            href={routes.instructor.assignment(item.id)}
+                                            className="btn btn-outline btn-sm min-h-10 sm:min-h-0"
                                         >
-                                            <DownloadSimple size={14} aria-hidden="true" />
-                                            Brief
-                                        </a>
-                                    ) : null}
-                                    <Link href={routes.instructor.assignment(item.id)} className="btn btn-outline btn-sm">
-                                        Review
-                                        <ArrowRight size={14} aria-hidden="true" />
-                                    </Link>
+                                            Review
+                                            <ArrowRight size={14} aria-hidden="true" />
+                                        </Link>
+                                    </div>
                                 </li>
                             ))}
                         </ul>
@@ -530,7 +540,7 @@ export default function InstructorClassroom({
                         <Button
                             type="submit"
                             variant="primary"
-                            className="self-start"
+                            className="min-h-11 w-full sm:min-h-0 sm:w-auto sm:self-start"
                             disabled={upload.processing || upload.data.document === null}
                         >
                             <UploadSimple size={16} aria-hidden="true" />
@@ -608,7 +618,79 @@ export default function InstructorClassroom({
                             body={`Share ${classroom.join_code} with your students. The room opens when the first student joins.`}
                         />
                     ) : (
-                        <div className="table-wrap">
+                        <>
+                            <ul className="divide-y divide-line md:hidden">
+                                {students.map((student) => (
+                                    <li key={student.id} className="px-4 py-3">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate text-[13.5px] font-medium text-ink">
+                                                    {student.display_name ?? student.name}
+                                                </p>
+                                                <p className="mt-0.5 text-xs break-all text-ink-muted">{student.email}</p>
+                                                {classroom.requires_school_id ? (
+                                                    <p className="mt-0.5 text-xs text-ink-soft">
+                                                        {classroom.school_id_label}: {student.school_id ?? 'Not recorded'}
+                                                    </p>
+                                                ) : null}
+                                            </div>
+                                            <span
+                                                className={cn(
+                                                    'chip shrink-0',
+                                                    student.attendance_status === 'Present'
+                                                        ? 'chip-live'
+                                                        : 'chip-neutral',
+                                                )}
+                                            >
+                                                {student.attendance_status}
+                                            </span>
+                                        </div>
+
+                                        {payment.required ? (
+                                            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                                                <span
+                                                    className={cn(
+                                                        'chip',
+                                                        student.payment_status === 'paid'
+                                                            ? 'chip-live'
+                                                            : student.payment_status === 'pending'
+                                                              ? 'chip-brand'
+                                                              : 'chip-neutral',
+                                                    )}
+                                                >
+                                                    {student.payment_label}
+                                                </span>
+                                                {student.payment_status === 'paid' ? (
+                                                    <Button
+                                                        variant="quiet"
+                                                        size="sm"
+                                                        className="min-h-10 sm:min-h-0"
+                                                        onClick={() => setPayment(student.id, 'unpaid')}
+                                                    >
+                                                        Revoke
+                                                    </Button>
+                                                ) : (
+                                                    <Button
+                                                        variant="primary"
+                                                        size="sm"
+                                                        className="min-h-10 sm:min-h-0"
+                                                        onClick={() => setPayment(student.id, 'paid')}
+                                                    >
+                                                        Confirm
+                                                    </Button>
+                                                )}
+                                                {student.payment_reference ? (
+                                                    <p className="meta w-full">Ref: {student.payment_reference}</p>
+                                                ) : null}
+                                            </div>
+                                        ) : null}
+
+                                        <p className="meta mt-2">Joined {student.joined_at ?? '—'}</p>
+                                    </li>
+                                ))}
+                            </ul>
+
+                            <div className="hidden table-wrap md:block">
                             <table className="table">
                                 <thead>
                                     <tr>
@@ -686,7 +768,8 @@ export default function InstructorClassroom({
                                     ))}
                                 </tbody>
                             </table>
-                        </div>
+                            </div>
+                        </>
                     )}
                 </section>
                 </div>
@@ -758,7 +841,12 @@ export default function InstructorClassroom({
                                 </Field>
                             ) : null}
 
-                            <Button type="submit" variant="outline" disabled={settings.processing}>
+                            <Button
+                                type="submit"
+                                variant="outline"
+                                className="min-h-11 w-full sm:min-h-0 sm:w-auto"
+                                disabled={settings.processing}
+                            >
                                 {settings.processing ? 'Saving' : 'Save changes'}
                             </Button>
                         </form>
@@ -878,13 +966,19 @@ export default function InstructorClassroom({
                                 </div>
                             </div>
                         ) : (
-                            <Button variant="danger" className="mt-3" size="sm" onClick={() => setConfirming(true)}>
+                            <Button
+                                variant="danger"
+                                className="mt-3 min-h-11 w-full sm:min-h-0 sm:w-auto"
+                                size="sm"
+                                onClick={() => setConfirming(true)}
+                            >
                                 <Trash size={14} aria-hidden="true" />
                                 Delete class
                             </Button>
                         )}
                     </section>
                 </div>
+            </div>
             </div>
 
             <CreateAssignmentModal
@@ -894,6 +988,32 @@ export default function InstructorClassroom({
                 defaultClassroomId={classroom.id}
                 onClose={() => setCreatingAssignment(false)}
             />
+
+            <nav className="mobile-dock" aria-label="Class actions">
+                <Link
+                    href={routes.instructor.classroomAttendance(classroom.id, attendanceDate)}
+                    className="mobile-dock-action"
+                    title="Open the attendance register for one day, with Excel and PDF downloads."
+                >
+                    <CalendarBlank size={19} aria-hidden="true" />
+                    <span>Attendance</span>
+                </Link>
+                <button
+                    type="button"
+                    className="mobile-dock-action"
+                    title="Replace the class key. Students already inside keep access."
+                    onClick={() =>
+                        router.post(routes.instructor.classroomKey(classroom.id), {}, { preserveScroll: true })
+                    }
+                >
+                    <ArrowsClockwise size={19} aria-hidden="true" />
+                    <span>New key</span>
+                </button>
+                <Link href={routes.call(classroom.id)} className="mobile-dock-primary">
+                    <Microphone size={17} aria-hidden="true" />
+                    Start live class
+                </Link>
+            </nav>
         </>
     );
 }
