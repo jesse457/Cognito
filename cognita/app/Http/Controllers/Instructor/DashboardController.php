@@ -186,11 +186,13 @@ class DashboardController extends Controller
             return 0;
         }
 
+        $elapsed = AttendanceRecord::elapsedSecondsSql('joined_at', 'left_at');
+
         $row = AttendanceRecord::query()
             ->whereIn('classroom_id', $classroomIds)
             ->whereNotNull('left_at')
             ->where('attended_on', '>=', now()->subDays(6)->toDateString())
-            ->selectRaw('coalesce(sum(extract(epoch from (left_at - joined_at))), 0) as total_seconds')
+            ->selectRaw("coalesce(sum({$elapsed}), 0) as total_seconds")
             ->first();
 
         return (int) round(((float) ($row->total_seconds ?? 0)) / 60);

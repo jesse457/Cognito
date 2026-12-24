@@ -63,4 +63,14 @@ class AuthTest extends TestCase
 
         $this->assertGuest();
     }
+
+    public function test_validation_errors_are_returned_when_debug_is_disabled(): void
+    {
+        config(['app.debug' => false]);
+
+        $this->from('/login')
+            ->post('/login', ['email' => 'not-an-email'])
+            ->assertRedirect('/login')
+            ->assertSessionHasErrors('email');
+    }
 }

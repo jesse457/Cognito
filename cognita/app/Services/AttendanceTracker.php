@@ -221,7 +221,7 @@ class AttendanceTracker
 
         $records = AttendanceRecord::query()
             ->where('classroom_id', $classroom->getKey())
-            ->where('attended_on', $date)
+            ->whereDate('attended_on', $date)
             ->get()
             ->groupBy('user_id');
 

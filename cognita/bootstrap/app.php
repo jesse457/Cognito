@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LogAction;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\HttpResponseException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -73,6 +77,15 @@ return Application::configure(basePath: dirname(__DIR__))
         // error page. The framework still writes the real exception to the
         // log.
         $exceptions->renderable(function (Throwable $exception, Request $request) {
+            // These exceptions are part of normal request handling and have
+            // framework responses: authentication redirects/401s, validation
+            // redirects/422s, and explicit HTTP responses.
+            if ($exception instanceof AuthenticationException
+                || $exception instanceof ValidationException
+                || $exception instanceof HttpResponseException) {
+                return null;
+            }
+
             $status = $exception instanceof HttpExceptionInterface
                 ? $exception->getStatusCode()
                 : 500;
@@ -89,10 +102,17 @@ return Application::configure(basePath: dirname(__DIR__))
 
             $message = 'Something went wrong on our side. Please try again in a moment. If the problem keeps happening, contact support.';
 
-            if ($request->expectsJson() || $request->header('X-Inertia') !== null) {
-                return response()->json(['message' => $message], $status);
+            if ($request->header('X-Inertia') !== null) {
+                return Inertia::render('Error', [
+                    'status' => $status,
+                    'title' => $status === 503 ? 'Cognita is taking a short break' : 'Something went wrong',
+                    'message' => $message,
+                ])->toResponse($request)->setStatusCode($status);
             }
 
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message], $status);
+            }
             if (view()->exists("errors.{$status}")) {
                 return response()->view("errors.{$status}", [], $status);
             }

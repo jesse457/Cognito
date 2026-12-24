@@ -6,6 +6,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Stores one student's attendance in one instructor call session.
@@ -59,6 +60,22 @@ class AttendanceRecord extends Model
     public function student(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /**
+     * Returns a SQL expression for the elapsed seconds between two trusted time expressions.
+     *
+     * @param  string  $start  SQL expression for the start time.
+     * @param  string  $end  SQL expression for the end time.
+     * @return string Driver-specific SQL expression yielding seconds.
+     */
+    public static function elapsedSecondsSql(string $start, string $end): string
+    {
+        return match (DB::connection()->getDriverName()) {
+            'sqlite' => "(strftime('%s', {$end}) - strftime('%s', {$start}))",
+            'pgsql' => "extract(epoch from ({$end} - {$start}))",
+            default => "timestampdiff(second, {$start}, {$end})",
+        };
     }
 
     /** Returns the total attendance duration for this record in seconds. For records without a call session, the duration is calculated from the join and last seen or leave times. */

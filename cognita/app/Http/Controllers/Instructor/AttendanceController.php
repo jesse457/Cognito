@@ -53,7 +53,7 @@ class AttendanceController extends Controller
 
         $records = AttendanceRecord::query()
             ->whereIn('classroom_id', $ids)
-            ->where('attended_on', $date)
+            ->whereDate('attended_on', $date)
             ->get()
             ->groupBy(static fn (AttendanceRecord $record): int => (int) $record->classroom_id);
 
@@ -198,13 +198,14 @@ class AttendanceController extends Controller
             ? collect()
             : AttendanceRecord::query()
                 ->whereIn('classroom_id', $classroomIds)
-                ->whereBetween('attended_on', [$start->toDateString(), $end->toDateString()])
+                ->whereDate('attended_on', '>=', $start->toDateString())
+                ->whereDate('attended_on', '<=', $end->toDateString())
                 ->selectRaw('attended_on, count(distinct user_id) as present')
                 ->groupBy('attended_on')
                 ->toBase()
                 ->get()
                 ->mapWithKeys(static fn (object $row): array => [
-                    (string) $row->attended_on => (int) $row->present,
+                    substr((string) $row->attended_on, 0, 10) => (int) $row->present,
                 ]);
 
         $days = [];

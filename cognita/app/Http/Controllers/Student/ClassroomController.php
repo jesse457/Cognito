@@ -301,12 +301,14 @@ class ClassroomController extends Controller
         // One grouped query is used instead of loading attendance rows into PHP.
         // Rows without a call session calculate duration from timestamps. This
         // matches AttendanceRecord::seconds().
+        $elapsed = AttendanceRecord::elapsedSecondsSql('joined_at', 'coalesce(left_at, last_seen_at)');
+
         return AttendanceRecord::query()
             ->where('user_id', $student->getKey())
             ->whereIn('classroom_id', $ids)
             ->groupBy('classroom_id')
             ->selectRaw('classroom_id, count(*) as sessions, count(distinct attended_on) as days, max(attended_on) as last_on')
-            ->selectRaw('sum(case when call_session_id is null then extract(epoch from (coalesce(left_at, last_seen_at) - joined_at)) else present_seconds end) as seconds')
+            ->selectRaw("sum(case when call_session_id is null then {$elapsed} else present_seconds end) as seconds")
             ->toBase()
             ->get()
             ->mapWithKeys(static fn (object $row): array => [(int) $row->classroom_id => [
