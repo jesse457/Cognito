@@ -425,7 +425,7 @@ return new class extends Migration
             $table->unsignedSmallInteger('position')->default(0);
             $table->timestamps();
 
-            $table->index(['assignment_submission_id', 'position']);
+            $table->index(['assignment_submission_id', 'position'], 'assignment_sub_docs_submission_position_idx');
         });
     }
 
