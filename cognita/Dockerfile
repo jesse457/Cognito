@@ -34,7 +34,8 @@ RUN apk add --no-cache supervisor curl && \
     redis-6.3.0 \
     exif
 
-RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" && \
+    printf 'opcache.validate_timestamps=0\n' > "$PHP_INI_DIR/conf.d/99-opcache-production.ini"
 
 WORKDIR /var/www/html
 

@@ -7,6 +7,8 @@ namespace App\Providers;
 use App\Contracts\RealtimeProvider;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\DevCommands;
+use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\ServiceProvider;
 use RuntimeException;
 
@@ -36,6 +38,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $forgetUnreadCount = static function (DatabaseNotification $notification): void {
+            Cache::forget('users:'.$notification->notifiable_id.':unread-notifications');
+        };
+
+        DatabaseNotification::created($forgetUnreadCount);
+        DatabaseNotification::updated($forgetUnreadCount);
+        DatabaseNotification::deleted($forgetUnreadCount);
+
         // Run the Reverb websocket server alongside the web server, queue,
         // logs, and Vite when the development processes are started.
         if ($this->app->runningInConsole()) {

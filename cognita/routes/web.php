@@ -41,7 +41,7 @@ Route::get('/', WelcomeController::class)->name('welcome');
 
 // A student can submit a class join code before signing in. The code is
 // stored and applied after the student account is created or signed in.
-Route::post('join', [JoinController::class, 'store'])->middleware('throttle:20,1')->name('join.store');
+Route::post('join', [JoinController::class, 'store'])->middleware('throttle:120,1')->name('join.store');
 
 // Stripe sends payment notifications to this webhook route. No user is
 // signed in for this route. Requests are authenticated by the Stripe
@@ -50,9 +50,9 @@ Route::post('webhooks/stripe', StripeWebhookController::class)->name('webhooks.s
 
 Route::middleware('guest')->group(function (): void {
     Route::get('login', [AuthController::class, 'showLogin'])->name('login');
-    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:120,1');
     Route::get('register', [AuthController::class, 'showRegister'])->name('register');
-    Route::post('register', [AuthController::class, 'register'])->middleware('throttle:10,1');
+    Route::post('register', [AuthController::class, 'register'])->middleware('throttle:120,1');
 
     // These routes use the framework password broker. The broker stores an
     // expiring token for the email address and verifies it before the new

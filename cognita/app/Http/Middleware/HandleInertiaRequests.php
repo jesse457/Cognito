@@ -6,6 +6,7 @@ namespace App\Http\Middleware;
 
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
 
 /**
@@ -32,8 +33,8 @@ class HandleInertiaRequests extends Middleware
      * Returns the shared Inertia data for every page: the application name,
      * the signed-in user, and flash messages.
      *
-     * Loads the user roles relation when a user is signed in. No database
-     * records are written.
+     * Loads the user roles relation when a user is signed in and caches the
+     * unread notification count briefly. No database records are written.
      *
      * @param  Request  $request  Current request.
      * @return array<string, mixed> Shared data with `appName`, `auth`, and `flash` keys, plus the parent shared data.
@@ -58,7 +59,7 @@ class HandleInertiaRequests extends Middleware
                 'scheme' => $reverb['options']['scheme'] ?? 'http',
             ],
             'notifications' => [
-                'unread' => $user?->unreadNotifications()->count() ?? 0,
+                'unread' => $user === null ? 0 : $this->unreadNotificationCount($user),
             ],
             'auth' => [
                 'user' => $user === null ? null : [
@@ -77,5 +78,14 @@ class HandleInertiaRequests extends Middleware
                 'error' => fn (): ?string => $request->session()->get('error'),
             ],
         ];
+    }
+
+    private function unreadNotificationCount(User $user): int
+    {
+        return (int) Cache::remember(
+            'users:'.$user->getKey().':unread-notifications',
+            now()->addSeconds(5),
+            static fn (): int => $user->unreadNotifications()->count(),
+        );
     }
 }
