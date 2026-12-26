@@ -53,7 +53,7 @@ class CallSeats
             }
 
             abort(409, 'This account is already in this call in another browser or on another device. Leave that call first, or wait a minute if it was closed unexpectedly.');
-        });
+        }, 3);
     }
 
     /** Deletes the live call seat for a user in a classroom if the session id matches the stored seat. This method deletes from the database. */

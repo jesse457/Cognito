@@ -207,7 +207,7 @@ class BoardSessions
     public function open(Classroom $classroom, ?User $host = null): CallSession
     {
         // Room opening is serialized across concurrent requests so that two requests cannot each create a live session.
-        return DB::transaction(fn (): CallSession => $this->openUnlocked($classroom, $host));
+        return DB::transaction(fn (): CallSession => $this->openUnlocked($classroom, $host), 3);
     }
 
     /** Returns the live session or opens a new one. Must be called inside a transaction. Takes a classroom row lock, starts a due scheduled session if one exists, and otherwise creates a live session in the database. */
@@ -243,7 +243,7 @@ class BoardSessions
      */
     public function start(Classroom $classroom, ?User $host = null, ?CallSession $session = null): CallSession
     {
-        return DB::transaction(fn (): CallSession => $this->startUnlocked($classroom, $host, $session));
+        return DB::transaction(fn (): CallSession => $this->startUnlocked($classroom, $host, $session), 3);
     }
 
     /**
