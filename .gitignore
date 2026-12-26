@@ -49,3 +49,7 @@ compact-vhdx.ps1
 /session-*.md
 /payload.json
 /False
+
+/observability
+
+/docs/load-test-report.md
