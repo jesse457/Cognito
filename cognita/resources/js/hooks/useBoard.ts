@@ -42,7 +42,7 @@ export interface UseBoardOptions {
     inkUrl: string;
     uploadUrl: string;
     identity: string | null;
-    send: (message: BoardMessage, kind?: 'reliable' | 'lossy') => void;
+    send: (message: BoardMessage, kind?: 'reliable' | 'lossy', destination?: string) => void;
     onNotice: (message: string) => void;
     onUploaded?: (name: string) => void;
 }
@@ -209,8 +209,8 @@ export function useBoard(options: UseBoardOptions): BoardApi {
         [color],
     );
 
-    const broadcastState = useCallback((next: BoardState) => {
-        optionsRef.current.send({ type: 'state', board: next });
+    const broadcastState = useCallback((next: BoardState, destination?: string) => {
+        optionsRef.current.send({ type: 'state', board: next }, 'reliable', destination);
     }, []);
 
     // Local editing actions.
@@ -539,7 +539,7 @@ export function useBoard(options: UseBoardOptions): BoardApi {
             // host replies, with the board state from the host browser.
             if (message.type === 'ask') {
                 if (optionsRef.current.canManage) {
-                    broadcastState(current);
+                    broadcastState(current, sender.identity ?? undefined);
                 }
 
                 return;

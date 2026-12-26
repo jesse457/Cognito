@@ -171,9 +171,11 @@ export class LocalTransport implements CallTransport {
      *
      * @param message - The board message to send.
      * @param kind - Unused by this transport.
+     * @param destination - Unused by this transport.
      */
-    sendBoard(message: BoardMessage, kind: 'reliable' | 'lossy' = 'reliable'): void {
+    sendBoard(message: BoardMessage, kind: 'reliable' | 'lossy' = 'reliable', destination?: string): void {
         void kind;
+        void destination;
         this.post(BOARD_TOPIC, message);
     }
 

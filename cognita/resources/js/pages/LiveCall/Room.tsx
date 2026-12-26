@@ -161,6 +161,7 @@ export default function LiveCallRoom({
     // hooks need the call hook. Refs hold the latest values and avoid recreating them.
     const boardRef = useRef<BoardApi | null>(null);
     const presenceRef = useRef<PresenceApi | null>(null);
+    const askTimers = useRef<number[]>([]);
     const panelRef = useRef<Panel>(null);
     panelRef.current = panel;
 
@@ -178,6 +179,11 @@ export default function LiveCallRoom({
     const secureContext = typeof window === 'undefined' ? true : window.isSecureContext;
 
     const onBoardFrame = useCallback((message: BoardMessage, sender: FrameSender) => {
+        if (message.type === 'state' && askTimers.current.length > 0) {
+            askTimers.current.forEach((timer) => window.clearTimeout(timer));
+            askTimers.current = [];
+        }
+
         boardRef.current?.applyRemote(message, sender);
     }, []);
 
@@ -233,17 +239,6 @@ export default function LiveCallRoom({
         onBoardState,
     });
 
-    const presence = usePresence({
-        active: call.inCall,
-        identity: call.identity,
-        name: call.name,
-        role,
-        send: call.send.presence,
-    });
-    presenceRef.current = presence;
-
-    const polls = usePolls(classroom.id, call.inCall);
-
     const board = useBoard({
         initial: initialBoard,
         canManage: canManageBoard,
@@ -260,6 +255,18 @@ export default function LiveCallRoom({
         },
     });
     boardRef.current = board;
+
+    const presence = usePresence({
+        active: call.inCall,
+        identity: call.identity,
+        name: call.name,
+        role,
+        send: call.send.presence,
+        canPublishCursor: board.canDraw,
+    });
+    presenceRef.current = presence;
+
+    const polls = usePolls(classroom.id, call.inCall, panel === 'polls');
 
     // Stores whether this browser could draw on the previous render. The effect
     // below uses it to announce a change in drawing permission only once.
@@ -377,11 +384,14 @@ export default function LiveCallRoom({
 
         asked.current = key;
 
-        const timers = [0, 1_200, 3_500].map((delay) =>
+        askTimers.current = [0, 1_200, 3_500].map((delay) =>
             window.setTimeout(() => call.send.board({ type: 'ask' }), delay),
         );
 
-        return () => timers.forEach((timer) => window.clearTimeout(timer));
+        return () => {
+            askTimers.current.forEach((timer) => window.clearTimeout(timer));
+            askTimers.current = [];
+        };
     }, [call.inCall, call.session, call.identity, call.send, canManageBoard]);
 
     // Announcements.

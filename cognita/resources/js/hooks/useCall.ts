@@ -60,7 +60,7 @@ export interface UseCallOptions {
  * @property comment - Sends a call comment.
  */
 export interface CallSenders {
-    board: (message: BoardMessage, kind?: 'reliable' | 'lossy') => void;
+    board: (message: BoardMessage, kind?: 'reliable' | 'lossy', destination?: string) => void;
     presence: (frame: PresenceFrame) => void;
     comment: (message: CallMessage) => void;
 }
@@ -409,9 +409,8 @@ export function useCall(options: UseCallOptions): CallApi {
             setStatus('connected');
             setPhase(null);
 
-            // Send a heartbeat after joining. For the host, this opens the
-            // room on the server.
-            await touchRoomNow();
+            // The token grant already opened or touched the room on the
+            // server. Start the regular heartbeat without an extra request.
             startHeartbeat();
             playCue('join');
         } catch (caught) {
@@ -425,7 +424,7 @@ export function useCall(options: UseCallOptions): CallApi {
         } finally {
             joining.current = false;
         }
-    }, [attendance, inCall, options.realtime.signalUrl, startHeartbeat, status, stopHeartbeat, touchRoomNow, transport]);
+    }, [attendance, inCall, options.realtime.signalUrl, startHeartbeat, status, stopHeartbeat, transport]);
 
     const leave = useCallback(async (): Promise<void> => {
         stopHeartbeat();
@@ -541,7 +540,7 @@ export function useCall(options: UseCallOptions): CallApi {
 
     const send = useMemo<CallSenders>(
         () => ({
-            board: (message, kind) => transport.sendBoard(message, kind),
+            board: (message, kind, destination) => transport.sendBoard(message, kind, destination),
             presence: (frame) => transport.sendPresence(frame),
             comment: (message) => transport.sendComment(message),
         }),

@@ -623,9 +623,10 @@ export class LiveKitTransport implements CallTransport {
      *
      * @param message - The board message to send.
      * @param kind - Delivery mode. lossy sends the message as unreliable data.
+     * @param destination - Optional participant identity to target.
      */
-    sendBoard(message: BoardMessage, kind: 'reliable' | 'lossy' = 'reliable'): void {
-        this.publish(BOARD_TOPIC, message, kind === 'reliable');
+    sendBoard(message: BoardMessage, kind: 'reliable' | 'lossy' = 'reliable', destination?: string): void {
+        this.publish(BOARD_TOPIC, message, kind === 'reliable', destination);
     }
 
     /**
@@ -1042,15 +1043,19 @@ export class LiveKitTransport implements CallTransport {
 
     // Data publishing and event emission.
 
-    private publish(topic: string, payload: unknown, reliable: boolean): void {
+    private publish(topic: string, payload: unknown, reliable: boolean, destination?: string): void {
         const room = this.room;
 
         if (room === null) {
             return;
         }
 
+        const options = destination
+            ? { reliable, topic, destinationIdentities: [destination] }
+            : { reliable, topic };
+
         void room.localParticipant
-            .publishData(encodeFrame(payload), { reliable, topic })
+            .publishData(encodeFrame(payload), options)
             .catch(() => {
                 /* Ignore a failed data publish so that it does not break the call. */
             });

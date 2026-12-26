@@ -199,8 +199,9 @@ export interface CallTransport {
      *
      * @param message - The board message to send.
      * @param kind - Delivery mode. Defaults to reliable in implementations.
+     * @param destination - Optional participant identity to target.
      */
-    sendBoard(message: BoardMessage, kind?: 'reliable' | 'lossy'): void;
+    sendBoard(message: BoardMessage, kind?: 'reliable' | 'lossy', destination?: string): void;
 
     /**
      * Sends a presence frame to other participants.

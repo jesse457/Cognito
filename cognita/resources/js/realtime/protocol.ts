@@ -17,7 +17,7 @@ export const PRESENCE_TOPIC = 'cognita.presence';
 export const CALL_TOPIC = 'cognita.call';
 
 /** Milliseconds after which a presence frame is treated as stale. */
-export const PRESENCE_STALE_MS = 15_000;
+export const PRESENCE_STALE_MS = 30_000;
 
 /** Role of a participant in a call. */
 export type CallRole = 'host' | 'participant';
