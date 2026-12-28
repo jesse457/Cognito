@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BoardController;
@@ -53,6 +54,11 @@ Route::middleware('guest')->group(function (): void {
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:120,1');
     Route::get('register', [AuthController::class, 'showRegister'])->name('register');
     Route::post('register', [AuthController::class, 'register'])->middleware('throttle:120,1');
+
+    Route::get('auth/google/redirect', [GoogleAuthController::class, 'redirectToGoogle'])->name('auth.google.redirect');
+    Route::get('auth/google/callback', [GoogleAuthController::class, 'callback'])
+        ->middleware('throttle:60,1')
+        ->name('auth.google.callback');
 
     // These routes use the framework password broker. The broker stores an
     // expiring token for the email address and verifies it before the new

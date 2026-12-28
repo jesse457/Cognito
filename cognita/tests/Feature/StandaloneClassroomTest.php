@@ -81,7 +81,8 @@ class StandaloneClassroomTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('classroom.course', null)
                 ->where('classroom.requires_payment', false)
-                ->has('students', 1),
+                ->has('students.data', 1)
+                ->where('students.total', 1),
             );
     }
 

@@ -6,6 +6,7 @@
  * @property welcome - Path to the welcome page.
  * @property login - Path to the sign-in page.
  * @property register - Path to the registration page.
+ * @property googleRedirect - Path to start Google sign-in.
  * @property logout - Path for signing out.
  * @property dashboard - Path to the main dashboard.
  * @property profile - Path to the signed-in user's profile page.
@@ -21,6 +22,7 @@ export const routes = {
     welcome: '/',
     login: '/login',
     register: '/register',
+    googleRedirect: '/auth/google/redirect',
     passwordRequest: '/forgot-password',
     passwordEmail: '/forgot-password',
     passwordReset: (token: string, email?: string) =>

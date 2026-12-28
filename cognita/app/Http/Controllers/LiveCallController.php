@@ -5,18 +5,16 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Contracts\RealtimeProvider;
-use App\Enums\AssignmentSubmissionStatus;
-use App\Models\Assignment;
 use App\Models\CallSession;
 use App\Models\Classroom;
 use App\Models\User;
 use App\Services\AttendanceTracker;
 use App\Services\BoardSessions;
 use App\Services\CallSeats;
+use App\Services\ClassNotifier;
 use App\Services\CoursePayments;
 use App\Services\DrawPermissions;
 use App\Services\LiveKitProvider;
-use App\Support\MediaResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -44,6 +42,7 @@ class LiveCallController extends Controller
         private readonly CallSeats $seats,
         private readonly DrawPermissions $draw,
         private readonly CoursePayments $payments,
+        private readonly ClassNotifier $notifier,
     ) {}
 
     /**
@@ -56,7 +55,7 @@ class LiveCallController extends Controller
      *
      * @param  Request  $request  Current request.
      * @param  Classroom  $classroom  Classroom that owns the call.
-     * @return Response Inertia response rendering `LiveCall/Room` with payload keys `classroom`, `role`, `session`, `payment`, `viewerId`, `viewerName`, `students`, `assignments`, `board`, `canEditBoard`, `canManageBoard`, `room`, `realtime`, `canSeeAttendance`.
+     * @return Response Inertia response rendering `LiveCall/Room` with payload keys `classroom`, `role`, `session`, `payment`, `viewerId`, `viewerName`, `students`, `board`, `canEditBoard`, `canManageBoard`, `room`, `realtime`, `canSeeAttendance`.
      */
     public function show(Request $request, Classroom $classroom): Response
     {
@@ -124,7 +123,6 @@ class LiveCallController extends Controller
                 ? $classroom->displayNameFor($user, $membership?->school_id)
                 : (string) $user->name,
             'students' => $this->students($classroom),
-            'assignments' => $canManageBoard ? $this->assignments($classroom) : [],
             'board' => $state,
             'canEditBoard' => $canManageBoard || $viewerCanDraw,
             'canManageBoard' => $canManageBoard,
@@ -192,6 +190,10 @@ class LiveCallController extends Controller
         $room = $role === 'host'
             ? $this->sessions->open($classroom, $user)
             : $this->sessions->touch($this->sessions->live($classroom));
+
+        if ($role === 'host' && $room !== null) {
+            $this->notifier->sessionStarted($room, $classroom);
+        }
 
         // The page props already carried the full board. When the client
         // still holds this board session, answer with light settings
@@ -290,40 +292,6 @@ class LiveCallController extends Controller
                     ? $schoolIds->get((int) $student->getKey())?->school_id
                     : null,
                 'can_draw' => in_array((int) $student->getKey(), $permissions, true),
-            ])
-            ->values()
-            ->all();
-    }
-
-    /**
-     * Lists assignments for a classroom with submission counts.
-     *
-     * @param  Classroom  $classroom  Classroom whose assignments are listed.
-     * @return list<array<string, mixed>>
-     */
-    private function assignments(Classroom $classroom): array
-    {
-        return $classroom->assignments()
-            ->withCount([
-                'submissions',
-                'submissions as graded_count' => fn ($query) => $query->where('status', AssignmentSubmissionStatus::Graded),
-            ])
-            ->orderByRaw('due_at is null')
-            ->orderBy('due_at')
-            ->orderByDesc('id')
-            ->get()
-            ->map(static fn (Assignment $assignment): array => [
-                'id' => (int) $assignment->getKey(),
-                'title' => $assignment->title,
-                'due_at' => $assignment->due_at?->toIso8601String(),
-                'overdue' => $assignment->isOverdue(),
-                'max_points' => (int) $assignment->max_points,
-                'submissions_count' => (int) $assignment->submissions_count,
-                'graded_count' => (int) $assignment->graded_count,
-                'file_name' => $assignment->file_name,
-                'mime_type' => $assignment->mime_type,
-                'preview_kind' => MediaResponse::previewKind($assignment->mime_type, $assignment->file_name),
-                'has_file' => $assignment->file_path !== null,
             ])
             ->values()
             ->all();

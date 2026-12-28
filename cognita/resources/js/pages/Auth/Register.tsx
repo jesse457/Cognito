@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowRight } from '@phosphor-icons/react';
+import { ArrowRight, GoogleLogo } from '@phosphor-icons/react';
 import type { FormEvent } from 'react';
 import Button from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
@@ -11,9 +11,11 @@ import { routes } from '@/lib/routes';
  * Submitting creates a student account. Password fields are cleared
  * when the form finishes.
  *
+ * @param props - Page props.
+ * @param props.googleEnabled - Whether the Google sign-in button is available.
  * @returns The registration form.
  */
-export default function Register() {
+export default function Register({ googleEnabled = false }: { googleEnabled?: boolean }) {
     const form = useForm({ name: '', email: '', password: '', password_confirmation: '' });
     const errors = form.errors;
 
@@ -99,6 +101,23 @@ export default function Register() {
                         {form.processing ? null : <ArrowRight size={16} weight="bold" aria-hidden="true" />}
                     </Button>
                 </form>
+
+                {googleEnabled ? (
+                    <>
+                        <div className="my-5 flex items-center gap-3" aria-hidden="true">
+                            <span className="h-px flex-1 bg-line" />
+                            <span className="meta">or</span>
+                            <span className="h-px flex-1 bg-line" />
+                        </div>
+                        <a
+                            href={routes.googleRedirect}
+                            className="btn btn-outline h-10 w-full justify-center text-[13.5px]"
+                        >
+                            <GoogleLogo size={17} weight="bold" aria-hidden="true" />
+                            Continue with Google
+                        </a>
+                    </>
+                ) : null}
 
                 <p className="mt-5 text-sm text-ink-muted">
                     Already have an account?{' '}

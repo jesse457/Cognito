@@ -39,6 +39,7 @@ class User extends Authenticatable implements Wallet
     protected $fillable = [
         'name',
         'email',
+        'google_id',
         'password',
         'bio',
         'role',

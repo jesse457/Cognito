@@ -95,8 +95,9 @@ class AssignmentTest extends TestCase
             ->get(route('instructor.classes.show', ['classroom' => $classroom]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->has('assignments', 1)
-                ->where('assignments.0.file_name', 'worksheet.pdf')
+                ->has('assignments.data', 1)
+                ->where('assignments.data.0.file_name', 'worksheet.pdf')
+                ->where('assignments.total', 1)
             );
 
         $this->actingAs($student)

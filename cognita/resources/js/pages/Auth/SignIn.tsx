@@ -1,10 +1,11 @@
-import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowRight, Eye, EyeSlash, GraduationCap, WarningCircle } from '@phosphor-icons/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { ArrowRight, Eye, EyeSlash, GoogleLogo, GraduationCap, WarningCircle } from '@phosphor-icons/react';
 import { useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import Button from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
 import { routes } from '@/lib/routes';
+import type { SharedProps } from '@/types';
 
 /**
  * The sign-in page.
@@ -13,10 +14,13 @@ import { routes } from '@/lib/routes';
  * until the server answers. A wrong email or password is reported in a
  * summary box at the top of the form and under the password field.
  *
+ * @param props - Page props.
+ * @param props.googleEnabled - Whether the Google sign-in button is available.
  * @returns The sign-in form inside the guest layout.
  */
-export default function SignIn() {
+export default function SignIn({ googleEnabled = false }: { googleEnabled?: boolean }) {
     const form = useForm({ email: '', password: '', remember: false as boolean });
+    const { flash } = usePage<SharedProps>().props;
     const errors = form.errors;
     const [showPassword, setShowPassword] = useState(false);
     const [capsLock, setCapsLock] = useState(false);
@@ -68,7 +72,15 @@ export default function SignIn() {
                 </div>
 
                 <form onSubmit={submit} className="flex flex-col gap-4 px-6 py-5" noValidate>
-                    {failedSignIn || rateLimited ? (
+                    {flash?.error ? (
+                        <p
+                            role="alert"
+                            className="flex items-start gap-2 rounded-lg border border-danger/25 bg-danger-soft/60 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-danger"
+                        >
+                            <WarningCircle size={15} weight="fill" className="mt-px shrink-0" aria-hidden="true" />
+                            {flash.error}
+                        </p>
+                    ) : failedSignIn || rateLimited ? (
                         <p
                             role="alert"
                             className="flex items-start gap-2 rounded-lg border border-danger/25 bg-danger-soft/60 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-danger"
@@ -173,6 +185,18 @@ export default function SignIn() {
                         {processing ? 'Signing in, please wait.' : ''}
                     </span>
                 </form>
+
+                {googleEnabled ? (
+                    <div className="px-6 pb-5">
+                        <a
+                            href={routes.googleRedirect}
+                            className="btn btn-outline h-10 w-full justify-center text-[13.5px]"
+                        >
+                            <GoogleLogo size={17} weight="bold" aria-hidden="true" />
+                            Continue with Google
+                        </a>
+                    </div>
+                ) : null}
 
                 <div className="border-t border-line bg-surface-sunken/40 px-6 py-4 text-center text-[13px] text-ink-muted">
                     New to Cognita?{' '}

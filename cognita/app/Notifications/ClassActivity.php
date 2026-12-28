@@ -12,7 +12,9 @@ use Illuminate\Notifications\Notification;
  * The notification is saved to the database and broadcast over Reverb on the
  * student's private channel. A student inside the live room receives it while
  * the room page is open, and the database copy lets the alert be shown again
- * later.
+ * later. Channels are resolved from config/notifications.php so a mobile push
+ * channel can be added later without changing the notifications or services
+ * that create them.
  */
 class ClassActivity extends Notification
 {
@@ -22,6 +24,7 @@ class ClassActivity extends Notification
      * @param  string  $body  The body text shown in the alert.
      * @param  string|null  $url  The page that opens when the alert is followed.
      * @param  int|null  $classroomId  The classroom the alert belongs to, when known.
+     * @param  string|null  $dedupeKey  A stable key for one-time scheduled reminders, when applicable.
      */
     public function __construct(
         public readonly string $kind,
@@ -29,6 +32,7 @@ class ClassActivity extends Notification
         public readonly string $body,
         public readonly ?string $url = null,
         public readonly ?int $classroomId = null,
+        public readonly ?string $dedupeKey = null,
     ) {}
 
     /**
@@ -38,13 +42,16 @@ class ClassActivity extends Notification
      */
     public function via(object $notifiable): array
     {
-        return ['database', 'broadcast'];
+        /** @var list<string> $channels */
+        $channels = config('notifications.channels', ['database', 'broadcast']);
+
+        return $channels;
     }
 
     /**
      * Returns the stored and broadcast payload for this notification.
      *
-     * @return array{kind: string, title: string, body: string, url: string|null, classroom_id: int|null}
+     * @return array{kind: string, title: string, body: string, url: string|null, classroom_id: int|null, dedupe_key: string|null}
      */
     public function toArray(object $notifiable): array
     {
@@ -54,6 +61,17 @@ class ClassActivity extends Notification
             'body' => $this->body,
             'url' => $this->url,
             'classroom_id' => $this->classroomId,
+            'dedupe_key' => $this->dedupeKey,
         ];
+    }
+
+    /**
+     * Returns the channel-neutral payload a future mobile push driver can deliver.
+     *
+     * @return array{kind: string, title: string, body: string, url: string|null, classroom_id: int|null, dedupe_key: string|null}
+     */
+    public function toPush(object $notifiable): array
+    {
+        return $this->toArray($notifiable);
     }
 }

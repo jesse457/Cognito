@@ -25,6 +25,7 @@ use App\Support\MediaResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -36,6 +37,9 @@ use Inertia\Response;
 class ClassroomController extends Controller
 {
     use PaginatesCollections;
+
+    /** Number of rows shown per page in the class detail lists. */
+    private const LIST_PER_PAGE = 5;
 
     public function __construct(
         private readonly ClassroomAccess $access,
@@ -152,7 +156,7 @@ class ClassroomController extends Controller
      *
      * @param  Request  $request  Request with an optional `date` query value.
      * @param  Classroom  $classroom  Classroom to show.
-     * @return Response Inertia response rendering `Instructor/Classroom` with payload keys `classroom`, `students`, `payment`, `attendance`, `courses`, `sessions`, `assignments`, and `materials`.
+     * @return Response Inertia response rendering `Instructor/Classroom` with payload keys `classroom`, `students`, `payment`, `attendance`, `courses`, `sessions`, `assignments`, and `materials`. `students`, `sessions`, and `assignments` are paginated lists of five rows.
      */
     public function show(Request $request, Classroom $classroom): Response
     {
@@ -197,31 +201,7 @@ class ClassroomController extends Controller
                     'has_document' => (bool) $classroom->board?->hasDocument(),
                 ],
             ],
-            'students' => $classroom->memberships
-                ->sortBy(fn ($membership): string => (string) $membership->student?->name)
-                ->map(function ($membership) use ($classroom, $attendanceByStudent, $courseEnrollments): array {
-                    $enrollment = $courseEnrollments->get($membership->student_id);
-                    $status = $this->paymentStatus($classroom, $enrollment);
-
-                    return [
-                        'id' => (int) $membership->student_id,
-                        'name' => (string) $membership->student?->name,
-                        'display_name' => $membership->student !== null
-                            ? $classroom->displayNameFor($membership->student, $membership->school_id)
-                            : (string) $membership->student?->name,
-                        'email' => (string) $membership->student?->email,
-                        'school_id' => $membership->school_id,
-                        'joined_at' => $membership->joined_at?->toDateString(),
-                        'attendance_status' => (string) ($attendanceByStudent->get($membership->student_id)['status'] ?? 'Absent'),
-                        'payment_status' => $status->value,
-                        'payment_label' => $status->label(),
-                        'payment_reference' => $enrollment?->payment_reference,
-                        'amount_paid_cents' => (int) ($enrollment?->amount_paid_cents ?? 0),
-                        'paid_at' => $enrollment?->paid_at?->toDateString(),
-                    ];
-                })
-                ->values()
-                ->all(),
+            'students' => $this->students($classroom, $attendanceByStudent, $courseEnrollments),
             'payment' => [
                 'required' => $classroom->requiresPayment(),
                 'price_label' => $classroom->requiresPayment() ? $classroom->course?->priceLabel() : null,
@@ -242,30 +222,7 @@ class ClassroomController extends Controller
                 ->values()
                 ->all(),
             'sessions' => $this->sessions($classroom),
-            'assignments' => $classroom->assignments()
-                ->withCount([
-                    'submissions',
-                    'submissions as graded_count' => fn ($query) => $query->where('status', AssignmentSubmissionStatus::Graded),
-                ])
-                ->orderByRaw('due_at is null')
-                ->orderBy('due_at')
-                ->orderByDesc('id')
-                ->get()
-                ->map(static fn (Assignment $assignment): array => [
-                    'id' => (int) $assignment->getKey(),
-                    'title' => $assignment->title,
-                    'due_at' => $assignment->due_at?->toIso8601String(),
-                    'overdue' => $assignment->isOverdue(),
-                    'max_points' => (int) $assignment->max_points,
-                    'submissions_count' => (int) $assignment->submissions_count,
-                    'graded_count' => (int) $assignment->graded_count,
-                    'file_name' => $assignment->file_name,
-                    'mime_type' => $assignment->mime_type,
-                    'preview_kind' => MediaResponse::previewKind($assignment->mime_type, $assignment->file_name),
-                    'has_file' => $assignment->file_path !== null,
-                ])
-                ->values()
-                ->all(),
+            'assignments' => $this->assignments($classroom),
             'materials' => $classroom->documents()
                 ->orderByDesc('created_at')
                 ->get()
@@ -460,16 +417,20 @@ class ClassroomController extends Controller
     }
 
     /**
-     * Lists the sessions of one classroom, newest first, for the classroom
-     * page.
+     * Returns a paginated list of one classroom's sessions, newest first.
      *
      * @param  Classroom  $classroom  Classroom whose sessions are listed.
-     * @return list<array{id: int, title: string|null, description: string|null, state: string, starts_at: string|null, ends_at: string|null, when: string, until: string, materials: list<array{id: int, name: string, pages: int, size: int, url: string}>}>
+     * @return LengthAwarePaginator<int, array{id: int, title: string|null, description: string|null, state: string, starts_at: string|null, ends_at: string|null, when: string, until: string, materials: list<array{id: int, name: string, pages: int, size: int, url: string}>}>
      */
-    private function sessions(Classroom $classroom): array
+    private function sessions(Classroom $classroom): LengthAwarePaginator
     {
-        return $this->rooms->history($classroom)
-            ->map(static fn (CallSession $session): array => [
+        return $classroom->callSessions()
+            ->with('materials')
+            ->orderByDesc('starts_at')
+            ->orderByDesc('id')
+            ->paginate(self::LIST_PER_PAGE, ['*'], 'sessions_page')
+            ->withQueryString()
+            ->through(static fn (CallSession $session): array => [
                 'id' => (int) $session->getKey(),
                 'title' => $session->title,
                 'description' => $session->description,
@@ -479,9 +440,80 @@ class ClassroomController extends Controller
                 'when' => HumanTime::dayAt($session->starts_at),
                 'until' => HumanTime::until($session->starts_at),
                 'materials' => $session->materials->map->materialReference()->values()->all(),
+            ]);
+    }
+
+    /**
+     * Returns a paginated roster for the classroom with payment and attendance state.
+     *
+     * @param  Classroom  $classroom  Classroom whose students are listed.
+     * @param  Collection<int, array<string, mixed>>  $attendanceByStudent  Attendance rows keyed by student ID.
+     * @param  Collection<int, Enrollment>  $courseEnrollments  Course enrollments keyed by student ID.
+     * @return LengthAwarePaginator<int, array<string, mixed>>
+     */
+    private function students(Classroom $classroom, Collection $attendanceByStudent, Collection $courseEnrollments): LengthAwarePaginator
+    {
+        return $classroom->memberships()
+            ->with('student:id,name,email')
+            ->join('users', 'users.id', '=', 'classroom_memberships.student_id')
+            ->orderBy('users.name')
+            ->select('classroom_memberships.*')
+            ->paginate(self::LIST_PER_PAGE, ['*'], 'students_page')
+            ->withQueryString()
+            ->through(function ($membership) use ($classroom, $attendanceByStudent, $courseEnrollments): array {
+                $enrollment = $courseEnrollments->get($membership->student_id);
+                $status = $this->paymentStatus($classroom, $enrollment);
+
+                return [
+                    'id' => (int) $membership->student_id,
+                    'name' => (string) $membership->student?->name,
+                    'display_name' => $membership->student !== null
+                        ? $classroom->displayNameFor($membership->student, $membership->school_id)
+                        : (string) $membership->student?->name,
+                    'email' => (string) $membership->student?->email,
+                    'school_id' => $membership->school_id,
+                    'joined_at' => $membership->joined_at?->toDateString(),
+                    'attendance_status' => (string) ($attendanceByStudent->get($membership->student_id)['status'] ?? 'Absent'),
+                    'payment_status' => $status->value,
+                    'payment_label' => $status->label(),
+                    'payment_reference' => $enrollment?->payment_reference,
+                    'amount_paid_cents' => (int) ($enrollment?->amount_paid_cents ?? 0),
+                    'paid_at' => $enrollment?->paid_at?->toDateString(),
+                ];
+            });
+    }
+
+    /**
+     * Returns a paginated list of assignments for the classroom.
+     *
+     * @param  Classroom  $classroom  Classroom whose assignments are listed.
+     * @return LengthAwarePaginator<int, array<string, mixed>>
+     */
+    private function assignments(Classroom $classroom): LengthAwarePaginator
+    {
+        return $classroom->assignments()
+            ->withCount([
+                'submissions',
+                'submissions as graded_count' => fn ($query) => $query->where('status', AssignmentSubmissionStatus::Graded),
             ])
-            ->values()
-            ->all();
+            ->orderByRaw('due_at is null')
+            ->orderBy('due_at')
+            ->orderByDesc('id')
+            ->paginate(self::LIST_PER_PAGE, ['*'], 'assignments_page')
+            ->withQueryString()
+            ->through(static fn (Assignment $assignment): array => [
+                'id' => (int) $assignment->getKey(),
+                'title' => $assignment->title,
+                'due_at' => $assignment->due_at?->toIso8601String(),
+                'overdue' => $assignment->isOverdue(),
+                'max_points' => (int) $assignment->max_points,
+                'submissions_count' => (int) $assignment->submissions_count,
+                'graded_count' => (int) $assignment->graded_count,
+                'file_name' => $assignment->file_name,
+                'mime_type' => $assignment->mime_type,
+                'preview_kind' => MediaResponse::previewKind($assignment->mime_type, $assignment->file_name),
+                'has_file' => $assignment->file_path !== null,
+            ]);
     }
 
     /**

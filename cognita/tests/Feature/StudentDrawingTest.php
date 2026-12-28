@@ -135,7 +135,7 @@ class StudentDrawingTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Instructor/Classroom')
-                ->missing('students.0.can_draw')
+                ->missing('students.data.0.can_draw')
                 ->missing('classroom.board.students_can_annotate')
             );
     }

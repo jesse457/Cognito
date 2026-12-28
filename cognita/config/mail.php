@@ -95,6 +95,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Markdown Mail Settings
+    |--------------------------------------------------------------------------
+    |
+    | These values set the theme and component paths used to render the
+    | Markdown email notifications. The Cognita theme keeps transactional
+    | email aligned with the application's brand and surfaces.
+    |
+    */
+
+    'markdown' => [
+        'theme' => 'cognita',
+        'paths' => [
+            resource_path('views/vendor/mail'),
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Global "From" Address
     |--------------------------------------------------------------------------
     |

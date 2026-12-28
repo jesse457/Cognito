@@ -134,6 +134,8 @@ class CallSessionController extends Controller
 
         $session = $this->sessions->start($classroom, $user, $target);
 
+        $this->notifier->sessionStarted($session, $classroom);
+
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
             return response()->json([
                 'data' => [

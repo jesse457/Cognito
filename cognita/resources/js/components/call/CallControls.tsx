@@ -1,7 +1,6 @@
 import {
     ChartBar,
     ChatCircleDots,
-    ClipboardText,
     DotsThree,
     EyeSlash,
     FlagCheckered,
@@ -25,7 +24,7 @@ import { cn } from '@/lib/utils';
 /**
  * The side panel that is open in the call, or null when no panel is open.
  */
-export type Panel = 'people' | 'comments' | 'polls' | 'assignments' | null;
+export type Panel = 'people' | 'comments' | 'polls' | null;
 
 interface CallControlsProps {
     micEnabled: boolean;
@@ -39,8 +38,6 @@ interface CallControlsProps {
     participantCount: number;
     commentCount: number;
     pollCount: number;
-    assignmentCount: number;
-    canAssign: boolean;
     recording: boolean;
     recordingSeconds: number;
     canRecord: boolean;
@@ -166,8 +163,6 @@ export default function CallControls({
     participantCount,
     commentCount,
     pollCount,
-    assignmentCount,
-    canAssign,
     recording,
     recordingSeconds,
     canRecord,
@@ -250,21 +245,6 @@ export default function CallControls({
             count: pollCount,
             onClick: () => togglePanel('polls'),
         },
-        ...(canAssign
-            ? [
-                  {
-                      key: 'assign',
-                      icon: <ClipboardText size={20} aria-hidden="true" />,
-                      label: 'Assign',
-                      title: 'Set work for the class',
-                      active: panel === 'assignments',
-                      pressed: panel === 'assignments',
-                      badge: assignmentCount > 0 ? assignmentCount : undefined,
-                      count: assignmentCount,
-                      onClick: () => togglePanel('assignments'),
-                  } satisfies SecondaryAction,
-              ]
-            : []),
         ...(canRecord
             ? [
                   {

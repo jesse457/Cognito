@@ -1,7 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import AssignmentsPanel from '@/components/call/AssignmentsPanel';
 import BoardWorkspace from '@/components/call/BoardWorkspace';
 import CallControls, { type Panel } from '@/components/call/CallControls';
 import CallHeader from '@/components/call/CallHeader';
@@ -34,7 +33,7 @@ import {
     type PresenceFrame,
     type RealtimeConfig,
 } from '@/realtime';
-import type { BoardState, ClassAssignmentView, CommentEntry, PaymentState, RoomStudent, SessionState } from '@/types';
+import type { BoardState, CommentEntry, PaymentState, RoomStudent, SessionState } from '@/types';
 
 /**
  * Props for the live call room page.
@@ -46,7 +45,6 @@ import type { BoardState, ClassAssignmentView, CommentEntry, PaymentState, RoomS
  * @property viewerId - The viewer's user ID.
  * @property viewerName - The viewer's display name.
  * @property students - Students enrolled in the class.
- * @property assignments - Assignments already set for this class.
  * @property board - The initial board state.
  * @property canManageBoard - Whether the viewer can manage the board.
  * @property room - The realtime room identifier.
@@ -81,8 +79,6 @@ interface RoomPageProps {
     viewerId: number;
     viewerName: string;
     students: RoomStudent[];
-    /** Assignments already set for this class. The instructor can add more during the call. */
-    assignments: ClassAssignmentView[];
     board: BoardState;
     canManageBoard: boolean;
     room: string;
@@ -98,8 +94,8 @@ const COPY_FEEDBACK_MS = 1_600;
 /**
  * The live classroom room page.
  *
- * This page combines the call, board, presence, polls, comments, and
- * assignments for one class session. Connections are handled by useCall.
+ * This page combines the call, board, presence, polls, and comments for one
+ * class session. Connections are handled by useCall.
  * Board drawings are handled by useBoard. Participant cursors and hand
  * raises are handled by usePresence. Screen components are in
  * components/call. This page handles participant changes, notices, and
@@ -112,7 +108,6 @@ const COPY_FEEDBACK_MS = 1_600;
  * @param props.viewerId - The viewer's user ID.
  * @param props.viewerName - The viewer's display name.
  * @param props.students - Students enrolled in the class.
- * @param props.assignments - Assignments already set for this class.
  * @param props.board - The initial board state.
  * @param props.canManageBoard - Whether the viewer can manage the board.
  * @param props.room - The realtime room identifier.
@@ -129,7 +124,6 @@ export default function LiveCallRoom({
     viewerId,
     viewerName,
     students: initialStudents,
-    assignments: initialAssignments,
     board: initialBoard,
     canManageBoard,
     realtime,
@@ -146,7 +140,6 @@ export default function LiveCallRoom({
     const [comments, setComments] = useState<CommentEntry[]>([]);
     const [draft, setDraft] = useState('');
     const [students, setStudents] = useState<RoomStudent[]>(initialStudents);
-    const [assignments, setAssignments] = useState<ClassAssignmentView[]>(initialAssignments);
     const [drawBusy, setDrawBusy] = useState<number | null>(null);
     const [kicking, setKicking] = useState<string | null>(null);
     const [permissionBusy, setPermissionBusy] = useState<string | null>(null);
@@ -732,19 +725,6 @@ export default function LiveCallRoom({
         window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
     }, [classroom.join_code]);
 
-    const assignmentCreated = useCallback(
-        (assignment: ClassAssignmentView): void => {
-            setAssignments((current) => [assignment, ...current.filter((item) => item.id !== assignment.id)]);
-            playCue('copy');
-            notify({
-                title: 'Assignment created',
-                text: `${assignment.title} is now visible to the class.`,
-                tone: 'success',
-            });
-        },
-        [],
-    );
-
     const sendComment = useCallback(() => {
         const body = draft.trim();
 
@@ -1066,8 +1046,6 @@ export default function LiveCallRoom({
             participantCount={call.participants.length}
             commentCount={comments.length}
             pollCount={polls.active === null ? 0 : 1}
-            assignmentCount={assignments.length}
-            canAssign={role === 'host'}
             recording={call.recording}
             recordingSeconds={call.recordingSeconds}
             canRecord={call.canRecord}
@@ -1122,18 +1100,6 @@ export default function LiveCallRoom({
                     onDraft={setDraft}
                     onSend={sendComment}
                     onClose={() => setPanel(null)}
-                />
-            );
-        }
-
-        if (panel === 'assignments' && role === 'host') {
-            return (
-                <AssignmentsPanel
-                    open
-                    classroomId={classroom.id}
-                    assignments={assignments}
-                    onClose={() => setPanel(null)}
-                    onCreated={assignmentCreated}
                 />
             );
         }
@@ -1287,9 +1253,7 @@ export default function LiveCallRoom({
                                         ? 'Participants panel'
                                         : panel === 'comments'
                                           ? 'Comments panel'
-                                          : panel === 'polls'
-                                            ? 'Polls panel'
-                                            : 'Assignments panel'
+                                          : 'Polls panel'
                                 }
                             >
                                 <div className="flex shrink-0 justify-center pt-2 pb-1 lg:hidden" aria-hidden="true">

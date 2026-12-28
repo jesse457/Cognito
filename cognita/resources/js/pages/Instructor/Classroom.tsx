@@ -18,13 +18,16 @@ import EmptyState from '@/components/ui/EmptyState';
 import FilePicker from '@/components/ui/FilePicker';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
 import KeyChip from '@/components/ui/KeyChip';
+import Pagination from '@/components/ui/Pagination';
+import Modal from '@/components/ui/Modal';
+import ModalFooter from '@/components/ui/ModalFooter';
 import Select from '@/components/ui/Select';
 import CreateAssignmentModal from '@/components/instructor/CreateAssignmentModal';
 import LiveChip from '@/components/ui/LiveChip';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { routes } from '@/lib/routes';
 import { cn, formatBytes, formatMoment, formatUntil, pluralize } from '@/lib/utils';
-import type { ClassAssignmentView, ClassMaterial, ClassSession } from '@/types';
+import type { ClassAssignmentView, ClassMaterial, ClassSession, Paginated } from '@/types';
 
 /**
  * Props for the instructor classroom page.
@@ -55,7 +58,7 @@ interface ClassroomPageProps {
             has_document: boolean;
         };
     };
-    students: Array<{
+    students: Paginated<{
         id: number;
         name: string;
         display_name?: string;
@@ -83,23 +86,17 @@ interface ClassroomPageProps {
         absent: number;
     };
     courses: Array<{ id: number; title: string }>;
-    sessions: ClassSession[];
-    assignments: ClassAssignmentView[];
+    sessions: Paginated<ClassSession>;
+    assignments: Paginated<ClassAssignmentView>;
     materials: ClassMaterial[];
 }
-
-/** Display labels for board surface values. */
-const surfaceLabels: Record<string, string> = {
-    canvas: 'Blank canvas',
-    pdf: 'PDF',
-};
 
 /**
  * The instructor classroom page for one class.
  *
  * This page contains the class key, session scheduling, assignments,
- * materials, the student roster, class settings, board information,
- * attendance for one day, and the option to delete the class.
+ * materials, the student roster, class settings, and the option to delete
+ * the class.
  *
  * @param props.classroom - The class shown on the page.
  * @param props.students - Students enrolled in the class.
@@ -123,7 +120,7 @@ export default function InstructorClassroom({
 }: ClassroomPageProps) {
     const [confirming, setConfirming] = useState(false);
     const [creatingAssignment, setCreatingAssignment] = useState(false);
-    const [attendanceDate, setAttendanceDate] = useState(attendance.date);
+    const [schedulingSession, setSchedulingSession] = useState(false);
     const settings = useForm({
         name: classroom.name,
         course_id: classroom.course_id === null ? '' : String(classroom.course_id),
@@ -145,12 +142,24 @@ export default function InstructorClassroom({
         settings.patch(routes.instructor.classroom(classroom.id), { preserveScroll: true });
     }
 
+    function openScheduleModal(): void {
+        schedule.clearErrors();
+        setSchedulingSession(true);
+    }
+
+    function closeScheduleModal(): void {
+        setSchedulingSession(false);
+    }
+
     function scheduleSession(event: FormEvent): void {
         event.preventDefault();
 
         schedule.post(routes.callSessionSchedule(classroom.id), {
             preserveScroll: true,
-            onSuccess: () => schedule.reset('title', 'description', 'starts_at', 'ends_at', 'document_ids'),
+            onSuccess: () => {
+                schedule.reset('title', 'description', 'starts_at', 'ends_at', 'document_ids');
+                setSchedulingSession(false);
+            },
         });
     }
 
@@ -189,16 +198,6 @@ export default function InstructorClassroom({
         router.post(routes.callSessionStart(classroom.id), { session_id: sessionId }, { preserveScroll: true });
     }
 
-    function changeAttendanceDate(date: string): void {
-        setAttendanceDate(date);
-        if (date === '') return;
-        router.get(
-            routes.instructor.classroom(classroom.id),
-            { date },
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
-    }
-
     return (
         <>
             <Head title={classroom.name} />
@@ -221,7 +220,7 @@ export default function InstructorClassroom({
                         </span>
                         <span className="chip chip-neutral">
                             <Users size={13} aria-hidden="true" />
-                            {pluralize(students.length, 'student')}
+                            {pluralize(students.total, 'student')}
                         </span>
                         {classroom.requires_payment ? (
                             <span className="chip chip-brand">Paid course · {classroom.price_label}</span>
@@ -231,7 +230,7 @@ export default function InstructorClassroom({
 
                 <div className="flex flex-wrap gap-2">
                     <Link
-                        href={routes.instructor.classroomAttendance(classroom.id, attendanceDate)}
+                        href={routes.instructor.classroomAttendance(classroom.id, attendance.date)}
                         className="btn btn-outline"
                         title="Open the attendance register for one day, with Excel and PDF downloads."
                     >
@@ -248,9 +247,13 @@ export default function InstructorClassroom({
                         <ArrowsClockwise size={16} aria-hidden="true" />
                         New key
                     </Button>
-                    <Link href={routes.call(classroom.id)} className="btn btn-primary">
+                    <Link
+                        href={routes.call(classroom.id)}
+                        className="btn btn-primary"
+                        title="Open the live classroom room"
+                    >
                         <Microphone size={16} aria-hidden="true" />
-                        Start live class
+                        Open live room
                     </Link>
                 </div>
             </header>
@@ -268,161 +271,169 @@ export default function InstructorClassroom({
                                     has passed cannot be entered again.
                                 </p>
                             </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="chip chip-neutral">{pluralize(sessions.total, 'session')}</span>
+                                <Button
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={openScheduleModal}
+                                    title="Schedule a new class session"
+                                >
+                                    <CalendarBlank size={15} aria-hidden="true" />
+                                    Schedule
+                                </Button>
+                            </div>
                         </div>
 
-                        <form onSubmit={scheduleSession} className="flex flex-col gap-3 border-b border-line px-4 py-4">
-                            <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_210px_210px]">
-                                <Field label="Session title" error={schedule.errors.title}>
-                                    {(id) => (
-                                        <TextInput
-                                            id={id}
-                                            value={schedule.data.title}
-                                            onChange={(event) => schedule.setData('title', event.target.value)}
-                                            placeholder="Momentum problem set"
-                                            invalid={Boolean(schedule.errors.title)}
-                                        />
-                                    )}
-                                </Field>
-
-                                <Field label="Starts" error={schedule.errors.starts_at}>
-                                    {(id) => (
-                                        <DateTimePicker
-                                            id={id}
-                                            mode="datetime"
-                                            value={schedule.data.starts_at}
-                                            onChange={(value) => schedule.setData('starts_at', value)}
-                                            invalid={Boolean(schedule.errors.starts_at)}
-                                            ariaLabel="Session start"
-                                        />
-                                    )}
-                                </Field>
-
-                                <Field label="Ends" error={schedule.errors.ends_at}>
-                                    {(id) => (
-                                        <DateTimePicker
-                                            id={id}
-                                            mode="datetime"
-                                            value={schedule.data.ends_at}
-                                            onChange={(value) => schedule.setData('ends_at', value)}
-                                            invalid={Boolean(schedule.errors.ends_at)}
-                                            ariaLabel="Session end"
-                                        />
-                                    )}
-                                </Field>
-                            </div>
-
-                            <Field
-                                label="Details"
-                                hint="Optional. Write what the session covers, what students should prepare, or anything else students should know before they join."
-                                error={schedule.errors.description}
-                            >
-                                {(id) => (
-                                    <TextArea
-                                        id={id}
-                                        value={schedule.data.description}
-                                        onChange={(event) => schedule.setData('description', event.target.value)}
-                                        placeholder="We will finish the momentum problem set and review last week's questions."
-                                        rows={2}
-                                        invalid={Boolean(schedule.errors.description)}
-                                    />
-                                )}
-                            </Field>
-
-                            <fieldset>
-                                <legend className="label">Materials to read before the session</legend>
-                                {materials.length === 0 ? (
-                                    <p className="hint mt-1">
-                                        Upload a PDF in the Materials section below, then attach it here.
-                                    </p>
-                                ) : (
-                                    <div className="mt-2 flex flex-wrap gap-2">
-                                        {materials.map((material) => {
-                                            const picked = schedule.data.document_ids.includes(material.id);
-
-                                            return (
-                                                <label
-                                                    key={material.id}
-                                                    className={cn(
-                                                        'chip cursor-pointer select-none',
-                                                        picked ? 'chip-brand' : 'chip-neutral',
-                                                    )}
-                                                >
-                                                    <input
-                                                        type="checkbox"
-                                                        className="sr-only"
-                                                        checked={picked}
-                                                        onChange={() => toggleMaterial(material.id)}
-                                                    />
-                                                    <FilePdf size={14} aria-hidden="true" />
-                                                    {material.name}
-                                                </label>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                            </fieldset>
-
-                            <div>
-                                <Button type="submit" variant="primary" disabled={schedule.processing}>
-                                    <CalendarBlank size={16} aria-hidden="true" />
-                                    {schedule.processing ? 'Scheduling' : 'Schedule session'}
-                                </Button>
-                                <p className="hint mt-2">
-                                    A session works with or without a course: give it its own title, details and time.
-                                    Leaving the end empty gives it one hour. Students see it on their class page and may
-                                    wait in the room from the start time.
-                                </p>
-                            </div>
-                        </form>
-
-                        {sessions.length === 0 ? (
+                        {sessions.total === 0 ? (
                             <EmptyState
                                 title="No sessions yet"
-                                body="Schedule one above. Students can only enter a session you announced, and only while it is still ahead of them."
+                                body="Schedule one to announce a class time. Students can only enter a session you announced, and only while it is still ahead of them."
+                                action={
+                                    <Button variant="primary" onClick={openScheduleModal}>
+                                        <CalendarBlank size={16} aria-hidden="true" />
+                                        Schedule
+                                    </Button>
+                                }
                             />
                         ) : (
-                            <ul className="divide-y divide-line">
-                                {sessions.map((session) => (
-                                    <li key={session.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                                        <div className="min-w-0 flex-1">
-                                            <p className="truncate text-[13.5px] font-medium text-ink">
-                                                {session.title ?? 'Class session'}
-                                            </p>
-                                            <p className="meta mt-0.5">
-                                                {[
-                                                    formatMoment(session.starts_at) ?? session.when,
-                                                    session.state === 'waiting' ? formatUntil(session.starts_at) : null,
-                                                    session.materials.length > 0
-                                                        ? pluralize(session.materials.length, 'material')
-                                                        : null,
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(' · ')}
-                                            </p>
+                            <>
+                                <div className="table-wrap hidden sm:block">
+                                    <table className="table">
+                                        <thead>
+                                            <tr>
+                                                <th className="th">Session</th>
+                                                <th className="th">Schedule</th>
+                                                <th className="th">Materials</th>
+                                                <th className="th">Status</th>
+                                                <th className="th text-right">
+                                                    <span className="sr-only">Actions</span>
+                                                </th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {sessions.data.map((session) => (
+                                                <tr key={session.id} className="row-hover">
+                                                    <td className="td">
+                                                        <div className="flex items-start gap-2.5">
+                                                            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
+                                                                <CalendarBlank size={15} aria-hidden="true" />
+                                                            </span>
+                                                            <div className="min-w-0">
+                                                                <p className="truncate text-[13px] font-medium text-ink">
+                                                                    {session.title ?? 'Class session'}
+                                                                </p>
+                                                                {session.description ? (
+                                                                    <p className="mt-0.5 line-clamp-2 max-w-[42ch] text-[12px] leading-relaxed text-ink-soft">
+                                                                        {session.description}
+                                                                    </p>
+                                                                ) : null}
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                    <td className="td whitespace-nowrap">
+                                                        <p className="text-[12.5px] text-ink">
+                                                            {formatMoment(session.starts_at) ?? session.when}
+                                                        </p>
+                                                        {session.state === 'waiting' ? (
+                                                            <p className="meta mt-0.5">
+                                                                {formatUntil(session.starts_at)}
+                                                            </p>
+                                                        ) : null}
+                                                    </td>
+                                                    <td className="td whitespace-nowrap">
+                                                        {session.materials.length > 0 ? (
+                                                            pluralize(session.materials.length, 'material')
+                                                        ) : (
+                                                            <span className="text-ink-soft">None</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="td">
+                                                        {session.state === 'live' ? (
+                                                            <LiveChip label="Live" />
+                                                        ) : session.state === 'waiting' ? (
+                                                            <span className="chip chip-brand">Scheduled</span>
+                                                        ) : (
+                                                            <span className="chip chip-neutral">Ended</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="td text-right">
+                                                        {session.state === 'waiting' ? (
+                                                            <Button
+                                                                variant="primary"
+                                                                size="sm"
+                                                                className="whitespace-nowrap"
+                                                                onClick={() => startSession(session.id)}
+                                                            >
+                                                                <Microphone size={15} aria-hidden="true" />
+                                                                Start live class
+                                                            </Button>
+                                                        ) : (
+                                                            <span className="text-ink-soft">—</span>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <ul className="divide-y divide-line sm:hidden">
+                                    {sessions.data.map((session) => (
+                                        <li key={session.id} className="px-4 py-3.5">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div className="min-w-0">
+                                                    <p className="text-[13.5px] font-medium text-ink">
+                                                        {session.title ?? 'Class session'}
+                                                    </p>
+                                                    <p className="meta mt-1">
+                                                        {[
+                                                            formatMoment(session.starts_at) ?? session.when,
+                                                            session.state === 'waiting'
+                                                                ? formatUntil(session.starts_at)
+                                                                : null,
+                                                            session.materials.length > 0
+                                                                ? pluralize(session.materials.length, 'material')
+                                                                : null,
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(' · ')}
+                                                    </p>
+                                                </div>
+                                                {session.state === 'live' ? (
+                                                    <LiveChip label="Live" />
+                                                ) : session.state === 'waiting' ? (
+                                                    <span className="chip chip-brand">Scheduled</span>
+                                                ) : (
+                                                    <span className="chip chip-neutral">Ended</span>
+                                                )}
+                                            </div>
+
                                             {session.description ? (
-                                                <p className="mt-1.5 max-w-[70ch] text-[12.5px] leading-relaxed text-ink-muted">
+                                                <p className="mt-2 text-[12.5px] leading-relaxed text-ink-muted">
                                                     {session.description}
                                                 </p>
                                             ) : null}
-                                        </div>
 
-                                        {session.state === 'live' ? (
-                                            <LiveChip label="Live" />
-                                        ) : session.state === 'waiting' ? (
-                                            <span className="chip chip-brand">Scheduled</span>
-                                        ) : (
-                                            <span className="chip chip-neutral">Ended</span>
-                                        )}
+                                            {session.state === 'waiting' ? (
+                                                <div className="mt-3 border-t border-line/70 pt-3">
+                                                    <Button
+                                                        variant="primary"
+                                                        size="sm"
+                                                        className="w-full justify-center"
+                                                        onClick={() => startSession(session.id)}
+                                                    >
+                                                        <Microphone size={15} aria-hidden="true" />
+                                                        Start live class
+                                                    </Button>
+                                                </div>
+                                            ) : null}
+                                        </li>
+                                    ))}
+                                </ul>
 
-                                        {session.state === 'waiting' ? (
-                                            <Button variant="primary" size="sm" onClick={() => startSession(session.id)}>
-                                                <Microphone size={15} aria-hidden="true" />
-                                                Start live class
-                                            </Button>
-                                        ) : null}
-                                    </li>
-                                ))}
-                            </ul>
+                                <Pagination paginator={sessions} ariaLabel="Sessions pagination" />
+                            </>
                         )}
                     </section>
 
@@ -436,8 +447,8 @@ export default function InstructorClassroom({
                                 Set work for this class, attach a brief, and review what students hand in.
                             </p>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <span className="chip chip-neutral">{pluralize(assignments.length, 'assignment')}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="chip chip-neutral">{pluralize(assignments.total, 'assignment')}</span>
                             <button
                                 type="button"
                                 onClick={() => setCreatingAssignment(true)}
@@ -445,56 +456,157 @@ export default function InstructorClassroom({
                             >
                                 New assignment
                             </button>
-                            <Link href={routes.instructor.assignments} className="btn btn-quiet btn-sm">
-                                All assignments
+                            <Link
+                                href={routes.instructor.assignments}
+                                className="btn btn-quiet btn-sm"
+                                title="View all assignments"
+                            >
+                                View all
                                 <ArrowRight size={14} aria-hidden="true" />
                             </Link>
                         </div>
                     </div>
 
-                    {assignments.length === 0 ? (
+                    {assignments.total === 0 ? (
                         <EmptyState
                             title="No assignments yet"
                             body="Create the first piece of work for this class. Students see it as soon as you create it, including during a live class."
                         />
                     ) : (
-                        <ul className="divide-y divide-line">
-                            {assignments.map((item) => (
-                                <li key={item.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                                    <div className="min-w-0 flex-1">
-                                        <Link
-                                            href={routes.instructor.assignment(item.id)}
-                                            className="block truncate text-[13.5px] font-medium text-ink hover:text-brand"
-                                        >
-                                            {item.title}
-                                        </Link>
-                                        <p className="meta mt-0.5">
-                                            {[
-                                                item.due_at ? `Due ${formatMoment(item.due_at)}` : 'No due date',
-                                                pluralize(item.submissions_count, 'submission'),
-                                                `${item.graded_count} graded`,
-                                            ].join(' · ')}
-                                        </p>
-                                    </div>
-                                    {item.has_file ? (
-                                        <a
-                                            href={`${routes.instructor.assignmentBrief(item.id)}?download=1`}
-                                            className="btn btn-quiet btn-sm"
-                                            title={`Download ${item.file_name ?? 'the brief'}`}
-                                        >
-                                            <DownloadSimple size={14} aria-hidden="true" />
-                                            Brief
-                                        </a>
-                                    ) : null}
-                                    <Link href={routes.instructor.assignment(item.id)} className="btn btn-outline btn-sm">
-                                        Review
-                                        <ArrowRight size={14} aria-hidden="true" />
-                                    </Link>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
+                        <>
+                            <div className="table-wrap hidden sm:block">
+                                <table className="table">
+                                    <thead>
+                                        <tr>
+                                            <th className="th">Assignment</th>
+                                            <th className="th">Due</th>
+                                            <th className="th text-right">Submissions</th>
+                                            <th className="th text-right">Graded</th>
+                                            <th className="th text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {assignments.data.map((item) => (
+                                            <tr key={item.id} className="row-hover">
+                                                <td className="td">
+                                                    <Link
+                                                        href={routes.instructor.assignment(item.id)}
+                                                        className="block max-w-[260px] truncate text-[13px] font-medium text-ink hover:text-brand"
+                                                    >
+                                                        {item.title}
+                                                    </Link>
+                                                    <p className="meta mt-0.5">
+                                                        {[
+                                                            `${item.max_points} pts`,
+                                                            item.has_file ? item.file_name ?? 'Brief attached' : null,
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(' · ')}
+                                                    </p>
+                                                </td>
+                                                <td className="td whitespace-nowrap">
+                                                    <span className="text-[12.5px] text-ink">
+                                                        {item.due_at ? `Due ${formatMoment(item.due_at)}` : 'No due date'}
+                                                    </span>
+                                                    {item.overdue ? (
+                                                        <span className="chip chip-danger mt-1 block w-fit">Overdue</span>
+                                                    ) : null}
+                                                </td>
+                                                <td className="td text-right tabular">{item.submissions_count}</td>
+                                                <td className="td text-right tabular">{item.graded_count}</td>
+                                                <td className="td text-right">
+                                                    <div className="flex items-center justify-end gap-2">
+                                                        {item.has_file ? (
+                                                            <a
+                                                                href={`${routes.instructor.assignmentBrief(item.id)}?download=1`}
+                                                                className="btn btn-quiet btn-sm whitespace-nowrap"
+                                                                title={`Download ${item.file_name ?? 'the brief'}`}
+                                                            >
+                                                                <DownloadSimple size={14} aria-hidden="true" />
+                                                                Brief
+                                                            </a>
+                                                        ) : null}
+                                                        <Link
+                                                            href={routes.instructor.assignment(item.id)}
+                                                            className="btn btn-outline btn-sm whitespace-nowrap"
+                                                        >
+                                                            Review
+                                                            <ArrowRight size={14} aria-hidden="true" />
+                                                        </Link>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
 
+                            <ul className="divide-y divide-line sm:hidden">
+                                {assignments.data.map((item) => (
+                                    <li key={item.id} className="px-4 py-3.5">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <Link
+                                                    href={routes.instructor.assignment(item.id)}
+                                                    className="block truncate text-[13.5px] font-medium text-ink hover:text-brand"
+                                                >
+                                                    {item.title}
+                                                </Link>
+                                                <p className="meta mt-1">
+                                                    {[
+                                                        item.due_at
+                                                            ? `Due ${formatMoment(item.due_at)}`
+                                                            : 'No due date',
+                                                        `${item.max_points} pts`,
+                                                    ].join(' · ')}
+                                                </p>
+                                            </div>
+                                            {item.overdue ? (
+                                                <span className="chip chip-danger">Overdue</span>
+                                            ) : null}
+                                        </div>
+
+                                        <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-line/70 pt-3 text-[12px]">
+                                            <div>
+                                                <dt className="text-ink-soft">Submissions</dt>
+                                                <dd className="mt-0.5 font-medium text-ink tabular">
+                                                    {item.submissions_count}
+                                                </dd>
+                                            </div>
+                                            <div>
+                                                <dt className="text-ink-soft">Graded</dt>
+                                                <dd className="mt-0.5 font-medium text-ink tabular">
+                                                    {item.graded_count}
+                                                </dd>
+                                            </div>
+                                        </dl>
+
+                                        <div className="mt-3 flex flex-wrap gap-2">
+                                            {item.has_file ? (
+                                                <a
+                                                    href={`${routes.instructor.assignmentBrief(item.id)}?download=1`}
+                                                    className="btn btn-quiet btn-sm min-h-9 flex-1 justify-center"
+                                                    title={`Download ${item.file_name ?? 'the brief'}`}
+                                                >
+                                                    <DownloadSimple size={14} aria-hidden="true" />
+                                                    Brief
+                                                </a>
+                                            ) : null}
+                                            <Link
+                                                href={routes.instructor.assignment(item.id)}
+                                                className="btn btn-outline btn-sm min-h-9 flex-1 justify-center"
+                                            >
+                                                Review
+                                                <ArrowRight size={14} aria-hidden="true" />
+                                            </Link>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+
+                            <Pagination paginator={assignments} ariaLabel="Assignments pagination" />
+                        </>
+                    )}
                 </section>
 
                 <section className="card" aria-labelledby="materials-heading">
@@ -531,6 +643,7 @@ export default function InstructorClassroom({
                             type="submit"
                             variant="primary"
                             className="self-start"
+                            title="Upload the selected PDF to this class"
                             disabled={upload.processing || upload.data.document === null}
                         >
                             <UploadSimple size={16} aria-hidden="true" />
@@ -589,7 +702,7 @@ export default function InstructorClassroom({
                             </h2>
                             <p className="meta mt-0.5">Students appear here after entering the class key.</p>
                         </div>
-                        <span className="chip chip-neutral">{pluralize(students.length, 'student')}</span>
+                        <span className="chip chip-neutral">{pluralize(students.total, 'student')}</span>
                     </div>
 
                     {payment.required ? (
@@ -602,50 +715,133 @@ export default function InstructorClassroom({
                         </div>
                     ) : null}
 
-                    {students.length === 0 ? (
+                    {students.total === 0 ? (
                         <EmptyState
                             title="No student has used the key yet"
                             body={`Share ${classroom.join_code} with your students. The room opens when the first student joins.`}
                         />
                     ) : (
-                        <div className="table-wrap">
-                            <table className="table">
-                                <thead>
-                                    <tr>
-                                        <th className="th">Student</th>
-                                        <th className="th">Email</th>
-                                        <th className="th">Attendance</th>
-                                        {payment.required ? <th className="th">Payment</th> : null}
-                                        <th className="th">Joined</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {students.map((student) => (
-                                        <tr key={student.id} className="row-hover">
-                                            <td className="td font-medium text-ink">{student.display_name ?? student.name}</td>
-                                            <td className="td">
-                                                {student.email}
-                                                {classroom.requires_school_id ? (
-                                                    <span className="block text-xs text-ink-soft">
-                                                        {classroom.school_id_label}: {student.school_id ?? 'Not recorded'}
-                                                    </span>
-                                                ) : null}
-                                            </td>
-                                            <td className="td">
-                                                <span
-                                                    className={cn(
-                                                        'chip',
-                                                        student.attendance_status === 'Present'
-                                                            ? 'chip-live'
-                                                            : 'chip-neutral',
-                                                    )}
-                                                >
-                                                    {student.attendance_status}
-                                                </span>
-                                            </td>
-                                            {payment.required ? (
+                        <>
+                            <div className="table-wrap hidden sm:block">
+                                <table className="table">
+                                    <thead>
+                                        <tr>
+                                            <th className="th">Student</th>
+                                            <th className="th">Email</th>
+                                            <th className="th">Attendance</th>
+                                            {payment.required ? <th className="th">Payment</th> : null}
+                                            <th className="th">Joined</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {students.data.map((student) => (
+                                            <tr key={student.id} className="row-hover">
+                                                <td className="td font-medium text-ink">
+                                                    {student.display_name ?? student.name}
+                                                </td>
                                                 <td className="td">
-                                                    <div className="flex flex-wrap items-center gap-2">
+                                                    {student.email}
+                                                    {classroom.requires_school_id ? (
+                                                        <span className="block text-xs text-ink-soft">
+                                                            {classroom.school_id_label}: {student.school_id ?? 'Not recorded'}
+                                                        </span>
+                                                    ) : null}
+                                                </td>
+                                                <td className="td">
+                                                    <span
+                                                        className={cn(
+                                                            'chip',
+                                                            student.attendance_status === 'Present'
+                                                                ? 'chip-live'
+                                                                : 'chip-neutral',
+                                                        )}
+                                                    >
+                                                        {student.attendance_status}
+                                                    </span>
+                                                </td>
+                                                {payment.required ? (
+                                                    <td className="td">
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <span
+                                                                className={cn(
+                                                                    'chip',
+                                                                    student.payment_status === 'paid'
+                                                                        ? 'chip-live'
+                                                                        : student.payment_status === 'pending'
+                                                                          ? 'chip-brand'
+                                                                          : 'chip-neutral',
+                                                                )}
+                                                            >
+                                                                {student.payment_label}
+                                                            </span>
+                                                            {student.payment_status === 'paid' ? (
+                                                                <Button
+                                                                    variant="quiet"
+                                                                    size="sm"
+                                                                    onClick={() => setPayment(student.id, 'unpaid')}
+                                                                >
+                                                                    Revoke
+                                                                </Button>
+                                                            ) : (
+                                                                <Button
+                                                                    variant="primary"
+                                                                    size="sm"
+                                                                    onClick={() => setPayment(student.id, 'paid')}
+                                                                >
+                                                                    Confirm
+                                                                </Button>
+                                                            )}
+                                                        </div>
+                                                        {student.payment_reference ? (
+                                                            <p className="meta mt-1">Ref: {student.payment_reference}</p>
+                                                        ) : null}
+                                                    </td>
+                                                ) : null}
+                                                <td className="td tabular">{student.joined_at ?? '—'}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <ul className="divide-y divide-line sm:hidden">
+                                {students.data.map((student) => (
+                                    <li key={student.id} className="px-4 py-3.5">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <p className="truncate text-[13.5px] font-medium text-ink">
+                                                    {student.display_name ?? student.name}
+                                                </p>
+                                                <p className="truncate text-xs text-ink-soft">{student.email}</p>
+                                                {classroom.requires_school_id ? (
+                                                    <p className="mt-1 text-xs text-ink-soft">
+                                                        {classroom.school_id_label}: {student.school_id ?? 'Not recorded'}
+                                                    </p>
+                                                ) : null}
+                                            </div>
+                                            <span
+                                                className={cn(
+                                                    'chip shrink-0',
+                                                    student.attendance_status === 'Present'
+                                                        ? 'chip-live'
+                                                        : 'chip-neutral',
+                                                )}
+                                            >
+                                                {student.attendance_status}
+                                            </span>
+                                        </div>
+
+                                        <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-line/70 pt-3 text-[12px]">
+                                            <div>
+                                                <dt className="text-ink-soft">Joined</dt>
+                                                <dd className="mt-0.5 font-medium text-ink tabular">
+                                                    {student.joined_at ?? '—'}
+                                                </dd>
+                                            </div>
+                                            {payment.required ? (
+                                                <div>
+                                                    <dt className="text-ink-soft">Payment</dt>
+                                                    <dd className="mt-1 flex flex-wrap items-center gap-2">
                                                         <span
                                                             className={cn(
                                                                 'chip',
@@ -675,18 +871,19 @@ export default function InstructorClassroom({
                                                                 Confirm
                                                             </Button>
                                                         )}
-                                                    </div>
+                                                    </dd>
                                                     {student.payment_reference ? (
                                                         <p className="meta mt-1">Ref: {student.payment_reference}</p>
                                                     ) : null}
-                                                </td>
+                                                </div>
                                             ) : null}
-                                            <td className="td tabular">{student.joined_at ?? '—'}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                        </dl>
+                                    </li>
+                                ))}
+                            </ul>
+
+                            <Pagination paginator={students} ariaLabel="Roster pagination" />
+                        </>
                     )}
                 </section>
                 </div>
@@ -764,92 +961,6 @@ export default function InstructorClassroom({
                         </form>
                     </section>
 
-                    <section className="card p-4" aria-labelledby="board-heading">
-                        <h2 id="board-heading" className="section-title">
-                            Board
-                        </h2>
-                        <p className="meta mt-1">
-                            The board is part of the live call. Current surface:{' '}
-                            <span className="font-medium text-ink">
-                                {surfaceLabels[classroom.board.surface] ?? classroom.board.surface}
-                            </span>
-                            {classroom.board.has_document ? ' with a PDF attached' : ''}.
-                        </p>
-
-                        <p className="mt-3 text-[12.5px] leading-relaxed text-ink-muted">
-                            The instructor hands the pen to a student in the room. While a class session is live,
-                            select a student in <span className="font-medium text-ink">Participants</span> and that
-                            student may draw on the board for that lesson only. Drawings are not saved, so the next
-                            class starts with a blank board.
-                        </p>
-                    </section>
-
-                    <section className="card p-4" aria-labelledby="attendance-heading">
-                        <div className="flex items-start justify-between gap-3">
-                            <div>
-                                <h2 id="attendance-heading" className="section-title">
-                                    Attendance
-                                </h2>
-                                <p className="meta mt-1">Recorded automatically when students join the call.</p>
-                            </div>
-                            <CalendarBlank size={20} className="text-ink-soft" aria-hidden="true" />
-                        </div>
-
-                        <div className="mt-4 flex flex-col gap-3">
-                            <Field label="Attendance date">
-                                {(id) => (
-                                    <DateTimePicker
-                                        id={id}
-                                        value={attendanceDate}
-                                        onChange={(value) => changeAttendanceDate(value)}
-                                        ariaLabel="Attendance date"
-                                    />
-                                )}
-                            </Field>
-
-                            <div className="grid grid-cols-2 gap-2">
-                                <div className="rounded-xl border border-line bg-surface-sunken/60 p-3">
-                                    <p className="text-[11px] font-semibold tracking-[0.08em] text-ink-soft uppercase">
-                                        Present
-                                    </p>
-                                    <p className="mt-0.5 text-xl font-semibold text-ink">{attendance.present}</p>
-                                </div>
-                                <div className="rounded-xl border border-line bg-surface-sunken/60 p-3">
-                                    <p className="text-[11px] font-semibold tracking-[0.08em] text-ink-soft uppercase">
-                                        Absent
-                                    </p>
-                                    <p className="mt-0.5 text-xl font-semibold text-ink">{attendance.absent}</p>
-                                </div>
-                            </div>
-
-                            <p className="hint mt-0">{attendance.date_label}</p>
-
-                            <div className="flex flex-wrap gap-2">
-                                <Link
-                                    href={routes.instructor.classroomAttendance(classroom.id, attendanceDate)}
-                                    className="btn btn-quiet btn-sm"
-                                >
-                                    Full register
-                                    <ArrowRight size={14} weight="bold" aria-hidden="true" />
-                                </Link>
-                                <a
-                                    href={routes.instructor.attendanceExport(classroom.id, 'xlsx', attendanceDate)}
-                                    className="btn btn-outline btn-sm"
-                                >
-                                    <DownloadSimple size={14} aria-hidden="true" />
-                                    Excel
-                                </a>
-                                <a
-                                    href={routes.instructor.attendanceExport(classroom.id, 'pdf', attendanceDate)}
-                                    className="btn btn-outline btn-sm"
-                                >
-                                    <FilePdf size={14} aria-hidden="true" />
-                                    PDF
-                                </a>
-                            </div>
-                        </div>
-                    </section>
-
                     <section className="card p-4" aria-labelledby="danger-heading">
                         <h2 id="danger-heading" className="section-title">
                             Delete class
@@ -886,6 +997,119 @@ export default function InstructorClassroom({
                     </section>
                 </div>
             </div>
+
+            <Modal
+                open={schedulingSession}
+                title="Schedule a session"
+                description="Announce a class time. Students can wait in the room from the start time."
+                onClose={closeScheduleModal}
+            >
+                <form onSubmit={scheduleSession} className="flex flex-col gap-4">
+                    <Field label="Session title" error={schedule.errors.title}>
+                        {(id) => (
+                            <TextInput
+                                id={id}
+                                value={schedule.data.title}
+                                onChange={(event) => schedule.setData('title', event.target.value)}
+                                placeholder="Momentum problem set"
+                                invalid={Boolean(schedule.errors.title)}
+                            />
+                        )}
+                    </Field>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <Field label="Starts" error={schedule.errors.starts_at}>
+                            {(id) => (
+                                <DateTimePicker
+                                    id={id}
+                                    mode="datetime"
+                                    value={schedule.data.starts_at}
+                                    onChange={(value) => schedule.setData('starts_at', value)}
+                                    invalid={Boolean(schedule.errors.starts_at)}
+                                    ariaLabel="Session start"
+                                />
+                            )}
+                        </Field>
+
+                        <Field label="Ends" error={schedule.errors.ends_at}>
+                            {(id) => (
+                                <DateTimePicker
+                                    id={id}
+                                    mode="datetime"
+                                    value={schedule.data.ends_at}
+                                    onChange={(value) => schedule.setData('ends_at', value)}
+                                    invalid={Boolean(schedule.errors.ends_at)}
+                                    ariaLabel="Session end"
+                                />
+                            )}
+                        </Field>
+                    </div>
+
+                    <Field
+                        label="Details"
+                        hint="Optional. Write what the session covers, what students should prepare, or anything else students should know before they join."
+                        error={schedule.errors.description}
+                    >
+                        {(id) => (
+                            <TextArea
+                                id={id}
+                                value={schedule.data.description}
+                                onChange={(event) => schedule.setData('description', event.target.value)}
+                                placeholder="We will finish the momentum problem set and review last week's questions."
+                                rows={3}
+                                invalid={Boolean(schedule.errors.description)}
+                            />
+                        )}
+                    </Field>
+
+                    <fieldset>
+                        <legend className="label">Materials to read before the session</legend>
+                        {materials.length === 0 ? (
+                            <p className="hint mt-1">
+                                Upload a PDF in the Materials section, then attach it here.
+                            </p>
+                        ) : (
+                            <div className="mt-2 flex flex-wrap gap-2">
+                                {materials.map((material) => {
+                                    const picked = schedule.data.document_ids.includes(material.id);
+
+                                    return (
+                                        <label
+                                            key={material.id}
+                                            className={cn(
+                                                'chip cursor-pointer select-none',
+                                                picked ? 'chip-brand' : 'chip-neutral',
+                                            )}
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                className="sr-only"
+                                                checked={picked}
+                                                onChange={() => toggleMaterial(material.id)}
+                                            />
+                                            <FilePdf size={14} aria-hidden="true" />
+                                            {material.name}
+                                        </label>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </fieldset>
+
+                    <p className="hint">
+                        A session works with or without a course: give it its own title, details and time. Leaving
+                        the end empty gives it one hour.
+                    </p>
+
+                    <ModalFooter
+                        onCancel={closeScheduleModal}
+                        submitLabel="Schedule session"
+                        busyLabel="Scheduling"
+                        busy={schedule.processing}
+                        icon={<CalendarBlank size={16} aria-hidden="true" />}
+                    />
+                </form>
+            </Modal>
 
             <CreateAssignmentModal
                 open={creatingAssignment}

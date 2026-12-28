@@ -28,11 +28,13 @@ class AuthController extends Controller
      *
      * No database records are written and no session data is changed.
      *
-     * @return Response Inertia response rendering `Auth/SignIn` with no payload keys.
+     * @return Response Inertia response rendering `Auth/SignIn` with a `googleEnabled` flag.
      */
     public function showLogin(): Response
     {
-        return Inertia::render('Auth/SignIn');
+        return Inertia::render('Auth/SignIn', [
+            'googleEnabled' => $this->googleEnabled(),
+        ]);
     }
 
     /**
@@ -81,11 +83,13 @@ class AuthController extends Controller
      *
      * No database records are written and no session data is changed.
      *
-     * @return Response Inertia response rendering `Auth/Register` with no payload keys.
+     * @return Response Inertia response rendering `Auth/Register` with a `googleEnabled` flag.
      */
     public function showRegister(): Response
     {
-        return Inertia::render('Auth/Register');
+        return Inertia::render('Auth/Register', [
+            'googleEnabled' => $this->googleEnabled(),
+        ]);
     }
 
     /**
@@ -131,5 +135,12 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()->route('welcome');
+    }
+
+    /** Returns whether Google OAuth client credentials are configured. */
+    private function googleEnabled(): bool
+    {
+        return trim((string) config('services.google.client_id')) !== ''
+            && trim((string) config('services.google.client_secret')) !== '';
     }
 }
