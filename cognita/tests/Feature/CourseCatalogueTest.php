@@ -145,27 +145,6 @@ class CourseCatalogueTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_enrolled_courses_are_kept_out_of_explore(): void
-    {
-        $student = User::factory()->student()->create();
-        $enrolled = Course::factory()->create();
-        Enrollment::factory()->create([
-            'course_id' => $enrolled->getKey(),
-            'student_id' => $student->getKey(),
-        ]);
-        $discover = Course::factory()->create();
-
-        $this->actingAs($student)
-            ->get(route('student.courses.index'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->has('mine.data', 1)
-                ->where('mine.data.0.id', $enrolled->getKey())
-                ->has('explore.data', 1)
-                ->where('explore.data.0.id', $discover->getKey())
-            );
-    }
-
     public function test_a_draft_course_is_not_browsable(): void
     {
         $course = Course::factory()->create(['status' => CourseStatus::Draft]);

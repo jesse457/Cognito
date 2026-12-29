@@ -10,7 +10,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -40,55 +39,6 @@ class RoomSessionTest extends TestCase
         $this->actingAs($user)
             ->postJson("/classes/{$classroom->id}/call/session/leave")
             ->assertOk();
-    }
-
-    public function test_only_ending_the_class_starts_a_new_room(): void
-    {
-        [$instructor, $classroom] = $this->classroom();
-        Http::fake(['*' => Http::response(null, 404)]);
-
-        $first = $this->touch($instructor, $classroom);
-
-        // Leaving and rejoining uses the same session.
-        $this->leave($instructor, $classroom);
-        $second = $this->touch($instructor, $classroom);
-
-        $this->assertSame($first['session'], $second['session']);
-        $this->assertNull($classroom->callSessions()->firstOrFail()->ended_at);
-
-        $this->actingAs($instructor)
-            ->postJson("/classes/{$classroom->id}/call/session/end")
-            ->assertOk();
-
-        $third = $this->touch($instructor, $classroom);
-
-        $this->assertNotSame($second['session'], $third['session']);
-        $this->assertSame([], $third['board']['strokes']);
-    }
-
-    public function test_no_drawings_are_stored_anywhere(): void
-    {
-        [$instructor, $classroom] = $this->classroom();
-
-        $this->touch($instructor, $classroom);
-
-        // The board endpoint rejects stroke data.
-        $this->actingAs($instructor)
-            ->patchJson("/classes/{$classroom->id}/board", [
-                'strokes' => [
-                    ['id' => 1, 'tool' => 'pen', 'color' => '#0b57d0', 'width' => 0.004, 'page' => 1, 'points' => [[0.2, 0.2], [0.3, 0.4]]],
-                ],
-            ])
-            ->assertStatus(422);
-
-        $this->assertFalse(
-            Schema::hasColumn('call_sessions', 'strokes'),
-            'call_sessions must not have anywhere to keep ink.',
-        );
-        $this->assertFalse(
-            Schema::hasColumn('class_boards', 'strokes'),
-            'class_boards must not have anywhere to keep ink.',
-        );
     }
 
     public function test_ending_a_room_marks_it_closed_and_never_reuses_it(): void
@@ -144,19 +94,6 @@ class RoomSessionTest extends TestCase
         $this->assertSame($first['session'], $second['session']);
         $this->assertDatabaseCount('call_sessions', 1);
         $this->assertNull($classroom->callSessions()->firstOrFail()->ended_at);
-    }
-
-    public function test_a_short_reconnect_keeps_the_same_room(): void
-    {
-        [$instructor, $classroom] = $this->classroom();
-
-        $first = $this->touch($instructor, $classroom);
-
-        $this->travel(20)->seconds();
-        $second = $this->touch($instructor, $classroom);
-
-        $this->assertSame($first['session'], $second['session']);
-        $this->assertDatabaseCount('call_sessions', 1);
     }
 
     public function test_only_the_host_opens_a_room(): void

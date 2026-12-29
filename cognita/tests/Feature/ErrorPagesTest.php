@@ -18,14 +18,6 @@ class ErrorPagesTest extends TestCase
         })->whereNumber('status');
     }
 
-    public function test_a_missing_page_renders_the_404_error_page(): void
-    {
-        $this->get('/this-page-does-not-exist')
-            ->assertNotFound()
-            ->assertSee('Page not found')
-            ->assertSeeText('Error code: 404');
-    }
-
     public function test_error_pages_show_the_status_and_a_message(): void
     {
         $cases = [

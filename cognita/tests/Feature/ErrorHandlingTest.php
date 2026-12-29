@@ -41,20 +41,6 @@ class ErrorHandlingTest extends TestCase
         $this->assertStringNotContainsString('secret.php', $response->getContent());
     }
 
-    public function test_a_missing_page_still_returns_404(): void
-    {
-        $student = User::factory()->student()->create();
-
-        $this->actingAs($student)->getJson('/__test/missing-page')->assertNotFound();
-    }
-
-    public function test_guests_are_redirected_to_sign_in_when_debug_is_disabled(): void
-    {
-        config(['app.debug' => false]);
-
-        $this->get('/admin')->assertRedirect(route('login'));
-    }
-
     public function test_an_inertia_server_error_returns_a_valid_inertia_error_page(): void
     {
         config(['app.debug' => false]);

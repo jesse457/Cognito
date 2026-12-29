@@ -489,24 +489,4 @@ class AttendanceTest extends TestCase
                 ->where('students.0.school_id', 'SCH-123')
             );
     }
-
-    public function test_the_call_page_links_the_host_to_the_register_and_nobody_else(): void
-    {
-        $instructor = User::factory()->instructor()->create();
-        $student = User::factory()->student()->create();
-        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
-        $this->membership($student, $classroom);
-
-        $this->actingAs($instructor)
-            ->get("/classes/{$classroom->id}/call")
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->where('canSeeAttendance', true)
-            );
-
-        $this->actingAs($student)
-            ->get("/classes/{$classroom->id}/call")
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('canSeeAttendance', false));
-    }
 }

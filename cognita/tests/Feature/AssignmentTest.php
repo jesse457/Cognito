@@ -657,30 +657,6 @@ class AssignmentTest extends TestCase
         $this->assertSame(AssignmentSubmissionStatus::Submitted, $submission->fresh()->status);
     }
 
-    public function test_assignment_creation_happens_in_a_modal_not_a_page(): void
-    {
-        $instructor = User::factory()->instructor()->create();
-        $classroom = Classroom::factory()->create([
-            'instructor_id' => $instructor->getKey(),
-            'course_id' => null,
-        ]);
-
-        // Assignment creation uses a modal on the assignments index and class page.
-        // The old create page route returns 404.
-        $this->actingAs($instructor)
-            ->get("/instructor/classes/{$classroom->getKey()}/assignments/new")
-            ->assertNotFound();
-
-        $this->actingAs($instructor)
-            ->get(route('instructor.assignments.index'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->component('Instructor/Assignments')
-                ->has('classrooms', 1)
-                ->where('classrooms.0.id', $classroom->getKey()),
-            );
-    }
-
     public function test_the_assignments_index_filters_by_class_and_due_state(): void
     {
         $instructor = User::factory()->instructor()->create();

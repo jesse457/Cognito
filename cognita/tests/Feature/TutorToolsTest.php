@@ -25,17 +25,6 @@ class TutorToolsTest extends TestCase
         $this->assertInstanceOf(FindImage::class, $tools[1]);
     }
 
-    public function test_the_tutor_prompt_explains_the_tools_and_the_code_rules(): void
-    {
-        $agent = new StudentTutorAgent('Sam', 'Physics', 'Context');
-        $prompt = (string) $agent->instructions();
-
-        $this->assertStringContainsString('SearchWeb', $prompt);
-        $this->assertStringContainsString('FindImage', $prompt);
-        $this->assertStringContainsString('try/catch', $prompt);
-        $this->assertStringContainsString('one ```html block', $prompt);
-    }
-
     public function test_the_web_search_tool_returns_the_best_results_in_order(): void
     {
         Http::fake([

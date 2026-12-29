@@ -8,7 +8,6 @@ use App\Models\Classroom;
 use App\Models\User;
 use App\Services\DrawPermissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class LiveCallTest extends TestCase

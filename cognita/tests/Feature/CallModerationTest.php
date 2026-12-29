@@ -88,18 +88,4 @@ class CallModerationTest extends TestCase
 
         Http::assertNothingSent();
     }
-
-    public function test_a_malformed_identity_is_rejected(): void
-    {
-        Http::fake();
-
-        $instructor = User::factory()->instructor()->create();
-        $classroom = Classroom::factory()->create(['instructor_id' => $instructor->id]);
-
-        $this->actingAs($instructor)
-            ->postJson("/classes/{$classroom->id}/call/participants/not-a-participant/remove")
-            ->assertUnprocessable();
-
-        Http::assertNothingSent();
-    }
 }

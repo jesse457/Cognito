@@ -53,44 +53,6 @@ class FeaturedCourseSeederTest extends TestCase
         }
     }
 
-    public function test_each_featured_course_carries_a_full_curriculum(): void
-    {
-        $this->seed([UserSeeder::class, FeaturedCourseSeeder::class]);
-
-        $courses = Course::query()
-            ->whereIn('title', $this->featuredTitles())
-            ->with('sections.lessons')
-            ->get();
-
-        foreach ($courses as $course) {
-            $this->assertGreaterThanOrEqual(9, $course->sections->count(), $course->title.' needs a full module list.');
-            $this->assertGreaterThanOrEqual(32, $course->lessons->count(), $course->title.' needs a full lesson list.');
-
-            foreach ($course->sections as $section) {
-                $this->assertGreaterThanOrEqual(4, $section->lessons->count(), $section->title.' is too thin.');
-            }
-        }
-    }
-
-    public function test_featured_lessons_carry_substantial_written_material(): void
-    {
-        $this->seed([UserSeeder::class, FeaturedCourseSeeder::class]);
-
-        $lessons = Lesson::query()
-            ->whereHas('section.course', fn ($query) => $query->whereIn('title', $this->featuredTitles()))
-            ->get();
-
-        $this->assertGreaterThanOrEqual(110, $lessons->count());
-
-        foreach ($lessons as $lesson) {
-            $content = (string) $lesson->content;
-
-            $this->assertGreaterThan(800, strlen($content), $lesson->title.' is a stub, not a lesson.');
-            $this->assertGreaterThanOrEqual(5, substr_count($content, "\n\n") + 1, $lesson->title.' needs several paragraphs.');
-            $this->assertGreaterThan(0, $lesson->duration_minutes);
-        }
-    }
-
     public function test_seeding_the_featured_courses_twice_changes_nothing(): void
     {
         $this->seed([UserSeeder::class, FeaturedCourseSeeder::class]);

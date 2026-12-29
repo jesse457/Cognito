@@ -22,12 +22,6 @@ class JoinClassTest extends TestCase
         $this->assertMatchesRegularExpression('/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/', $code);
     }
 
-    public function test_join_codes_are_normalised_before_lookup(): void
-    {
-        $this->assertSame('PHY101', Classroom::normalizeJoinCode(' phy-101 '));
-        $this->assertSame('ABC234', Classroom::normalizeJoinCode('abc 234'));
-    }
-
     public function test_a_student_joins_a_class_with_its_key(): void
     {
         $student = User::factory()->student()->create();

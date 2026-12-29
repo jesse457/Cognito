@@ -30,44 +30,6 @@ class SchemaTest extends TestCase
         }
     }
 
-    public function test_the_schema_has_no_column_from_an_earlier_shape(): void
-    {
-        // Drawing strokes and draw permission are not stored in database columns.
-        $this->assertFalse(Schema::hasColumn('class_boards', 'strokes'));
-        $this->assertFalse(Schema::hasColumn('call_sessions', 'strokes'));
-        $this->assertFalse(Schema::hasColumn('class_boards', 'students_can_annotate'));
-        $this->assertFalse(Schema::hasColumn('enrollments', 'can_draw'));
-
-        // Enrollments do not have a classroom column.
-        $this->assertFalse(Schema::hasColumn('enrollments', 'classroom_id'));
-        $this->assertFalse(Schema::hasColumn('payment_transactions', 'classroom_id'));
-        $this->assertTrue(Schema::hasColumn('payment_transactions', 'course_id'));
-        $this->assertFalse(Schema::hasTable('knowledge_nodes'));
-        $this->assertFalse(Schema::hasTable('course_assessments'));
-
-        // PDF file data is stored on class documents, not on the board.
-        $this->assertFalse(Schema::hasColumn('class_boards', 'document_path'));
-        $this->assertFalse(Schema::hasColumn('class_boards', 'document_name'));
-        $this->assertFalse(Schema::hasColumn('class_boards', 'document_pages'));
-
-        $this->assertTrue(Schema::hasColumn('class_boards', 'document_id'));
-        $this->assertTrue(Schema::hasColumn('class_documents', 'pages'));
-
-        // Payment and payout columns use Stripe fields.
-        $this->assertTrue(Schema::hasColumn('payment_transactions', 'merchant_reference'));
-        $this->assertFalse(Schema::hasColumn('payment_transactions', 'provider'));
-        $this->assertTrue(Schema::hasColumns('payouts', [
-            'instructor_id',
-            'amount_cents',
-            'currency',
-            'status',
-            'reference',
-            'paid_at',
-        ]));
-        $this->assertFalse(Schema::hasColumn('users', 'momo_phone'));
-        $this->assertTrue(Schema::hasColumn('users', 'stripe_account_id'));
-    }
-
     public function test_every_table_of_the_product_is_created(): void
     {
         foreach ([

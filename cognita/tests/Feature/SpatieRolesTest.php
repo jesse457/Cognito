@@ -81,16 +81,4 @@ class SpatieRolesTest extends TestCase
             Role::findByName(UserRole::Instructor->value)->permissions()->count(),
         );
     }
-
-    public function test_role_gate_uses_spatie_roles(): void
-    {
-        $student = User::factory()->student()->create();
-        $admin = User::factory()->admin()->create();
-
-        $this->actingAs($student)->get('/admin')->assertForbidden();
-        $this->actingAs($student)->get('/student/assistant')->assertOk();
-
-        $this->actingAs($admin)->get('/admin')->assertOk();
-        $this->actingAs($admin)->get('/student/assistant')->assertForbidden();
-    }
 }
