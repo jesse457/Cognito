@@ -1,9 +1,10 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { ArrowRight, Eye, EyeSlash, GoogleLogo, GraduationCap, WarningCircle } from '@phosphor-icons/react';
+import { ArrowRight, Eye, EyeSlash, GraduationCap, WarningCircle } from '@phosphor-icons/react';
 import { useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import Button from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
+import GoogleLogo from '@/components/ui/GoogleLogo';
 import { routes } from '@/lib/routes';
 import type { SharedProps } from '@/types';
 
@@ -67,7 +68,7 @@ export default function SignIn({ googleEnabled = false }: { googleEnabled?: bool
                         </div>
                     </div>
                     <p className="mt-3.5 text-[13px] leading-relaxed text-ink-muted">
-                        One account for teaching, studying and joining live classes.
+                        One account for your courses, classes, and progress.
                     </p>
                 </div>
 
@@ -192,7 +193,7 @@ export default function SignIn({ googleEnabled = false }: { googleEnabled?: bool
                             href={routes.googleRedirect}
                             className="btn btn-outline h-10 w-full justify-center text-[13.5px]"
                         >
-                            <GoogleLogo size={17} weight="bold" aria-hidden="true" />
+                            <GoogleLogo />
                             Continue with Google
                         </a>
                     </div>
@@ -204,24 +205,10 @@ export default function SignIn({ googleEnabled = false }: { googleEnabled?: bool
                         href={routes.register}
                         className="font-medium text-brand transition-colors hover:text-brand-strong hover:underline"
                     >
-                        Create a student account
+                        Create an account
                     </Link>
                 </div>
             </div>
-
-            {import.meta.env.DEV ? (
-                <details className="mt-3 rounded-xl border border-line bg-surface/60 px-4 py-3 text-[12px] text-ink-muted">
-                    <summary className="cursor-pointer font-medium text-ink-muted select-none">
-                        Local demo accounts
-                    </summary>
-                    <ul className="mt-2 space-y-1 font-mono text-[11px]">
-                        <li>admin@cognita.test · password</li>
-                        <li>instructor@cognita.test · password</li>
-                        <li>student1@cognita.test · password</li>
-                    </ul>
-                    <p className="mt-2">Class key for the seeded class: PHY101</p>
-                </details>
-            ) : null}
         </>
     );
 }

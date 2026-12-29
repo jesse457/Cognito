@@ -1,8 +1,9 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowRight, GoogleLogo } from '@phosphor-icons/react';
+import { ArrowRight } from '@phosphor-icons/react';
 import type { FormEvent } from 'react';
 import Button from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
+import GoogleLogo from '@/components/ui/GoogleLogo';
 import { routes } from '@/lib/routes';
 
 /**
@@ -30,7 +31,7 @@ export default function Register({ googleEnabled = false }: { googleEnabled?: bo
 
             <div className="card p-5 shadow-float">
                 <h1 className="text-[17px] font-semibold tracking-[-0.02em]">Create your account</h1>
-                <p className="page-sub">Then type the class key your instructor shared to join the room.</p>
+                <p className="page-sub">Set up your account to start courses, join classes, and track your progress.</p>
 
                 <form onSubmit={submit} className="mt-5 flex flex-col gap-4">
                     <Field label="Full name" error={errors.name}>
@@ -113,7 +114,7 @@ export default function Register({ googleEnabled = false }: { googleEnabled?: bo
                             href={routes.googleRedirect}
                             className="btn btn-outline h-10 w-full justify-center text-[13.5px]"
                         >
-                            <GoogleLogo size={17} weight="bold" aria-hidden="true" />
+                            <GoogleLogo />
                             Continue with Google
                         </a>
                     </>

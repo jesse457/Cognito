@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import { Key, Microphone, PenNib } from '@phosphor-icons/react';
+import { ChartLineUp, GraduationCap, UsersThree } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 import { BrandLink, SkipLink } from '@/layouts/chrome';
@@ -8,19 +8,19 @@ import type { SharedProps } from '@/types';
 
 const promises = [
     {
-        icon: Key,
-        title: 'One key per class',
-        body: 'Students type six characters instead of waiting for an invitation.',
+        icon: GraduationCap,
+        title: 'Everything in one workspace',
+        body: 'Courses, classes, assignments, and resources stay together from start to finish.',
     },
     {
-        icon: Microphone,
-        title: 'A room for every class',
-        body: 'Audio, the shared board and attendance are in the same room.',
+        icon: UsersThree,
+        title: 'Built for every role',
+        body: 'Students, instructors, and administrators each get a focused home for their work.',
     },
     {
-        icon: PenNib,
-        title: 'The board belongs to the room',
-        body: 'Drawings from one lesson are not carried into the next lesson.',
+        icon: ChartLineUp,
+        title: 'Progress you can see',
+        body: 'Lessons, attendance, and feedback stay in view so everyone knows what comes next.',
     },
 ];
 
@@ -51,12 +51,12 @@ export default function GuestShell({ children }: { children: ReactNode }) {
                 <div className="mx-auto grid w-full max-w-[1240px] flex-1 grid-cols-1 items-center gap-12 px-5 py-10 sm:px-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-20 lg:py-14">
                     <section className="flex flex-col gap-7">
                         <div className="max-w-[22ch] text-[40px] leading-[1.04] font-semibold tracking-[-0.035em] text-ink sm:text-[54px]">
-                            Every class meets in one place.
+                            Learning and teaching, connected.
                         </div>
 
                         <p className="max-w-[46ch] text-[15px] leading-relaxed text-ink-muted">
-                            Instructors open a class and share a key. Students type it, join the call, and write on the
-                            same board.
+                            Cognita brings courses, live classes, assignments, and progress together in one focused
+                            workspace for students, instructors, and administrators.
                         </p>
                     </section>
 
