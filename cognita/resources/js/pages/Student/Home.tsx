@@ -22,9 +22,10 @@ import SectionCard from '@/components/dashboard/SectionCard';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import LiveChip from '@/components/ui/LiveChip';
+import Pagination from '@/components/ui/Pagination';
 import { routes } from '@/lib/routes';
 import { cn, initialsOf, pluralize } from '@/lib/utils';
-import type { EnrolledCourse, LearningView, StudentClassroom, StudySession, StudyStats } from '@/types';
+import type { EnrolledCourse, Paginated, StudentClassroom, StudySession, StudyStats } from '@/types';
 
 /**
  * Account details shown in the student dashboard overview.
@@ -63,7 +64,7 @@ interface AccountOverview {
  */
 interface StudentHomeProps {
     learning: {
-        courses: Array<{
+        courses: Paginated<{
             id: number;
             title: string;
             completed: number;
@@ -81,7 +82,7 @@ interface StudentHomeProps {
             assignment_id?: number;
             classroom_id?: number;
         }>;
-        stats: { courses: number; completed: number; lessons: number; percent: number };
+        stats: { courses: number; courses_completed: number; completed: number; lessons: number; percent: number };
     };
     overview: AccountOverview;
     stats: StudyStats;
@@ -118,7 +119,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
     const form = useForm({ key: '' });
 
     const live = classrooms.filter((classroom) => classroom.live);
-    const completedCourses = learning.courses.filter((course) => course.percent >= 100).length;
+    const completedCourses = learning.stats.courses_completed;
     const firstName = overview.name.split(' ')[0] ?? overview.name;
     const timeInClass = stats.time_in_class.replace(' h ', 'h ').replace(' min', 'm');
 
@@ -277,7 +278,9 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                                                 href={
                                                     locked && classroom.payment.course_id !== null
                                                         ? routes.student.coursePayment(classroom.payment.course_id)
-                                                        : routes.call(classroom.id)
+                                                        : classroom.live
+                                                          ? routes.call(classroom.id)
+                                                          : routes.student.classroom(classroom.id)
                                                 }
                                                 className={cn(
                                                     'btn btn-sm shrink-0',
@@ -290,10 +293,12 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                                             >
                                                 {locked ? (
                                                     <LockSimple size={13} aria-hidden="true" />
-                                                ) : (
+                                                ) : classroom.live ? (
                                                     <Play size={12} weight="fill" aria-hidden="true" />
+                                                ) : (
+                                                    <ArrowRight size={13} weight="bold" aria-hidden="true" />
                                                 )}
-                                                {locked ? 'Pay' : classroom.live ? 'Join' : 'Start live class'}
+                                                {locked ? 'Pay' : classroom.live ? 'Join' : 'Open class'}
                                             </Link>
                                         </li>
                                     );
@@ -318,7 +323,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                     >
                         <CourseTable
                             detailLabel="Lessons"
-                            rows={learning.courses.map((course) => ({
+                            rows={learning.courses.data.map((course) => ({
                                 id: course.id,
                                 title: course.title,
                                 percent: course.percent,
@@ -327,6 +332,7 @@ export default function StudentHome({ learning, overview, stats, classrooms, rec
                             }))}
                             empty="No courses yet. Start in the community course library."
                         />
+                        <Pagination paginator={learning.courses} ariaLabel="Courses pagination" />
                     </SectionCard>
                 </div>
 

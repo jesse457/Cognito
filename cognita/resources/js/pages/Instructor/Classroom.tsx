@@ -88,7 +88,8 @@ interface ClassroomPageProps {
     courses: Array<{ id: number; title: string }>;
     sessions: Paginated<ClassSession>;
     assignments: Paginated<ClassAssignmentView>;
-    materials: ClassMaterial[];
+    materials: Paginated<ClassMaterial>;
+    material_options: ClassMaterial[];
 }
 
 /**
@@ -117,6 +118,7 @@ export default function InstructorClassroom({
     sessions,
     assignments,
     materials,
+    material_options,
 }: ClassroomPageProps) {
     const [confirming, setConfirming] = useState(false);
     const [creatingAssignment, setCreatingAssignment] = useState(false);
@@ -620,7 +622,7 @@ export default function InstructorClassroom({
                                 schedule the session.
                             </p>
                         </div>
-                        <span className="chip chip-neutral">{pluralize(materials.length, 'file')}</span>
+                        <span className="chip chip-neutral">{pluralize(materials.total, 'file')}</span>
                     </div>
 
                     <form onSubmit={uploadMaterial} className="flex flex-col gap-3 border-b border-line px-4 py-4">
@@ -651,14 +653,15 @@ export default function InstructorClassroom({
                         </Button>
                     </form>
 
-                    {materials.length === 0 ? (
+                    {materials.total === 0 ? (
                         <EmptyState
                             title="No materials yet"
                             body="Upload a PDF, then select it when you schedule a session. Students see the download on their class page before the room opens."
                         />
                     ) : (
+                        <>
                         <ul className="divide-y divide-line">
-                            {materials.map((material) => (
+                            {materials.data.map((material) => (
                                 <li key={material.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                                     <FilePdf size={18} aria-hidden="true" className="shrink-0 text-brand" />
                                     <div className="min-w-0 flex-1">
@@ -691,6 +694,8 @@ export default function InstructorClassroom({
                                 </li>
                             ))}
                         </ul>
+                        <Pagination paginator={materials} ariaLabel="Materials pagination" />
+                        </>
                     )}
                 </section>
 
@@ -1064,13 +1069,13 @@ export default function InstructorClassroom({
 
                     <fieldset>
                         <legend className="label">Materials to read before the session</legend>
-                        {materials.length === 0 ? (
+                        {material_options.length === 0 ? (
                             <p className="hint mt-1">
                                 Upload a PDF in the Materials section, then attach it here.
                             </p>
                         ) : (
                             <div className="mt-2 flex flex-wrap gap-2">
-                                {materials.map((material) => {
+                                {material_options.map((material) => {
                                     const picked = schedule.data.document_ids.includes(material.id);
 
                                     return (

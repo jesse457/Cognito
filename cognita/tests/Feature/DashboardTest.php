@@ -75,8 +75,8 @@ class DashboardTest extends TestCase
                 ->where('classrooms.0.live', true)
                 ->where('classrooms.0.in_call', 1)
                 ->where('classrooms.0.last_session', 'The room is currently open.')
-                ->where('courses.0.students', 1)
-                ->where('courses.0.classrooms_count', 1)
+                ->where('courses.data.0.students', 1)
+                ->where('courses.data.0.classrooms_count', 1)
                 ->has('activity', 2)
                 ->where('activity.0.kind', 'call')
                 ->where('activity.0.title', $student->name.' joined a call')
@@ -147,9 +147,9 @@ class DashboardTest extends TestCase
             ->get('/instructor')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('learning.courses.0.completed', 1)
-                ->where('learning.courses.0.total', 2)
-                ->where('learning.courses.0.percent', 50)
+                ->where('learning.courses.data.0.completed', 1)
+                ->where('learning.courses.data.0.total', 2)
+                ->where('learning.courses.data.0.percent', 50)
                 ->where('learning.stats.percent', 50)
             );
     }
@@ -164,9 +164,9 @@ class DashboardTest extends TestCase
             ->get('/instructor')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('learning.courses.0.completed', 0)
-                ->where('learning.courses.0.total', 0)
-                ->where('learning.courses.0.percent', 0)
+                ->where('learning.courses.data.0.completed', 0)
+                ->where('learning.courses.data.0.total', 0)
+                ->where('learning.courses.data.0.percent', 0)
                 ->where('learning.stats.percent', 0)
             );
     }

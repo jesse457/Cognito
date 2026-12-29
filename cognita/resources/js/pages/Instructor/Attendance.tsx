@@ -15,10 +15,12 @@ import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import EmptyState from '@/components/ui/EmptyState';
 import DateTimePicker from '@/components/ui/DateTimePicker';
 import KeyChip from '@/components/ui/KeyChip';
+import Pagination from '@/components/ui/Pagination';
 import { Field } from '@/components/ui/Field';
 import Select from '@/components/ui/Select';
 import { routes } from '@/lib/routes';
 import { cn, pluralize } from '@/lib/utils';
+import type { Paginated } from '@/types';
 
 type AttendanceMode = 'day' | 'session' | 'aggregate';
 
@@ -77,7 +79,7 @@ interface Props {
         total: number;
         total_sessions?: number | null;
         session?: SessionRef | null;
-        rows: AttendanceRow[];
+        rows: Paginated<AttendanceRow>;
     };
     today: string;
 }
@@ -322,43 +324,78 @@ export default function InstructorAttendance({
                         body="Once the instructor opens the room, each session gets its own printable register here."
                     />
                 ) : (
-                    <div className="table-wrap">
-                        <table key={mode} className="table motion-safe:animate-[table-in_220ms_ease-out]">
-                            <thead>
-                                <tr>
-                                    <th className="th">Student</th>
-                                    {classroom.requires_school_id ? (
-                                        <th className="th">{classroom.school_id_label}</th>
-                                    ) : null}
-                                    {columns.map((col) => (
-                                        <th key={col.key} className="th">
-                                            {col.header}
-                                        </th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {report.rows.map((row) => (
-                                    <tr key={row.id} className="row-hover">
-                                        <td className="td">
-                                            <span className="block font-medium text-ink">
-                                                {row.display_name ?? row.name}
-                                            </span>
-                                            <span className="block text-xs text-ink-soft">{row.email}</span>
-                                        </td>
+                    <>
+                        <div className="table-wrap hidden sm:block">
+                            <table key={mode} className="table motion-safe:animate-[table-in_220ms_ease-out]">
+                                <thead>
+                                    <tr>
+                                        <th className="th">Student</th>
                                         {classroom.requires_school_id ? (
-                                            <td className="td tabular">{row.school_id ?? '—'}</td>
+                                            <th className="th">{classroom.school_id_label}</th>
                                         ) : null}
                                         {columns.map((col) => (
-                                            <td key={col.key} className={cn('td', col.numeric && 'tabular')}>
-                                                {col.render(row)}
-                                            </td>
+                                            <th key={col.key} className="th">
+                                                {col.header}
+                                            </th>
                                         ))}
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                                </thead>
+                                <tbody>
+                                    {report.rows.data.map((row) => (
+                                        <tr key={row.id} className="row-hover">
+                                            <td className="td">
+                                                <span className="block font-medium text-ink">
+                                                    {row.display_name ?? row.name}
+                                                </span>
+                                                <span className="block text-xs text-ink-soft">{row.email}</span>
+                                            </td>
+                                            {classroom.requires_school_id ? (
+                                                <td className="td tabular">{row.school_id ?? '—'}</td>
+                                            ) : null}
+                                            {columns.map((col) => (
+                                                <td key={col.key} className={cn('td', col.numeric && 'tabular')}>
+                                                    {col.render(row)}
+                                                </td>
+                                            ))}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <ul className="divide-y divide-line sm:hidden">
+                            {report.rows.data.map((row) => (
+                                <li key={row.id} className="px-4 py-3.5">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <p className="truncate text-[13.5px] font-medium text-ink">
+                                                {row.display_name ?? row.name}
+                                            </p>
+                                            <p className="truncate text-xs text-ink-soft">{row.email}</p>
+                                            {classroom.requires_school_id ? (
+                                                <p className="mt-1 text-xs text-ink-soft">
+                                                    {classroom.school_id_label}: {row.school_id ?? '—'}
+                                                </p>
+                                            ) : null}
+                                        </div>
+                                        {columns[0]?.key === 'status' ? columns[0].render(row) : null}
+                                    </div>
+                                    <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-line/70 pt-3 text-[12px]">
+                                        {columns.map((col) => (
+                                            <div key={col.key}>
+                                                <dt className="text-ink-soft">{col.header}</dt>
+                                                <dd className="mt-0.5 font-medium text-ink tabular">
+                                                    {col.render(row)}
+                                                </dd>
+                                            </div>
+                                        ))}
+                                    </dl>
+                                </li>
+                            ))}
+                        </ul>
+
+                        <Pagination paginator={report.rows} ariaLabel="Attendance pagination" />
+                    </>
                 )}
             </section>
 

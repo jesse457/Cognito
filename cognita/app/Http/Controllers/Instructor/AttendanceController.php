@@ -176,7 +176,7 @@ class AttendanceController extends Controller
                 'total' => count($report['rows']),
                 'total_sessions' => $report['total_sessions'] ?? null,
                 'session' => $report['session'] ?? null,
-                'rows' => $report['rows'],
+                'rows' => $this->paginateCollection(collect($report['rows']), $request),
             ],
             'today' => now()->toDateString(),
         ]);

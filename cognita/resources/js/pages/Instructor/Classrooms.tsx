@@ -257,7 +257,7 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                     />
                 ) : (
                     <>
-                    <div className="table-wrap">
+                    <div className="table-wrap hidden sm:block">
                         <table className="table">
                             <thead>
                                 <tr>
@@ -311,6 +311,58 @@ export default function InstructorClassrooms({ filters, stats, courses, classroo
                             </tbody>
                         </table>
                     </div>
+
+                    <ul className="divide-y divide-line sm:hidden">
+                        {classrooms.data.map((classroom) => (
+                            <li key={classroom.id} className={cn('px-4 py-3.5', classroom.live && 'bg-live/5')}>
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <Link
+                                                href={routes.instructor.classroom(classroom.id)}
+                                                className="truncate text-[13.5px] font-semibold tracking-[-0.01em] text-ink hover:text-brand"
+                                            >
+                                                {classroom.name}
+                                            </Link>
+                                            {classroom.live ? <LiveChip label="Live" /> : null}
+                                        </div>
+                                        <p className="meta mt-0.5 truncate">{classroom.course ?? 'Standalone class'}</p>
+                                        <p className="meta mt-0.5 truncate">Last session {classroom.last_session}</p>
+                                    </div>
+                                    <KeyChip code={classroom.join_code} compact />
+                                </div>
+
+                                <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-line/70 pt-3 text-[12px]">
+                                    <div>
+                                        <dt className="text-ink-soft">Students</dt>
+                                        <dd className="mt-0.5 font-medium text-ink tabular">{classroom.members}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-ink-soft">In call</dt>
+                                        <dd className="mt-0.5 font-medium text-ink tabular">{classroom.in_call > 0 ? classroom.in_call : '-'}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-ink-soft">Files</dt>
+                                        <dd className="mt-0.5 font-medium text-ink tabular">{classroom.materials}</dd>
+                                    </div>
+                                </dl>
+
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                    <Link href={routes.instructor.classroom(classroom.id)} className="btn btn-outline btn-sm min-h-9 flex-1 justify-center">
+                                        Open class
+                                        <ArrowRight size={13} weight="bold" aria-hidden="true" />
+                                    </Link>
+                                    <Link
+                                        href={routes.call(classroom.id)}
+                                        className="btn btn-primary btn-sm min-h-9 flex-1 justify-center"
+                                    >
+                                        <Microphone size={15} weight="duotone" aria-hidden="true" />
+                                        {classroom.live ? 'Join live class' : 'Start live class'}
+                                    </Link>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
                     <Pagination paginator={classrooms} />
                     </>
                 )}

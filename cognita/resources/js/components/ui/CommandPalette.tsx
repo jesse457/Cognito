@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { ArrowRight, MagnifyingGlass } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Modal from '@/components/ui/Modal';
 import { useSidebar } from '@/context/SidebarContext';
 import { appPages } from '@/lib/pages';
 import { cn } from '@/lib/utils';
@@ -74,9 +75,6 @@ export default function CommandPalette({ open, onOpenChange }: CommandPalettePro
                 onOpenChange(!open);
             }
 
-            if (open && event.key === 'Escape') {
-                onOpenChange(false);
-            }
         }
 
         window.addEventListener('keydown', onKey);
@@ -134,15 +132,16 @@ export default function CommandPalette({ open, onOpenChange }: CommandPalettePro
     let lastGroup = '';
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-start justify-center px-4 pt-[10dvh]" role="dialog" aria-modal="true" aria-label="Quick navigation">
-            <button
-                type="button"
-                className="fade-in fixed inset-0 cursor-default bg-ink/40 backdrop-blur-sm"
-                aria-label="Close quick navigation"
-                onClick={() => onOpenChange(false)}
-            />
-
-            <div className="dialog-in relative flex max-h-[78dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-float">
+        <Modal
+            open={open}
+            title="Quick navigation"
+            ariaLabel="Quick navigation"
+            onClose={() => onOpenChange(false)}
+            hideHeader
+            size="xl"
+            className="max-h-[78dvh] max-w-xl"
+            bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
+        >
                 <div className="flex items-center gap-2.5 border-b border-line px-4">
                     <MagnifyingGlass size={17} className="shrink-0 text-ink-soft" aria-hidden="true" />
                     <input
@@ -218,7 +217,6 @@ export default function CommandPalette({ open, onOpenChange }: CommandPalettePro
                         <span className="kbd">esc</span> close
                     </span>
                 </div>
-            </div>
-        </div>
+        </Modal>
     );
 }

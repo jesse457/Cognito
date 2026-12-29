@@ -184,6 +184,15 @@ class ClassroomController extends Controller
         $paid = $courseEnrollments->filter(fn ($enrollment): bool => $enrollment->isPaid())->count();
         $pending = $courseEnrollments->filter(fn ($enrollment): bool => $enrollment->isPending())->count();
 
+        $materialRows = $classroom->documents()
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(static fn (ClassDocument $document): array => [
+                ...$document->materialReference(),
+                'added' => HumanTime::ago($document->created_at),
+            ])
+            ->values();
+
         return Inertia::render('Instructor/Classroom', [
             'classroom' => [
                 'id' => (int) $classroom->getKey(),
@@ -223,15 +232,13 @@ class ClassroomController extends Controller
                 ->all(),
             'sessions' => $this->sessions($classroom),
             'assignments' => $this->assignments($classroom),
-            'materials' => $classroom->documents()
-                ->orderByDesc('created_at')
-                ->get()
-                ->map(static fn (ClassDocument $document): array => [
-                    ...$document->materialReference(),
-                    'added' => HumanTime::ago($document->created_at),
-                ])
-                ->values()
-                ->all(),
+            'materials' => $this->paginateCollection(
+                $materialRows,
+                $request,
+                self::LIST_PER_PAGE,
+                'materials_page',
+            ),
+            'material_options' => $materialRows->all(),
         ]);
     }
 

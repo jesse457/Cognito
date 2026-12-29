@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { ThemeProvider } from '@/hooks/useTheme';
 import { notify } from '@/lib/alerts';
 import { errorCodeSuffix } from '@/lib/http';
+import ModalHost from '@/components/ui/ModalHost';
 import DashboardShell from '@/layouts/DashboardShell';
 import EditorShell from '@/layouts/EditorShell';
 import GuestShell from '@/layouts/GuestShell';
@@ -111,6 +112,7 @@ createInertiaApp({
         createRoot(el).render(
             <ThemeProvider>
                 <App {...props} />
+                <ModalHost />
             </ThemeProvider>,
         );
     },

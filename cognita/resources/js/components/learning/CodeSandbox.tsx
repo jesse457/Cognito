@@ -1,7 +1,7 @@
 import { ArrowsOut, Check, Code, Copy, Play, WarningCircle, X } from '@phosphor-icons/react';
-import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { copyText, cn, focusableWithin } from '@/lib/utils';
+import { useEffect, useState } from 'react';
+import Modal from '@/components/ui/Modal';
+import { copyText, cn } from '@/lib/utils';
 
 interface CodeSandboxProps {
     language: string;
@@ -52,40 +52,18 @@ export default function CodeSandbox({ language, code }: CodeSandboxProps) {
     const [showCode, setShowCode] = useState(!runnable);
     const [runs, setRuns] = useState(0);
     const [expanded, setExpanded] = useState(false);
-    const shellRef = useRef<HTMLDivElement | null>(null);
-    const exitRef = useRef<HTMLButtonElement | null>(null);
+    const [expandedMounted, setExpandedMounted] = useState(false);
+    const showExpanded = expanded || expandedMounted;
+
+    useEffect(() => {
+        if (expanded) {
+            setExpandedMounted(true);
+        }
+    }, [expanded]);
 
     useEffect(() => {
         if (!expanded) {
             return;
-        }
-
-        function onKey(event: KeyboardEvent): void {
-            if (event.key === 'Escape') {
-                setExpanded(false);
-
-                return;
-            }
-
-            if (event.key !== 'Tab') {
-                return;
-            }
-
-            const items = focusableWithin(shellRef.current);
-            const first = items[0];
-            const last = items[items.length - 1];
-
-            if (first === undefined || last === undefined) {
-                return;
-            }
-
-            if (event.shiftKey && document.activeElement === first) {
-                event.preventDefault();
-                last.focus();
-            } else if (!event.shiftKey && document.activeElement === last) {
-                event.preventDefault();
-                first.focus();
-            }
         }
 
         function onMessage(event: MessageEvent): void {
@@ -94,21 +72,9 @@ export default function CodeSandbox({ language, code }: CodeSandboxProps) {
             }
         }
 
-        const previousOverflow = document.body.style.overflow;
-
-        document.body.style.overflow = 'hidden';
-        document.addEventListener('keydown', onKey);
         window.addEventListener('message', onMessage);
 
-        const frame = window.requestAnimationFrame(() => exitRef.current?.focus());
-
-        return () => {
-            window.cancelAnimationFrame(frame);
-            document.body.style.overflow = previousOverflow;
-            document.removeEventListener('keydown', onKey);
-            window.removeEventListener('message', onMessage);
-            window.requestAnimationFrame(() => exitRef.current?.focus());
-        };
+        return () => window.removeEventListener('message', onMessage);
     }, [expanded]);
 
     async function copy(): Promise<void> {
@@ -128,12 +94,10 @@ export default function CodeSandbox({ language, code }: CodeSandboxProps) {
 
     const shell = (
         <div
-            ref={shellRef}
-            className={cn('demo-shell demo-in', expanded && 'demo-expanded')}
-            role={expanded ? 'dialog' : undefined}
-            aria-modal={expanded ? true : undefined}
-            aria-label={expanded ? `${label} demo` : undefined}
-            tabIndex={expanded ? -1 : undefined}
+            className={cn(
+                'demo-shell demo-in',
+                showExpanded && 'demo-expanded h-full rounded-none border-0 shadow-none',
+            )}
         >
             <div className="demo-bar">
                 <div className="flex min-w-0 items-center gap-2">
@@ -191,15 +155,15 @@ export default function CodeSandbox({ language, code }: CodeSandboxProps) {
                     </button>
                     {runnable ? (
                         <button
-                            ref={exitRef}
                             type="button"
+                            data-autofocus={showExpanded ? true : undefined}
                             onClick={() => setExpanded((current) => !current)}
                             className="demo-action"
-                            title={expanded ? 'Close the full screen demo.' : 'Open the demo in full screen.'}
-                            aria-label={expanded ? 'Close the full screen demo.' : 'Open the demo in full screen.'}
-                            aria-expanded={expanded}
+                            title={showExpanded ? 'Close the full screen demo.' : 'Open the demo in full screen.'}
+                            aria-label={showExpanded ? 'Close the full screen demo.' : 'Open the demo in full screen.'}
+                            aria-expanded={showExpanded}
                         >
-                            {expanded ? (
+                            {showExpanded ? (
                                 <X size={13} aria-hidden="true" />
                             ) : (
                                 <ArrowsOut size={13} aria-hidden="true" />
@@ -230,7 +194,7 @@ export default function CodeSandbox({ language, code }: CodeSandboxProps) {
                             title={`${label} interactive demo`}
                             sandbox="allow-scripts"
                             srcDoc={buildDocument(key, code)}
-                            className={cn('w-full bg-white', expanded ? 'h-full' : showCode ? 'h-72' : 'h-96')}
+                            className={cn('w-full bg-white', showExpanded ? 'h-full' : showCode ? 'h-72' : 'h-96')}
                         />
                     </div>
                     <div className="demo-stage-foot">
@@ -266,20 +230,25 @@ export default function CodeSandbox({ language, code }: CodeSandboxProps) {
         </div>
     );
 
-    if (!expanded) {
+    if (!showExpanded) {
         return shell;
     }
 
-    return createPortal(
-        <>
-            <div
-                className="fixed inset-0 z-[89] bg-ink/50 backdrop-blur-sm"
-                aria-hidden="true"
-                onClick={() => setExpanded(false)}
-            />
+    return (
+        <Modal
+            open={expanded}
+            onClose={() => setExpanded(false)}
+            onClosed={() => setExpandedMounted(false)}
+            hideHeader
+            size="full"
+            ariaLabel={`${label} demo`}
+            rootClassName="items-center p-2 sm:p-4"
+            className="h-[calc(100dvh-1rem)] max-h-none w-full max-w-none rounded-xl sm:h-[calc(100dvh-2rem)] sm:max-w-none"
+            bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
+            backdropClassName="bg-ink/50"
+        >
             {shell}
-        </>,
-        document.body,
+        </Modal>
     );
 }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Student;
 
 use App\Enums\LessonProgressStatus;
+use App\Http\Controllers\Concerns\PaginatesCollections;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
 use App\Models\CallSession;
@@ -29,6 +30,7 @@ use Inertia\Response;
  */
 class HomeController extends Controller
 {
+    use PaginatesCollections;
     /** How far back the "recent attendance" history and session count look. */
     private const HISTORY_DAYS = 30;
 
@@ -64,9 +66,11 @@ class HomeController extends Controller
         $history = $this->history($student, $classroomIds);
         $lastAttended = $this->lastAttended($student, $classroomIds);
         $nextSessions = $this->rooms->nextScheduledAmong($classroomIds);
+        $learning = $this->learning->forStudent($student);
+        $learning['courses'] = $this->paginateCollection(collect($learning['courses']), $request, 5, 'courses_page');
 
         return Inertia::render('Student/Home', [
-            'learning' => $this->learning->forStudent($student),
+            'learning' => $learning,
             'overview' => $this->overview($student),
             'stats' => [
                 'classes' => $classrooms->count(),

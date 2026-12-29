@@ -59,8 +59,8 @@ class SessionMaterialsTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Instructor/Classroom')
-                ->has('materials', 1)
-                ->where('materials.0.name', 'notes.pdf')
+                ->has('materials.data', 1)
+                ->where('materials.data.0.name', 'notes.pdf')
             );
     }
 
@@ -164,9 +164,9 @@ class SessionMaterialsTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Classroom')
-                ->where('sessions.0.state', 'waiting')
-                ->where('sessions.0.materials.0.name', 'notes.pdf')
-                ->where('sessions.0.materials.0.classroom_id', $classroom->id)
+                ->where('sessions.data.0.state', 'waiting')
+                ->where('sessions.data.0.materials.0.name', 'notes.pdf')
+                ->where('sessions.data.0.materials.0.classroom_id', $classroom->id)
             );
 
         $this->actingAs($student)

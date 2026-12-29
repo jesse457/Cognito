@@ -109,6 +109,7 @@ class LearningOverview
             'tasks' => array_slice($tasks, 0, 8),
             'stats' => [
                 'courses' => count($overview),
+                'courses_completed' => count(array_filter($overview, static fn (array $course): bool => $course['percent'] >= 100)),
                 'completed' => $completedTotal,
                 'lessons' => $lessonTotal,
                 'percent' => $lessonTotal > 0 ? (int) round($completedTotal / $lessonTotal * 100) : 0,

@@ -630,7 +630,7 @@ html.dark {
     }
 
     .demo-expanded {
-        @apply fixed inset-2 z-[90] flex flex-col rounded-xl shadow-float sm:inset-4;
+        @apply flex h-full min-h-0 flex-col;
     }
 
     .demo-bar {

@@ -258,7 +258,7 @@ export default function InstructorAttendanceOverview({ filters, stats, report }:
                     />
                 ) : (
                     <>
-                    <div className="table-wrap">
+                    <div className="table-wrap hidden sm:block">
                         <table className="table">
                             <thead>
                                 <tr>
@@ -280,6 +280,68 @@ export default function InstructorAttendanceOverview({ filters, stats, report }:
                             </tbody>
                         </table>
                     </div>
+
+                    <ul className="divide-y divide-line sm:hidden">
+                        {report.rows.data.map((row) => (
+                            <li key={row.id} className="px-4 py-3.5">
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <Link
+                                            href={routes.instructor.classroom(row.id)}
+                                            className="block truncate text-[13.5px] font-medium text-ink hover:text-brand"
+                                        >
+                                            {row.name}
+                                        </Link>
+                                        <p className="meta mt-0.5 truncate">{row.course ?? 'Unassigned course'}</p>
+                                    </div>
+                                    {row.live ? (
+                                        <span className="chip chip-live shrink-0">
+                                            <span className="live-dot" aria-hidden="true" />
+                                            Live
+                                        </span>
+                                    ) : (
+                                        <span className="chip chip-neutral shrink-0">Closed</span>
+                                    )}
+                                </div>
+
+                                <dl className="mt-3 grid grid-cols-4 gap-2 border-t border-line/70 pt-3 text-[12px]">
+                                    <div>
+                                        <dt className="text-ink-soft">Enrolled</dt>
+                                        <dd className="mt-0.5 font-medium text-ink tabular">{row.members}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-ink-soft">Present</dt>
+                                        <dd className="mt-0.5 font-medium text-ink tabular">{row.present}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-ink-soft">Absent</dt>
+                                        <dd className="mt-0.5 font-medium text-ink tabular">{row.absent}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-ink-soft">Rate</dt>
+                                        <dd className="mt-0.5 font-medium text-ink tabular">{row.rate === null ? '—' : `${row.rate}%`}</dd>
+                                    </div>
+                                </dl>
+
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                    <Link
+                                        href={routes.instructor.classroomAttendance(row.id, row.date)}
+                                        className="btn btn-outline btn-sm min-h-9 flex-1 justify-center"
+                                    >
+                                        Register
+                                    </Link>
+                                    <Link
+                                        href={routes.call(row.id)}
+                                        className="btn btn-quiet btn-sm min-h-9 flex-1 justify-center"
+                                        aria-label={`Start live class for ${row.name}`}
+                                    >
+                                        <Microphone size={14} weight="duotone" aria-hidden="true" />
+                                        Start live class
+                                    </Link>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
                     <Pagination paginator={report.rows} />
                     </>
                 )}

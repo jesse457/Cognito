@@ -175,7 +175,7 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
                         />
                     ) : (
                         <>
-                        <div className="table-wrap">
+                        <div className="table-wrap hidden sm:block">
                             <table className="table">
                                 <thead>
                                     <tr>
@@ -209,7 +209,7 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
                                                 <Link
                                                     href={routes.call(session.classroom_id)}
                                                     className="btn btn-quiet btn-sm"
-                                                    aria-label={`Start live class for ${session.classroom}`}
+                                                    aria-label={`Rejoin live class for ${session.classroom}`}
                                                 >
                                                     Rejoin
                                                     <ArrowRight size={13} weight="bold" aria-hidden="true" />
@@ -220,6 +220,42 @@ export default function StudentAttendance({ filters, summary, classrooms, sessio
                                 </tbody>
                             </table>
                         </div>
+
+                        <ul className="divide-y divide-line sm:hidden">
+                            {sessions.data.map((session) => (
+                                <li key={session.id} className="px-4 py-3.5">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <Link
+                                                href={routes.student.classroom(session.classroom_id)}
+                                                className="block truncate text-[13.5px] font-medium text-ink hover:text-brand"
+                                            >
+                                                {session.classroom}
+                                            </Link>
+                                            <p className="meta mt-0.5">{session.when}</p>
+                                        </div>
+                                        {session.live ? (
+                                            <LiveChip label="In the call" />
+                                        ) : (
+                                            <span className="chip chip-neutral">Completed</span>
+                                        )}
+                                    </div>
+                                    <div className="mt-3 flex items-center justify-between gap-3 border-t border-line/70 pt-3">
+                                        <span className="text-[12px] text-ink-muted">
+                                            In class <span className="font-medium text-ink tabular">{session.duration}</span>
+                                        </span>
+                                        <Link
+                                            href={routes.call(session.classroom_id)}
+                                            className="btn btn-quiet btn-sm min-h-9"
+                                            aria-label={`Rejoin live class for ${session.classroom}`}
+                                        >
+                                            Rejoin
+                                            <ArrowRight size={13} weight="bold" aria-hidden="true" />
+                                        </Link>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
                         <Pagination paginator={sessions} />
                         </>
                     )}

@@ -303,10 +303,10 @@ class AttendanceTest extends TestCase
                 ->where('report.present', 1)
                 ->where('report.absent', 1)
                 ->where('report.total', 2)
-                ->has('report.rows', 2)
-                ->where('report.rows.0.status', 'Present')
-                ->where('report.rows.1.status', 'Absent')
-                ->where('report.rows.0.duration_seconds', 0)
+                ->has('report.rows.data', 2)
+                ->where('report.rows.data.0.status', 'Present')
+                ->where('report.rows.data.1.status', 'Absent')
+                ->where('report.rows.data.0.duration_seconds', 0)
 
             );
     }
@@ -330,7 +330,7 @@ class AttendanceTest extends TestCase
                 ->where('report.date', $yesterday)
                 ->where('report.present', 0)
                 ->where('report.absent', 1)
-                ->where('report.rows.0.status', 'Absent')
+                ->where('report.rows.data.0.status', 'Absent')
             );
 
         // An invalid date falls back to today.
@@ -401,8 +401,8 @@ class AttendanceTest extends TestCase
                 ->where('report.session.id', $first->id)
                 ->where('report.present', 1)
                 ->where('report.absent', 1)
-                ->where('report.rows.0.status', 'Present')
-                ->where('report.rows.1.status', 'Absent')
+                ->where('report.rows.data.0.status', 'Present')
+                ->where('report.rows.data.1.status', 'Absent')
                 ->has('sessions', 2)
             );
 
@@ -442,10 +442,10 @@ class AttendanceTest extends TestCase
                 ->where('mode', 'aggregate')
                 ->where('report.mode', 'aggregate')
                 ->where('report.total_sessions', 2)
-                ->where('report.rows.0.sessions_attended', 2)
-                ->where('report.rows.0.rate', 100)
-                ->where('report.rows.1.sessions_attended', 1)
-                ->where('report.rows.1.rate', 50)
+                ->where('report.rows.data.0.sessions_attended', 2)
+                ->where('report.rows.data.0.rate', 100)
+                ->where('report.rows.data.1.sessions_attended', 1)
+                ->where('report.rows.data.1.rate', 50)
             );
 
         $this->actingAs($instructor)
@@ -476,9 +476,9 @@ class AttendanceTest extends TestCase
             ->get("/instructor/classes/{$classroom->id}/attendance")
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('report.rows.0.name', 'Ana Alvarez')
-                ->where('report.rows.0.display_name', 'Ana Alvarez (SCH-123)')
-                ->where('report.rows.0.school_id', 'SCH-123')
+                ->where('report.rows.data.0.name', 'Ana Alvarez')
+                ->where('report.rows.data.0.display_name', 'Ana Alvarez (SCH-123)')
+                ->where('report.rows.data.0.school_id', 'SCH-123')
             );
 
         $this->actingAs($instructor)

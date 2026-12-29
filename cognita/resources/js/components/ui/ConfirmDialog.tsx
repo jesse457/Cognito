@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
-import { confirmAction } from '@/lib/alerts';
+import { useEffect, useState } from 'react';
+import Button from '@/components/ui/Button';
+import Modal from '@/components/ui/Modal';
 
 /**
- * A confirmation request rendered as a SweetAlert2 dialog.
+ * A confirmation request rendered with the base modal.
  *
  * @property title - Question shown as the dialog headline.
  * @property description - Optional sentence explaining the action.
@@ -19,13 +20,15 @@ export interface ConfirmRequest {
 }
 
 /**
- * Shows a ConfirmRequest as a SweetAlert2 dialog and reports the outcome
- * through the request callbacks.
+ * Shows a ConfirmRequest using the shared modal UI.
+ *
+ * The closing animation keeps the last request visible while the dialog
+ * fades out.
  *
  * @param props - The active request (or null) and the close callback.
  * @param props.request - Confirmation to show, or null when none is pending.
  * @param props.onClose - Called after the dialog closes, whatever the answer.
- * @returns Nothing. The dialog is rendered by SweetAlert2 outside React.
+ * @returns The confirmation modal.
  */
 export default function ConfirmDialog({
     request,
@@ -34,29 +37,49 @@ export default function ConfirmDialog({
     request: ConfirmRequest | null;
     onClose: () => void;
 }) {
-    const handled = useRef<ConfirmRequest | null>(null);
+    const [shown, setShown] = useState<ConfirmRequest | null>(request);
 
     useEffect(() => {
-        if (request === null || handled.current === request) {
-            return;
+        if (request !== null) {
+            setShown(request);
+        }
+    }, [request]);
+
+    function finish(confirmed: boolean): void {
+        if (confirmed && shown !== null) {
+            shown.onConfirm();
         }
 
-        handled.current = request;
+        onClose();
+    }
 
-        void confirmAction({
-            title: request.title,
-            text: request.description,
-            confirmLabel: request.confirmLabel ?? 'Confirm',
-            cancelLabel: 'Cancel',
-            danger: request.tone === 'danger',
-        }).then((confirmed) => {
-            if (confirmed) {
-                request.onConfirm();
+    return (
+        <Modal
+            open={request !== null}
+            title={shown?.title ?? 'Confirm'}
+            description={shown?.description}
+            onClose={() => finish(false)}
+            size="sm"
+            footer={
+                <div className="flex justify-end gap-2">
+                    <Button
+                        variant="outline"
+                        data-autofocus={shown?.tone === 'danger' ? true : undefined}
+                        onClick={() => finish(false)}
+                    >
+                        Cancel
+                    </Button>
+                    <Button
+                        variant={shown?.tone === 'danger' ? 'danger' : 'primary'}
+                        data-autofocus={shown?.tone !== 'danger' ? true : undefined}
+                        onClick={() => finish(true)}
+                    >
+                        {shown?.confirmLabel ?? 'Confirm'}
+                    </Button>
+                </div>
             }
-
-            onClose();
-        });
-    }, [request, onClose]);
-
-    return null;
+        >
+            {null}
+        </Modal>
+    );
 }

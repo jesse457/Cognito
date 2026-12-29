@@ -7,10 +7,8 @@ import {
     Exam,
     LockKey,
     PlayCircle,
-    X,
 } from '@phosphor-icons/react';
-import { useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import Modal from '@/components/ui/Modal';
 import { routes } from '@/lib/routes';
 import { cn } from '@/lib/utils';
 import type { StudentLessonRow as LessonRow, StudentSectionView as SectionRow } from '@/types';
@@ -60,69 +58,28 @@ export default function LessonOutline({
     courseUrl,
     progress,
 }: LessonOutlineProps) {
-    const closeButton = useRef<HTMLButtonElement>(null);
+    return (
 
-    useEffect(() => {
-        if (!open) {
-            return;
-        }
-
-        function onKey(event: KeyboardEvent): void {
-            if (event.key === 'Escape') {
-                onClose();
+        <Modal
+            open={open}
+            title={courseTitle}
+            description="Course contents"
+            onClose={onClose}
+            placement="left"
+            size="sm"
+            bodyClassName="px-3 py-4"
+            footer={
+                <Link
+                    href={courseUrl}
+                    className="btn btn-outline w-full justify-between"
+                >
+                    Open course outline
+                    <ArrowRight size={14} aria-hidden="true" />
+                </Link>
             }
-        }
-
-        const previousOverflow = document.body.style.overflow;
-
-        document.body.style.overflow = 'hidden';
-        document.addEventListener('keydown', onKey);
-        closeButton.current?.focus();
-
-        return () => {
-            document.body.style.overflow = previousOverflow;
-            document.removeEventListener('keydown', onKey);
-        };
-    }, [open, onClose]);
-
-    if (!open || typeof document === 'undefined') {
-        return null;
-    }
-
-    return createPortal(
-        <div className="fixed inset-0 z-[80]">
-            <button
-                type="button"
-                className="fade-in absolute inset-0 cursor-default bg-ink/45 backdrop-blur-[2px]"
-                onClick={onClose}
-                aria-label="Close course contents"
-            />
-
-            <aside
-                className="drawer-in absolute inset-y-0 left-0 flex w-[min(92vw,390px)] flex-col border-r border-line bg-surface shadow-float"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="course-contents-title"
-            >
-                <div className="flex items-start gap-3 border-b border-line px-5 py-4">
-                    <div className="min-w-0 flex-1">
-                        <p className="eyebrow">Course contents</p>
-                        <h2 id="course-contents-title" className="mt-1 text-[15px] leading-snug font-semibold text-ink">
-                            {courseTitle}
-                        </h2>
-                    </div>
-                    <button
-                        ref={closeButton}
-                        type="button"
-                        onClick={onClose}
-                        className="btn btn-quiet btn-icon btn-sm -mr-1 shrink-0"
-                        aria-label="Close course contents"
-                    >
-                        <X size={18} weight="bold" aria-hidden="true" />
-                    </button>
-                </div>
-
-                <div className="border-b border-line px-5 py-3.5">
+        >
+            <div className="px-2">
+            <div className="border-b border-line pb-3.5">
                     <div className="flex items-baseline justify-between gap-3">
                         <p className="text-[12px] font-medium text-ink">Course progress</p>
                         <p className="text-[12px] tabular-nums text-ink-muted">
@@ -142,7 +99,7 @@ export default function LessonOutline({
                     <p className="meta mt-1.5">{progress.percent}% complete</p>
                 </div>
 
-                <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-4">
+                <div className="pt-1">
                     {sections.length === 0 ? (
                         <p className="px-2 py-6 text-center text-[12.5px] text-ink-muted">
                             No lessons are published in this course yet.
@@ -260,18 +217,7 @@ export default function LessonOutline({
                         </ol>
                     )}
                 </div>
-
-                <div className="border-t border-line p-3">
-                    <Link
-                        href={courseUrl}
-                        className="btn btn-outline w-full justify-between"
-                    >
-                        Open course outline
-                        <ArrowRight size={14} aria-hidden="true" />
-                    </Link>
-                </div>
-            </aside>
-        </div>,
-        document.body,
+            </div>
+        </Modal>
     );
 }

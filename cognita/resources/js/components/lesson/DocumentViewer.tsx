@@ -31,6 +31,15 @@ export default function DocumentViewer({
             title={material?.title ?? ''}
             description={material ? `${material.size_label} · ${kind === 'pdf' ? 'PDF document' : kind === 'image' ? 'Image' : 'Lesson file'}` : undefined}
             onClose={onClose}
+            size="xl"
+            footer={
+                <div className="flex justify-end">
+                    <a href={material !== null ? routes.courseMaterialDownload(material.id) : '#'} className="btn btn-outline btn-sm">
+                        <DownloadSimple size={14} aria-hidden="true" />
+                        Download
+                    </a>
+                </div>
+            }
         >
             {material === null ? null : canPreview ? (
                 <div className="overflow-hidden rounded-lg border border-line bg-surface-sunken">
@@ -51,13 +60,6 @@ export default function DocumentViewer({
                     </p>
                 </div>
             )}
-
-            <div className="mt-4 flex justify-end border-t border-line pt-3">
-                <a href={material !== null ? routes.courseMaterialDownload(material.id) : '#'} className="btn btn-outline btn-sm">
-                    <DownloadSimple size={14} aria-hidden="true" />
-                    Download
-                </a>
-            </div>
         </Modal>
     );
 }

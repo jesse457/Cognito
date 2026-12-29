@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import Swal from 'sweetalert2';
 import { ApiError, errorCodeSuffix } from '@/lib/http';
 import { routes } from '@/lib/routes';
+import { openConfirmModal } from '@/lib/confirm-modal';
 
 /** The kind of alert to show. Maps to a SweetAlert2 icon. */
 export type AlertTone = 'success' | 'error' | 'warning' | 'info';
@@ -55,13 +56,12 @@ const lastShown = new Map<string, number>();
  *
  * @returns Object with background, text and icon colours for SweetAlert2.
  */
-function alertTheme(): { background: string; color: string; backdrop: string; iconColor: string } {
+function alertTheme(): { background: string; color: string; iconColor: string } {
     const dark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
 
     return {
         background: dark ? '#101820' : '#ffffff',
         color: dark ? '#edf2f6' : '#1d2939',
-        backdrop: dark ? 'rgba(4, 8, 12, 0.72)' : 'rgba(29, 41, 57, 0.38)',
         iconColor: dark ? '#34d399' : '#00b87c',
     };
 }
@@ -199,45 +199,19 @@ export async function notifyError(error: unknown, title = 'That did not work'): 
 }
 
 /**
- * Asks the user to confirm an action with a SweetAlert2 dialog.
+ * Asks the user to confirm an action with the shared confirmation modal.
  *
  * @param input - Question, optional explanation and button labels.
  * @returns Promise resolving to true when the user confirms.
  */
 export async function confirmAction(input: ConfirmInput): Promise<boolean> {
-    const theme = alertTheme();
-
-    const result = await Swal.fire({
+    return openConfirmModal({
         title: input.title,
         text: input.text,
-        icon: input.danger === true ? 'warning' : 'question',
-        iconColor: input.danger === true ? '#e5484d' : theme.iconColor,
-        showCancelButton: true,
-        confirmButtonText: input.confirmLabel ?? 'Yes',
-        cancelButtonText: input.cancelLabel ?? 'Cancel',
-        reverseButtons: true,
-        focusCancel: input.danger === true,
-        buttonsStyling: false,
-        background: theme.background,
-        color: theme.color,
-        backdrop: theme.backdrop,
-        customClass: {
-            popup: 'cognita-swal',
-            title: 'cognita-swal-title',
-            htmlContainer: 'cognita-swal-text',
-            actions: 'cognita-swal-actions',
-            confirmButton:
-                input.danger === true
-                    ? 'btn btn-danger !h-9 !rounded-lg !border !border-danger/25 !bg-surface !px-3.5 !text-[13px] !font-medium !text-danger !shadow-none'
-                    : 'btn btn-primary !h-9 !rounded-lg !border !border-brand/25 !bg-brand !px-3.5 !text-[13px] !font-medium !text-white !shadow-none',
-            cancelButton:
-                'btn btn-outline !h-9 !rounded-lg !border !border-line-strong !bg-surface !px-3.5 !text-[13px] !font-medium !text-ink !shadow-none',
-        },
-        showClass: { popup: 'cognita-swal-show' },
-        hideClass: { popup: 'cognita-swal-hide' },
+        confirmLabel: input.confirmLabel ?? 'Yes',
+        cancelLabel: input.cancelLabel ?? 'Cancel',
+        danger: input.danger === true,
     });
-
-    return result.isConfirmed;
 }
 
 /**

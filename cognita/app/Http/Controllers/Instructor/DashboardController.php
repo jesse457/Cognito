@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Instructor;
 
 use App\Enums\AssignmentSubmissionStatus;
+use App\Http\Controllers\Concerns\PaginatesCollections;
 use App\Http\Controllers\Controller;
 use App\Models\AssignmentSubmission;
 use App\Models\AttendanceRecord;
@@ -28,6 +29,7 @@ use Inertia\Response;
  */
 class DashboardController extends Controller
 {
+    use PaginatesCollections;
     /**
      * Shows the instructor dashboard with live classes, course and classroom
      * lists, statistics, and recent activity.
@@ -59,13 +61,35 @@ class DashboardController extends Controller
         $history = $this->roomHistory($classroomIds);
         $nextSessions = $rooms->nextScheduledAmong($classroomIds);
 
+        $request = request();
+        $learningData = $learning->forInstructor($instructor);
+        $learningData['courses'] = $this->paginateCollection(collect($learningData['courses']), $request, 5, 'learning_courses_page');
+
         $courses = $instructor->courses()
             ->withCount('classrooms')
             ->orderByDesc('id')
             ->get();
 
+        $courseOptions = $courses
+            ->map(fn ($course): array => [
+                'id' => (int) $course->getKey(),
+                'title' => $course->title,
+                'description' => $course->description,
+                'classrooms_count' => (int) $course->classrooms_count,
+                'is_paid' => $course->requiresPayment(),
+                'price_cents' => (int) $course->price_cents,
+                'currency' => $course->currency,
+                'price_label' => $course->requiresPayment() ? $course->priceLabel() : null,
+                'payment_url' => $course->payment_url,
+                'payment_instructions' => $course->payment_instructions,
+                'students' => (int) $classrooms
+                    ->where('course_id', (int) $course->getKey())
+                    ->sum('memberships_count'),
+            ])
+            ->values();
+
         return Inertia::render('Instructor/Dashboard', [
-            'learning' => $learning->forInstructor($instructor),
+            'learning' => $learningData,
             'stats' => [
                 'live_classes' => count($liveIds),
                 'in_call' => array_sum($inCall),
@@ -77,24 +101,8 @@ class DashboardController extends Controller
                 'new_students_this_week' => $this->newStudentsThisWeek($classroomIds),
                 'assignments_to_grade' => $this->assignmentsToGrade($classroomIds),
             ],
-            'courses' => $courses
-                ->map(fn ($course): array => [
-                    'id' => (int) $course->getKey(),
-                    'title' => $course->title,
-                    'description' => $course->description,
-                    'classrooms_count' => (int) $course->classrooms_count,
-                    'is_paid' => $course->requiresPayment(),
-                    'price_cents' => (int) $course->price_cents,
-                    'currency' => $course->currency,
-                    'price_label' => $course->requiresPayment() ? $course->priceLabel() : null,
-                    'payment_url' => $course->payment_url,
-                    'payment_instructions' => $course->payment_instructions,
-                    'students' => (int) $classrooms
-                        ->where('course_id', (int) $course->getKey())
-                        ->sum('memberships_count'),
-                ])
-                ->values()
-                ->all(),
+            'courses' => $this->paginateCollection($courseOptions, $request, 5, 'courses_page'),
+            'course_options' => $courseOptions->all(),
             'classrooms' => $classrooms
                 ->map(fn (Classroom $classroom): array => [
                     'id' => (int) $classroom->getKey(),

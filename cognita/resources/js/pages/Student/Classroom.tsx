@@ -13,12 +13,13 @@ import {
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import KeyChip from '@/components/ui/KeyChip';
+import Pagination from '@/components/ui/Pagination';
 import LiveChip from '@/components/ui/LiveChip';
 import Stat from '@/components/ui/Stat';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { routes } from '@/lib/routes';
 import { cn, formatBytes, formatMoment, formatUntil, pluralize } from '@/lib/utils';
-import type { ClassSession, PaymentState, SessionState } from '@/types';
+import type { ClassSession, Paginated, PaymentState, SessionState } from '@/types';
 
 /**
  * An assignment shown on the student classroom page.
@@ -64,7 +65,7 @@ interface AssignmentRow {
  * @property payment - Whether the live room is unlocked for this student.
  */
 interface ClassDetailProps {
-    assignments: AssignmentRow[];
+    assignments: Paginated<AssignmentRow>;
     classroom: {
         id: number;
         name: string;
@@ -83,11 +84,11 @@ interface ClassDetailProps {
         time_in_class: string;
         last_attended: string;
     };
-    recent: Array<{ id: number; when: string; duration: string; live: boolean }>;
-    materials: Array<{ id: number; name: string; pages: number; size: number; added: string }>;
+    recent: Paginated<{ id: number; when: string; duration: string; live: boolean }>;
+    materials: Paginated<{ id: number; name: string; pages: number; size: number; added: string }>;
     /** The state of the session this class is in: live, waiting, passed or none. */
     session_state: SessionState;
-    sessions: ClassSession[];
+    sessions: Paginated<ClassSession>;
     /** Whether the live room is unlocked for this student. */
     payment: PaymentState;
 }
@@ -217,13 +218,31 @@ export default function StudentClassroom({
                     <Link href={routes.student.classrooms} className="btn btn-outline">
                         All classes
                     </Link>
-                    <Link
-                        href={locked && payment.course_id !== null ? routes.student.coursePayment(payment.course_id) : routes.call(classroom.id)}
-                        className={cn('btn', canJoin ? 'btn-primary' : 'btn-outline')}
-                    >
-                        <Microphone size={16} aria-hidden="true" />
-                        {joinLabel}
-                    </Link>
+                    {locked && payment.course_id !== null ? (
+                        <Link
+                            href={routes.student.coursePayment(payment.course_id)}
+                            className="btn btn-outline"
+                        >
+                            <LockSimple size={16} aria-hidden="true" />
+                            {joinLabel}
+                        </Link>
+                    ) : canJoin ? (
+                        <Link
+                            href={routes.call(classroom.id)}
+                            className="btn btn-primary"
+                        >
+                            <Microphone size={16} aria-hidden="true" />
+                            {joinLabel}
+                        </Link>
+                    ) : (
+                        <span
+                            className="btn btn-outline cursor-default text-ink-muted"
+                            aria-disabled="true"
+                        >
+                            <Microphone size={16} aria-hidden="true" />
+                            {joinLabel}
+                        </span>
+                    )}
                 </div>
             </header>
 
@@ -306,17 +325,17 @@ export default function StudentClassroom({
                                 </h2>
                                 <p className="meta mt-0.5">{SESSION_COPY[session_state]}</p>
                             </div>
-                            <span className="chip chip-neutral">{pluralize(sessions.length, 'session')}</span>
+                            <span className="chip chip-neutral">{pluralize(sessions.total, 'session')}</span>
                         </div>
 
-                        {sessions.length === 0 ? (
+                        {sessions.total === 0 ? (
                             <EmptyState
                                 title="No sessions yet"
                                 body="Sessions appear here as soon as your instructor announces them."
                             />
                         ) : (
                             <ul className="divide-y divide-line">
-                                {sessions.map((session) => (
+                                {sessions.data.map((session) => (
                                     <li key={session.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                                         <span
                                             className={cn(
@@ -374,6 +393,7 @@ export default function StudentClassroom({
                                 ))}
                             </ul>
                         )}
+                        <Pagination paginator={sessions} ariaLabel="Sessions pagination" />
                     </section>
 
                     <section className="card" aria-labelledby="assignments-heading">
@@ -390,14 +410,14 @@ export default function StudentClassroom({
                             </Link>
                         </div>
 
-                        {assignments.length === 0 ? (
+                        {assignments.total === 0 ? (
                             <EmptyState
                                 title="No assignments yet"
                                 body="Assignments appear here as soon as your instructor sets them."
                             />
                         ) : (
                             <ul className="divide-y divide-line">
-                                {assignments.map((assignment) => {
+                                {assignments.data.map((assignment) => {
                                     const status = assignmentStatus(assignment);
 
                                     return (
@@ -436,6 +456,7 @@ export default function StudentClassroom({
                                 })}
                             </ul>
                         )}
+                        <Pagination paginator={assignments} ariaLabel="Assignments pagination" />
                     </section>
 
                     <section className="card" aria-labelledby="materials-heading">
@@ -446,17 +467,17 @@ export default function StudentClassroom({
                                 </h2>
                                 <p className="meta mt-0.5">These PDFs were attached to this class by your instructor.</p>
                             </div>
-                            <span className="chip chip-neutral">{pluralize(materials.length, 'file')}</span>
+                            <span className="chip chip-neutral">{pluralize(materials.total, 'file')}</span>
                         </div>
 
-                        {materials.length === 0 ? (
+                        {materials.total === 0 ? (
                             <EmptyState
                                 title="No materials yet"
                                 body="When your instructor presents a PDF in class, it is kept in this library so you can open it later."
                             />
                         ) : (
                             <ul className="divide-y divide-line">
-                                {materials.map((material) => (
+                                {materials.data.map((material) => (
                                     <li key={material.id} className="flex items-center gap-3 px-4 py-2.5">
                                         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger">
                                             <FilePdf size={16} weight="duotone" aria-hidden="true" />
@@ -488,6 +509,7 @@ export default function StudentClassroom({
                                 ))}
                             </ul>
                         )}
+                        <Pagination paginator={materials} ariaLabel="Materials pagination" />
                     </section>
                 </div>
 
@@ -533,18 +555,15 @@ export default function StudentClassroom({
                             <span className="chip chip-neutral">{pluralize(summary.sessions, 'session')}</span>
                         </div>
 
-                        {recent.length === 0 ? (
+                        {recent.total === 0 ? (
                             <div className="px-4 py-4">
                                 <p className="text-[12.5px] leading-relaxed text-ink-muted">
                                     Your attendance is recorded automatically when you join this class call.
                                 </p>
-                                <Link href={routes.call(classroom.id)} className="btn btn-primary btn-sm mt-3">
-                                    Start live class
-                                </Link>
                             </div>
                         ) : (
                             <ul className="divide-y divide-line">
-                                {recent.map((session) => (
+                                {recent.data.map((session) => (
                                     <li key={session.id} className="flex items-center gap-3 px-4 py-2.5">
                                         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-ink-muted">
                                             <Microphone size={15} weight="duotone" aria-hidden="true" />
@@ -561,6 +580,7 @@ export default function StudentClassroom({
                                 ))}
                             </ul>
                         )}
+                        <Pagination paginator={recent} ariaLabel="Attendance pagination" />
                     </section>
                 </aside>
             </div>

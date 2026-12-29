@@ -16,6 +16,7 @@ import {
     X,
 } from '@phosphor-icons/react';
 import { useMemo } from 'react';
+import Modal from '@/components/ui/Modal';
 import { useSidebar } from '@/context/SidebarContext';
 import { BrandLink } from '@/layouts/chrome';
 import { routes } from '@/lib/routes';
@@ -139,15 +140,8 @@ const AppSidebar: React.FC = () => {
         return groups;
     }, [visibleItems]);
 
-    return (
-        <aside
-            className={`fixed top-0 left-0 z-50 flex h-[100dvh] flex-col border-r border-line bg-chrome px-3 text-ink transition-[width,transform] duration-200 ease-out motion-reduce:transition-none ${
-                showLabel ? 'w-[256px]' : 'w-[72px]'
-            } ${isMobileOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}
-            aria-label="Sidebar"
-            onMouseEnter={() => !isExpanded && setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
-        >
+    const content = (
+        <>
             <div className={`flex h-14 shrink-0 items-center ${showLabel ? 'justify-between' : 'justify-center'}`}>
                 <BrandLink
                     appName={appName}
@@ -228,7 +222,36 @@ const AppSidebar: React.FC = () => {
                 </nav>
 
             </div>
-        </aside>
+        </>
+    );
+
+    return (
+        <>
+            <aside
+                className={`fixed top-0 left-0 z-40 hidden h-[100dvh] flex-col border-r border-line bg-chrome px-3 text-ink transition-[width] duration-200 ease-out motion-reduce:transition-none lg:flex ${
+                    showLabel ? 'w-[256px]' : 'w-[72px]'
+                }`}
+                aria-label="Sidebar"
+                onMouseEnter={() => !isExpanded && setIsHovered(true)}
+                onMouseLeave={() => setIsHovered(false)}
+            >
+                {content}
+            </aside>
+
+            <Modal
+                open={isMobileOpen}
+                onClose={toggleMobileSidebar}
+                hideHeader
+                showCloseButton={false}
+                size="sm"
+                placement="left"
+                ariaLabel="Sidebar"
+                className="w-[min(84vw,280px)] max-w-[280px] border-line bg-chrome text-ink sm:max-w-[280px]"
+                bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
+            >
+                <div className="flex h-full min-h-0 flex-col px-3">{content}</div>
+            </Modal>
+        </>
     );
 };
 

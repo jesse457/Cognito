@@ -13,9 +13,9 @@ import {
 import type { Icon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { createPortal } from "react-dom";
+import Modal from "@/components/ui/Modal";
 import { streamJson } from "@/lib/http";
-import { cn, focusableWithin } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { notifyError } from '@/lib/alerts';
 import Markdown from "@/components/learning/Markdown";
 import type { TutorAnswerView, TutorStreamEvent } from "@/types";
@@ -122,10 +122,10 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
     const [pending, setPending] = useState(false);
     const [streamText, setStreamText] = useState("");
     const [expanded, setExpanded] = useState(false);
+    const [expandedMounted, setExpandedMounted] = useState(false);
+    const showExpanded = expanded || expandedMounted;
     const nextId = useRef(1);
     const scrollRef = useRef<HTMLDivElement | null>(null);
-    const panelRef = useRef<HTMLElement | null>(null);
-    const toggleRef = useRef<HTMLButtonElement | null>(null);
 
     useEffect(() => {
         const node = scrollRef.current;
@@ -136,53 +136,9 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
     }, [messages, pending, streamText]);
 
     useEffect(() => {
-        if (!expanded) {
-            return;
+        if (expanded) {
+            setExpandedMounted(true);
         }
-
-        function onKey(event: globalThis.KeyboardEvent): void {
-            if (event.key === "Escape") {
-                setExpanded(false);
-
-                return;
-            }
-
-            if (event.key !== "Tab") {
-                return;
-            }
-
-            const items = focusableWithin(panelRef.current);
-            const first = items[0];
-            const last = items[items.length - 1];
-
-            if (first === undefined || last === undefined) {
-                return;
-            }
-
-            if (event.shiftKey && document.activeElement === first) {
-                event.preventDefault();
-                last.focus();
-            } else if (!event.shiftKey && document.activeElement === last) {
-                event.preventDefault();
-                first.focus();
-            }
-        }
-
-        const previousOverflow = document.body.style.overflow;
-
-        document.body.style.overflow = "hidden";
-        document.addEventListener("keydown", onKey);
-
-        const frame = window.requestAnimationFrame(() => {
-            focusableWithin(panelRef.current)[0]?.focus();
-        });
-
-        return () => {
-            window.cancelAnimationFrame(frame);
-            document.body.style.overflow = previousOverflow;
-            document.removeEventListener("keydown", onKey);
-            window.requestAnimationFrame(() => toggleRef.current?.focus());
-        };
     }, [expanded]);
 
     async function ask(value: string): Promise<void> {
@@ -273,17 +229,12 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
 
     const panel = (
         <section
-            ref={panelRef}
             className={cn(
                 "card flex flex-col overflow-hidden",
-                expanded
-                    ? "fixed inset-2 z-[85] min-h-0 rounded-xl shadow-float sm:inset-4"
+                showExpanded
+                    ? "h-full min-h-0 rounded-none border-0 shadow-none"
                     : cn("min-h-[560px]", className),
             )}
-            role={expanded ? "dialog" : undefined}
-            aria-modal={expanded ? true : undefined}
-            aria-labelledby="tutor-heading"
-            tabIndex={expanded ? -1 : undefined}
         >
             <div className="relative overflow-hidden border-b border-line">
                 <div
@@ -317,15 +268,15 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
                             Uses your assessment history.
                         </span>
                         <button
-                            ref={toggleRef}
                             type="button"
+                            data-autofocus={showExpanded ? true : undefined}
                             onClick={() => setExpanded((current) => !current)}
                             className="btn btn-quiet btn-icon btn-sm"
-                            title={expanded ? "Close the tutor" : "Expand the tutor"}
-                            aria-label={expanded ? "Close the tutor" : "Expand the tutor"}
-                            aria-expanded={expanded}
+                            title={showExpanded ? "Close the tutor" : "Expand the tutor"}
+                            aria-label={showExpanded ? "Close the tutor" : "Expand the tutor"}
+                            aria-expanded={showExpanded}
                         >
-                            {expanded ? (
+                            {showExpanded ? (
                                 <X size={16} aria-hidden="true" />
                             ) : (
                                 <ArrowsOut size={16} aria-hidden="true" />
@@ -339,7 +290,7 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
                 ref={scrollRef}
                 className={cn(
                     "flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 sm:px-5",
-                    expanded ? "max-h-none" : "max-h-[62dvh] xl:max-h-none",
+                    showExpanded ? "max-h-none" : "max-h-[62dvh] xl:max-h-none",
                 )}
                 aria-live="polite"
             >
@@ -587,19 +538,23 @@ export default function TutorPanel({ url, lessonTitle, className }: TutorPanelPr
         </section>
     );
 
-    if (!expanded) {
+    if (!showExpanded) {
         return panel;
     }
 
-    return createPortal(
-        <>
-            <div
-                className="fixed inset-0 z-[84] bg-ink/40 backdrop-blur-sm"
-                aria-hidden="true"
-                onClick={() => setExpanded(false)}
-            />
+    return (
+        <Modal
+            open={expanded}
+            onClose={() => setExpanded(false)}
+            onClosed={() => setExpandedMounted(false)}
+            hideHeader
+            size="full"
+            ariaLabel="AI study tutor"
+            rootClassName="items-center p-2 sm:p-4"
+            className="h-[calc(100dvh-1rem)] max-h-none w-full max-w-none rounded-xl sm:h-[calc(100dvh-2rem)] sm:max-w-none"
+            bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
+        >
             {panel}
-        </>,
-        document.body,
+        </Modal>
     );
 }

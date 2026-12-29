@@ -260,7 +260,8 @@ export default function AdminUsers({ users, stats, filters }: UsersProps) {
                 {users.data.length === 0 ? (
                     <EmptyState title="No accounts match" body="Try a different search term or clear the role filter." />
                 ) : (
-                    <div className="table-wrap">
+                    <>
+                    <div className="table-wrap hidden sm:block">
                         <table className="table">
                             <thead>
                                 <tr>
@@ -331,6 +332,62 @@ export default function AdminUsers({ users, stats, filters }: UsersProps) {
                             </tbody>
                         </table>
                     </div>
+
+                    <ul className="divide-y divide-line sm:hidden">
+                        {users.data.map((user) => (
+                            <li key={user.id} className="px-4 py-3.5">
+                                <div className="flex items-start gap-3">
+                                    <Avatar name={user.name} size="sm" />
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <p className="truncate text-[13.5px] font-medium text-ink">{user.name}</p>
+                                            {user.invited_at !== null ? <span className="chip chip-brand">Invited</span> : null}
+                                        </div>
+                                        <p className="truncate text-xs text-ink-muted">{user.email}</p>
+                                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-ink-muted">
+                                            <RoleChip role={user.role} />
+                                            <span>Joined {user.created_at ?? '—'}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-line/70 pt-3">
+                                    {user.invited_at !== null ? (
+                                        <Button
+                                            variant="quiet"
+                                            size="sm"
+                                            disabled={resendingId === user.id}
+                                            onClick={() => resendInvitation(user)}
+                                        >
+                                            <EnvelopeSimple size={14} aria-hidden="true" />
+                                            {resendingId === user.id ? 'Sending' : 'Resend'}
+                                        </Button>
+                                    ) : null}
+
+                                    {user.id !== currentUserId ? (
+                                        <>
+                                            <Button variant="quiet" size="sm" onClick={() => openRole(user)}>
+                                                <ArrowsLeftRight size={14} aria-hidden="true" />
+                                                Role
+                                            </Button>
+                                            <Button
+                                                variant="quiet"
+                                                size="sm"
+                                                className="text-danger hover:bg-danger-soft"
+                                                onClick={() => askDelete(user)}
+                                            >
+                                                <Trash size={14} aria-hidden="true" />
+                                                Delete
+                                            </Button>
+                                        </>
+                                    ) : (
+                                        <span className="px-2 text-xs text-ink-muted">You</span>
+                                    )}
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                    </>
                 )}
 
                 <Pagination paginator={users} />

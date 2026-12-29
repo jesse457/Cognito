@@ -182,8 +182,7 @@ class ClassroomController extends Controller
                 'size' => (int) $document->size,
                 'added' => HumanTime::ago($document->created_at),
             ])
-            ->values()
-            ->all();
+            ->values();
 
         $session = $this->rooms->live($classroom);
         $live = $session !== null;
@@ -227,11 +226,10 @@ class ClassroomController extends Controller
                 'grade' => $assignment->submissionFor?->grade,
                 'max_points' => (int) $assignment->max_points,
             ])
-            ->values()
-            ->all();
+            ->values();
 
         return Inertia::render('Student/Classroom', [
-            'assignments' => $assignments,
+            'assignments' => $this->paginateCollection($assignments, $request, 5, 'assignments_page'),
             'classroom' => [
                 'id' => (int) $classroom->getKey(),
                 'name' => $classroom->name,
@@ -250,22 +248,23 @@ class ClassroomController extends Controller
                 'time_in_class' => HumanTime::duration($summary['seconds']),
                 'last_attended' => $this->lastAttendedLabel($summary['last_on']),
             ],
-            'recent' => $records
-                ->take(8)
-                ->map(static fn (AttendanceRecord $record): array => [
+            'recent' => $this->paginateCollection(
+                $records->map(static fn (AttendanceRecord $record): array => [
                     'id' => (int) $record->getKey(),
                     'when' => HumanTime::dayAt($record->joined_at),
                     'duration' => HumanTime::duration($record->seconds()),
                     'live' => $record->left_at === null
                         && $record->last_seen_at !== null
                         && $record->last_seen_at->getTimestamp() >= now()->subSeconds(180)->getTimestamp(),
-                ])
-                ->values()
-                ->all(),
-            'materials' => $documents,
+                ]),
+                $request,
+                5,
+                'recent_page',
+            ),
+            'materials' => $this->paginateCollection($documents, $request, 5, 'materials_page'),
             'payment' => $this->payments->stateForClassroom($classroom, $student),
             'session_state' => $sessionState,
-            'sessions' => $this->sessions($classroom),
+            'sessions' => $this->paginateCollection(collect($this->sessions($classroom)), $request, 5, 'sessions_page'),
         ]);
     }
 

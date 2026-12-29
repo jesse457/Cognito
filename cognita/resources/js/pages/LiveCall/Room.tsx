@@ -11,6 +11,7 @@ import CommentsPanel from '@/components/call/CommentsPanel';
 import PeoplePanel from '@/components/call/PeoplePanel';
 import PollsPanel from '@/components/call/PollsPanel';
 import ConfirmDialog, { type ConfirmRequest } from '@/components/ui/ConfirmDialog';
+import Modal from '@/components/ui/Modal';
 import { friendlyErrorMessage, notify, notifyError, warnBeforeLeavingCall } from '@/lib/alerts';
 import { useBoard, type BoardApi } from '@/hooks/useBoard';
 import { useCall } from '@/hooks/useCall';
@@ -137,6 +138,8 @@ export default function LiveCallRoom({
     const [soundOn, setSoundOn] = useState(() => !soundMuted());
     const [boardOpen, setBoardOpen] = useState(false);
     const [panel, setPanel] = useState<Panel>(null);
+    const [shownPanel, setShownPanel] = useState<Exclude<Panel, null>>('people');
+    const [isDesktop, setIsDesktop] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches);
     const [comments, setComments] = useState<CommentEntry[]>([]);
     const [draft, setDraft] = useState('');
     const [students, setStudents] = useState<RoomStudent[]>(initialStudents);
@@ -260,6 +263,22 @@ export default function LiveCallRoom({
     presenceRef.current = presence;
 
     const polls = usePolls(classroom.id, call.inCall, panel === 'polls');
+
+    useEffect(() => {
+        if (panel !== null) {
+            setShownPanel(panel);
+        }
+    }, [panel]);
+
+    useEffect(() => {
+        const media = window.matchMedia('(min-width: 1024px)');
+        const onChange = (): void => setIsDesktop(media.matches);
+
+        onChange();
+        media.addEventListener('change', onChange);
+
+        return () => media.removeEventListener('change', onChange);
+    }, []);
 
     // Stores whether this browser could draw on the previous render. The effect
     // below uses it to announce a change in drawing permission only once.
@@ -1062,12 +1081,12 @@ export default function LiveCallRoom({
         />
     );
 
-    function renderSidePanel(): ReactNode {
+    function renderSidePanel(activePanel: Exclude<Panel, null>): ReactNode {
         if (!call.inCall) {
             return null;
         }
 
-        if (panel === 'people') {
+        if (activePanel === 'people') {
             return (
                 <PeoplePanel
                     open
@@ -1090,7 +1109,7 @@ export default function LiveCallRoom({
             );
         }
 
-        if (panel === 'comments') {
+        if (activePanel === 'comments') {
             return (
                 <CommentsPanel
                     open
@@ -1104,7 +1123,7 @@ export default function LiveCallRoom({
             );
         }
 
-        if (panel === 'polls') {
+        if (activePanel === 'polls') {
             return (
                 <PollsPanel
                     open
@@ -1129,7 +1148,14 @@ export default function LiveCallRoom({
         return null;
     }
 
-    const sidePanel = renderSidePanel();
+    const activePanel = panel ?? shownPanel;
+    const sidePanel = renderSidePanel(activePanel);
+    const panelLabel =
+        activePanel === 'people'
+            ? 'Participants panel'
+            : activePanel === 'comments'
+              ? 'Comments panel'
+              : 'Polls panel';
 
     const handsUp = [...hands].filter((identity) => identity !== call.identity).length;
 
@@ -1237,31 +1263,30 @@ export default function LiveCallRoom({
                         )}
                     </main>
 
-                    {fullscreenBoard || sidePanel === null ? null : (
-                        <>
-                            <button
-                                type="button"
-                                className="fade-in fixed inset-0 z-40 touch-manipulation bg-stage-ink/45 backdrop-blur-[2px] lg:hidden"
-                                aria-label="Close panel"
-                                onClick={() => setPanel(null)}
-                            />
-                            <div
-                                className="sheet-in fixed inset-x-0 bottom-0 z-50 flex max-h-[86dvh] flex-col rounded-t-[22px] bg-stage-raised pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_48px_rgba(0,0,0,0.35)] lg:static lg:z-auto lg:max-h-none lg:w-[340px] lg:shrink-0 lg:rounded-none lg:border-l lg:border-stage-line lg:bg-transparent lg:pb-0 lg:shadow-none lg:[animation:none]"
-                                role="region"
-                                aria-label={
-                                    panel === 'people'
-                                        ? 'Participants panel'
-                                        : panel === 'comments'
-                                          ? 'Comments panel'
-                                          : 'Polls panel'
-                                }
-                            >
-                                <div className="flex shrink-0 justify-center pt-2 pb-1 lg:hidden" aria-hidden="true">
-                                    <span className="h-1.5 w-10 rounded-full bg-stage-ink/20" />
-                                </div>
-                                {sidePanel}
+                    {fullscreenBoard || sidePanel === null ? null : isDesktop ? (
+                        <aside
+                            className="flex min-h-0 w-[340px] shrink-0 flex-col border-l border-stage-line"
+                            aria-label={panelLabel}
+                        >
+                            {sidePanel}
+                        </aside>
+                    ) : (
+                        <Modal
+                            open={panel !== null}
+                            onClose={() => setPanel(null)}
+                            hideHeader
+                            size="full"
+                            ariaLabel={panelLabel}
+                            rootClassName="sm:items-end sm:p-0"
+                            className="max-h-[86dvh] w-full max-w-none rounded-t-[22px] rounded-b-none border-stage-line bg-stage-raised pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_48px_rgba(0,0,0,0.35)] sm:max-w-none sm:rounded-t-[22px] sm:rounded-b-none"
+                            bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
+                            backdropClassName="bg-stage-ink/45 backdrop-blur-[2px]"
+                        >
+                            <div className="flex shrink-0 justify-center pt-2 pb-1" aria-hidden="true">
+                                <span className="h-1.5 w-10 rounded-full bg-stage-ink/20" />
                             </div>
-                        </>
+                            {sidePanel}
+                        </Modal>
                     )}
                 </div>
             </div>

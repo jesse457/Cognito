@@ -110,7 +110,7 @@ export default function InventoryTable<T extends { id: number }>({
                     />
                 ) : (
                     <>
-                        <div className="table-wrap">
+                        <div className="table-wrap hidden sm:block">
                             <table className="table">
                                 <thead>
                                     <tr>
@@ -137,6 +137,32 @@ export default function InventoryTable<T extends { id: number }>({
                                 </tbody>
                             </table>
                         </div>
+
+                        <ul className="divide-y divide-line sm:hidden">
+                            {rows.map((row) => (
+                                <li key={row.id} className="px-4 py-3.5">
+                                    <dl className="flex flex-col gap-2.5 text-[12.5px]">
+                                        {columns.map((column, index) => (
+                                            <div
+                                                key={column.header}
+                                                className={index === 0 ? undefined : 'flex items-start justify-between gap-3'}
+                                            >
+                                                {index === 0 ? (
+                                                    column.cell(row)
+                                                ) : (
+                                                    <>
+                                                        <dt className="shrink-0 text-ink-soft">{column.header}</dt>
+                                                        <dd className={column.numeric ? 'text-right font-medium text-ink tabular' : 'min-w-0 text-right text-ink'}>
+                                                            {column.cell(row)}
+                                                        </dd>
+                                                    </>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </dl>
+                                </li>
+                            ))}
+                        </ul>
                         <Pagination paginator={paginator} />
                     </>
                 )}

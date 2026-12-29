@@ -14,28 +14,6 @@ import { useNotifications } from '@/hooks/useNotifications';
 import type { SharedProps } from '@/types';
 
 /**
- * Shows a dimmed backdrop behind the mobile sidebar when the sidebar is open.
- *
- * @returns The backdrop button, or null when the mobile sidebar is closed.
- */
-function Backdrop(): ReactNode {
-    const { isMobileOpen, toggleMobileSidebar } = useSidebar();
-
-    if (!isMobileOpen) {
-        return null;
-    }
-
-    return (
-        <button
-            type="button"
-            className="fixed inset-0 z-40 cursor-default bg-ink/40 backdrop-blur-sm lg:hidden"
-            onClick={toggleMobileSidebar}
-            aria-label="Close menu"
-        />
-    );
-}
-
-/**
  * Renders the dashboard layout when a user is signed in.
  *
  * When no user is signed in, only the page content is shown.
@@ -97,7 +75,6 @@ function DashboardFrame({ children }: { children: ReactNode }): ReactNode {
             <SkipLink />
 
             <AppSidebar />
-            <Backdrop />
             <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
 
             <div

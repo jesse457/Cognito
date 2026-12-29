@@ -1313,9 +1313,9 @@ export interface LearningTask {
  * @property stats.percent - Overall completion percent.
  */
 export interface LearningView {
-    courses: LearningCourseView[];
+    courses: Paginated<LearningCourseView>;
     tasks: LearningTask[];
-    stats: { courses: number; completed: number; lessons: number; percent: number };
+    stats: { courses: number; courses_completed: number; completed: number; lessons: number; percent: number };
 }
 
 /**

@@ -316,7 +316,7 @@ export default function StudentClassrooms({
                     />
                 ) : (
                     <>
-                    <div className="table-wrap">
+                    <div className="table-wrap hidden sm:block">
                         <table className="table">
                             <thead>
                                 <tr>
@@ -396,27 +396,30 @@ export default function StudentClassrooms({
                                                         Join class
                                                     </button>
                                                 )}
-                                                <Link
-                                                    href={
-                                                        classroom.payment.required &&
-                                                        !classroom.payment.can_access &&
-                                                        classroom.payment.course_id !== null
-                                                            ? routes.student.coursePayment(classroom.payment.course_id)
-                                                            : routes.call(classroom.id)
-                                                    }
-                                                    className={cn(
-                                                        "btn btn-sm",
-                                                        classroom.live ? "btn-primary" : "btn-quiet",
-                                                    )}
-                                                >
-                                                    <Microphone size={15} weight="duotone" aria-hidden="true" />
-                                                    {classroom.payment.required &&
-                                                    !classroom.payment.can_access
-                                                        ? "Pay to join"
-                                                        : classroom.live
-                                                          ? "Join live class"
-                                                          : "Start live class"}
-                                                </Link>
+                                                {(classroom.live ||
+                                                    (classroom.payment.required && !classroom.payment.can_access)) ? (
+                                                    <Link
+                                                        href={
+                                                            classroom.payment.required &&
+                                                            !classroom.payment.can_access &&
+                                                            classroom.payment.course_id !== null
+                                                                ? routes.student.coursePayment(classroom.payment.course_id)
+                                                                : routes.call(classroom.id)
+                                                        }
+                                                        className={cn(
+                                                            "btn btn-sm",
+                                                            classroom.live &&
+                                                                !(classroom.payment.required && !classroom.payment.can_access)
+                                                                ? "btn-primary"
+                                                                : "btn-quiet",
+                                                        )}
+                                                    >
+                                                        <Microphone size={15} weight="duotone" aria-hidden="true" />
+                                                        {classroom.payment.required && !classroom.payment.can_access
+                                                            ? "Pay to join"
+                                                            : "Join live class"}
+                                                    </Link>
+                                                ) : null}
                                             </div>
                                         </td>
                                     </tr>
@@ -424,6 +427,94 @@ export default function StudentClassrooms({
                             </tbody>
                         </table>
                     </div>
+
+                    <ul className="divide-y divide-line sm:hidden">
+                        {classrooms.data.map((classroom) => (
+                            <li key={classroom.id} className={cn('px-4 py-3.5', classroom.live && 'bg-live/5')}>
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <Link
+                                                href={routes.student.classroom(classroom.id)}
+                                                className="truncate text-[13.5px] font-semibold tracking-[-0.01em] text-ink hover:text-brand"
+                                            >
+                                                {classroom.name}
+                                            </Link>
+                                            {classroom.live ? <LiveChip label="Live" /> : null}
+                                            {classroom.payment.required && !classroom.payment.can_access ? (
+                                                <span className="chip chip-brand">
+                                                    <LockSimple size={12} aria-hidden="true" />
+                                                    {classroom.payment.price_label}
+                                                </span>
+                                            ) : null}
+                                        </div>
+                                        <p className="meta mt-0.5 truncate">
+                                            {classroom.course ?? 'Class'} · {pluralize(classroom.members, 'member')}
+                                        </p>
+                                        <p className="meta mt-0.5 truncate">
+                                            {classroom.instructor ?? 'Instructor'} · Last attended {classroom.last_attended}
+                                        </p>
+                                    </div>
+                                    <KeyChip code={classroom.join_code} compact />
+                                </div>
+
+                                <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-line/70 pt-3 text-[12px]">
+                                    <div>
+                                        <dt className="text-ink-soft">Sessions</dt>
+                                        <dd className="mt-0.5 font-medium text-ink tabular">{classroom.sessions}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-ink-soft">Time</dt>
+                                        <dd className="mt-0.5 font-medium text-ink tabular">{classroom.time_in_class}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-ink-soft">Files</dt>
+                                        <dd className="mt-0.5 font-medium text-ink tabular">{classroom.materials}</dd>
+                                    </div>
+                                </dl>
+
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                    {classroom.is_member ? (
+                                        <Link href={routes.student.classroom(classroom.id)} className="btn btn-outline btn-sm min-h-9 flex-1 justify-center">
+                                            Open class
+                                            <ArrowRight size={13} weight="bold" aria-hidden="true" />
+                                        </Link>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            className="btn btn-outline btn-sm min-h-9 flex-1 justify-center"
+                                            onClick={() => setJoinClass(true)}
+                                        >
+                                            Join class
+                                        </button>
+                                    )}
+                                    {(classroom.live ||
+                                        (classroom.payment.required && !classroom.payment.can_access)) ? (
+                                        <Link
+                                            href={
+                                                classroom.payment.required &&
+                                                !classroom.payment.can_access &&
+                                                classroom.payment.course_id !== null
+                                                    ? routes.student.coursePayment(classroom.payment.course_id)
+                                                    : routes.call(classroom.id)
+                                            }
+                                            className={cn(
+                                                'btn btn-sm min-h-9 flex-1 justify-center',
+                                                classroom.live && !(classroom.payment.required && !classroom.payment.can_access)
+                                                    ? 'btn-primary'
+                                                    : 'btn-quiet',
+                                            )}
+                                        >
+                                            <Microphone size={15} weight="duotone" aria-hidden="true" />
+                                            {classroom.payment.required && !classroom.payment.can_access
+                                                ? 'Pay to join'
+                                                : 'Join live class'}
+                                        </Link>
+                                    ) : null}
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
                     <Pagination paginator={classrooms} />
                     </>
                 )}

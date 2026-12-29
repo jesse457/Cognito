@@ -10,12 +10,14 @@ import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import KeyChip from '@/components/ui/KeyChip';
 import LiveChip from '@/components/ui/LiveChip';
+import Pagination from '@/components/ui/Pagination';
 import Stat from '@/components/ui/Stat';
 import { routes } from '@/lib/routes';
 import { cn, initialsOf, pluralize } from '@/lib/utils';
 import type {
     ActivityEntry,
     LearningView,
+    Paginated,
     SharedProps,
     TeachingClassroom,
     TeachingCourse,
@@ -34,7 +36,8 @@ import type {
 interface InstructorDashboardProps {
     learning: LearningView;
     stats: TeachingStats;
-    courses: TeachingCourse[];
+    courses: Paginated<TeachingCourse>;
+    course_options: TeachingCourse[];
     classrooms: TeachingClassroom[];
     activity: ActivityEntry[];
 }
@@ -52,14 +55,14 @@ interface InstructorDashboardProps {
  * @param props.activity - Recent activity entries.
  * @returns The instructor dashboard.
  */
-export default function InstructorDashboard({ learning, stats, courses, classrooms, activity }: InstructorDashboardProps) {
+export default function InstructorDashboard({ learning, stats, courses, course_options, classrooms, activity }: InstructorDashboardProps) {
     const [creating, setCreating] = useState(false);
     const user = usePage<SharedProps>().props.auth.user;
     const firstName = user?.name.split(' ')[0] ?? 'there';
 
     const live = classrooms.filter((classroom) => classroom.live);
     const nextClass = live[0] ?? classrooms[0] ?? null;
-    const percentById = new Map(learning.courses.map((course) => [course.id, course.percent]));
+    const percentById = new Map(learning.courses.data.map((course) => [course.id, course.percent]));
 
     const upcoming = [...classrooms]
         .sort((a, b) => {
@@ -273,7 +276,7 @@ export default function InstructorDashboard({ learning, stats, courses, classroo
                     </SectionCard>
 
                     <SectionCard
-                        title={`Your courses (${courses.length})`}
+                        title={`Your courses (${courses.total})`}
                         subtitle="How far your enrolled students have progressed through each course."
                         action={
                             <Link
@@ -288,7 +291,7 @@ export default function InstructorDashboard({ learning, stats, courses, classroo
                     >
                         <CourseTable
                             detailLabel="Students"
-                            rows={courses.map((course) => ({
+                            rows={courses.data.map((course) => ({
                                 id: course.id,
                                 title: course.title,
                                 subtitle: course.is_paid
@@ -300,6 +303,7 @@ export default function InstructorDashboard({ learning, stats, courses, classroo
                             }))}
                             empty="No courses yet. Courses group your classes and contain the curriculum."
                         />
+                        <Pagination paginator={courses} ariaLabel="Courses pagination" />
                     </SectionCard>
                 </div>
 
@@ -361,7 +365,7 @@ export default function InstructorDashboard({ learning, stats, courses, classroo
                 </aside>
             </div>
 
-            <NewClassModal open={creating} courses={courses} onClose={() => setCreating(false)} />
+            <NewClassModal open={creating} courses={course_options} onClose={() => setCreating(false)} />
         </>
     );
 }

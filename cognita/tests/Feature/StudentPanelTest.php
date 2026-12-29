@@ -114,10 +114,10 @@ class StudentPanelTest extends TestCase
                 ->where('summary.sessions', 1)
                 ->where('summary.days', 1)
                 ->where('summary.time_in_class', '25 min')
-                ->has('recent', 1)
-                ->has('materials', 1)
-                ->where('materials.0.name', 'Lecture 1.pdf')
-                ->where('materials.0.pages', 12)
+                ->has('recent.data', 1)
+                ->has('materials.data', 1)
+                ->where('materials.data.0.name', 'Lecture 1.pdf')
+                ->where('materials.data.0.pages', 12)
             );
     }
 
