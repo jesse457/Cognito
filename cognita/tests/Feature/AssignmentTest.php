@@ -511,8 +511,8 @@ class AssignmentTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Student/Classroom')
-                ->has('assignments', 1)
-                ->where('assignments.0.id', $mine->getKey())
+                ->has('assignments.data', 1)
+                ->where('assignments.data.0.id', $mine->getKey())
             );
     }
 
